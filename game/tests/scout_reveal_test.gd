@@ -97,6 +97,16 @@ func _plays_through() -> void:
 	r.check(s.clip.position.y + half_h < s.size.y * 0.8, "rolling: the page shows under the door's edge")
 	r.check(half_y == roundf(half_y) and half_h == roundf(half_h), "rolling: whole pixels")
 	_step(s, s._hold_end() + ScoutReveal.ROLL + ScoutReveal.RETRACT + 0.1)
+	# the vault door's sound, cued off the picture: each within a frame of its moment
+	var cue: Dictionary = s._sounds
+	var at := func(n: String, want: float) -> bool: return cue.has(n) and absf(float(cue[n]) - want) <= DT + 0.001
+	r.check(at.call("garage_drop", 0.0), "sound: the drop starts as the door does")
+	r.check(at.call("garage_slam", ScoutReveal.T_LAND), "sound: the slam as it lands (%.3f)" % float(cue.get("garage_slam", -1.0)))
+	r.check(at.call("garage_open", s._hold_end()), "sound: the motor as it starts rolling up (%.3f)" % float(cue.get("garage_open", -1.0)))
+	r.check(at.call("garage_stop", s._hold_end() + ScoutReveal.ROLL), "sound: the stop as it reaches the housing (%.3f)" % float(cue.get("garage_stop", -1.0)))
+	r.check(not cue.has("gear_up") and not cue.has("clang"), "sound: the old gear / clang cues are gone")
+	for n in ["garage_drop", "garage_slam", "garage_open", "garage_stop"]:
+		r.check(ResourceLoader.exists(Sfx.AUDIO_DIR + n + ".wav") and n in Sfx.SFX_NAMES, "sound: %s.wav is a real Sfx asset" % n)
 	await _frames(2)
 	r.check(_doors().is_empty() and Game.current_name == "scout", "up: the overlay's gone, the Scout page as always")
 	r.check(JSON.stringify(opp.to_dict()) == before and c.gameplan == plan and c.wallet() == cr, "nothing changed: his team, your gameplan, your wallet")
@@ -126,6 +136,17 @@ func _skips() -> void:
 	s2._input(tap)
 	await _frames(2)
 	r.check(_doors().is_empty() and Game.current_name == "scout", "a click skips it, every time")
+	# skipped mid-roll: the motor stops with the door, no stop clunk for a door that never got there
+	Game.goto("coaching")
+	await _frames(2)
+	ScoutReveal.scout(true)
+	var s3: ScoutReveal = _doors()[0]
+	s3.set_process(false)
+	_step(s3, s3._hold_end() + ScoutReveal.ROLL * 0.4)
+	s3._input(_key())
+	r.check(s3.done and s3._sounds.has("garage_open") and not s3._sounds.has("garage_stop"),
+		"sound: skipped mid-roll, the roll stops, no stop clunk")
+	await _frames(2)
 
 func _reduce_motion() -> void:
 	_career(45)

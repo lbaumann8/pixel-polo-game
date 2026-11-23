@@ -436,7 +436,16 @@ static func add_points(p: PoloPlayer, keys: Array, gain: float) -> float:
 ## own 0-100 ratings already carry how good he is, only what sets him apart: the attribute less
 ## his OVERALL over 5 (so his level isn't counted twice).
 static func play_value(p: PoloPlayer, key: String) -> float:
-	return base_play_value(p, key) + hot_bonus(p)
+	var v := base_play_value(p, key) + hot_bonus(p)
+	return v * scout_mult(p) if key == "dfn" else v
+
+## SECRET: your defenders while you're in the drop the scouting says beats this opponent
+## (DropCall.scouted_drop, set each frame by Play._scout_boost): their Defense x
+## DropCall.SCOUT_BOOST in every defensive read. Empty outside that; shown nowhere.
+static var scouted: Dictionary = {}
+
+static func scout_mult(p: PoloPlayer) -> float:
+	return DropCall.SCOUT_BOOST if p != null and scouted.has(p) else 1.0
 
 ## The same without his Hot Stars (what sync builds the saved 0-100 ratings from).
 static func base_play_value(p: PoloPlayer, key: String) -> float:
@@ -530,7 +539,7 @@ static func eff_defense(d: PoloPlayer, comm: float) -> float:
 		return clampf(5.0 + comm, 0.0, MAX)
 	# (his own Defense and his keeper's organising up to 10 as before (a DEV Recruit's own cap);
 	# his Hot Stars on top, past it)
-	return clampf(base_play_value(d, "dfn") + comm, 0.0, cap(d)) + hot_bonus(d)
+	return (clampf(base_play_value(d, "dfn") + comm, 0.0, cap(d)) + hot_bonus(d)) * scout_mult(d)
 
 ## The same on the 0-100 scale the pool's older defensive numbers use: his live defence (form
 ## and all) plus what the keeper's organising adds to it (how much a Defense point is worth there).

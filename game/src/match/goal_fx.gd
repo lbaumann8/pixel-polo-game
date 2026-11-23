@@ -8,15 +8,17 @@ extends RefCounted
 ##   2 WATER EXPLOSION     a water cannon on each back post: two blue sprays punch up and fan out
 ##                         away from each other, clusters breaking into drops that rain back, splashes
 ##                         and rings on the water
-##   3 GOALPOST FIREWORKS  a big rocket off each back post, high over the goal, bursting huge in the
-##                         scoring team's colours; smaller rockets and crackles after, all shimmering
+##   3 GOALPOST FIRE BLAST a flame cannon on each back post roars a column of fire straight up over
+##                         the goal, blue at the nozzle to white-hot, yellow, orange, red and smoke;
+##                         short blasts after, embers drifting up (VisualUpgrades.FIREWORKS: the
+##                         level's old name, kept so saves and the shop still find it)
 ## Everything is placed off the real goal (show.mouth: either end, mirrored or not, PoolView) and
 ## its back posts (PoolArt.BACK_ROPE behind the goal line, the cage's 0.9 m up), drawn in whole
 ## pixels from the show's clock alone: nothing kept per particle, so nothing to clean up, and when
 ## the show ends (or is skipped) it's all gone. It adds no time and touches nothing in the game: the
 ## goal, the score, the clocks and the restart don't know it's there.
 ## Two passes: draw_world in the pool's layer before the swimmers (the poppers' tubes, the water
-## cannons, the rockets leaving the posts, the rings on the water), draw over everything after
+## cannons, the burners and their glow, the rings on the water), draw over everything after
 ## (what flies above).
 ## Reduce Motion (calm): no shake, less of everything, nothing twinkling.
 
@@ -32,11 +34,6 @@ const GOLD := Color("ffd83d")
 const CONFETTI_N := 44         # a popper
 const JET_N := 56              # a water cannon's stream: blobs per strand (close enough to touch)...
 const JET_SPRAY := 32          # ...and the drops torn off it
-const SPARKS_N := 48           # a big firework's outer shell (and its second shell)...
-const CORE_N := 24             # ...its white-gold heart...
-const TWINKLE_N := 32          # ...and the glitter scattered further out
-const SHELL_SPARKS := 24       # each smaller rocket after them
-const CRACKLE_SPARKS := 8      # each little crackle at the end
 
 ## Developer Mode's GOAL CELEBRATION PREVIEW: a celebration worn in matches for testing, owned or
 ## not (-1: none, the real one). In memory only: never saved, gone when the game closes, and
@@ -78,11 +75,10 @@ func parts() -> Dictionary:
 		"cannons": 2 if level == VisualUpgrades.WATER else 0,
 		"drops": (JET_N * (1 if calm else JET_STRANDS) + (JET_SPRAY + JET_MIST) / k) * 2 if level == VisualUpgrades.WATER else 0,
 		"ripples": 6 if level == VisualUpgrades.WATER else 0,
-		"rockets": 2 if level == VisualUpgrades.FIREWORKS else 0,
-		"shells": SHELL_AT.size() if level == VisualUpgrades.FIREWORKS else 0,
-		"sparks": ((SPARKS_N * 2 + CORE_N + TWINKLE_N) * 2 + (SHELL_SPARKS + CRACKLE_SPARKS) * SHELL_AT.size()) / k \
-			if level == VisualUpgrades.FIREWORKS else 0,
-		"shake": level == VisualUpgrades.WATER and not calm}
+		"burners": 2 if level == VisualUpgrades.FIREWORKS else 0,
+		"blasts": BLASTS.size() if level == VisualUpgrades.FIREWORKS else 0,
+		"flames": _flame_total() + EMBER_N * 2 / k if level == VisualUpgrades.FIREWORKS else 0,
+		"shake": level in [VisualUpgrades.WATER, VisualUpgrades.FIREWORKS] and not calm}
 
 ## Seconds since it fired (negative: not yet).
 func age() -> float:
@@ -106,16 +102,13 @@ func tick(view: PoolView) -> void:
 			if _cue("rain", u >= 0.8):
 				Sfx.play("splash", 1.3, -8.0)
 		VisualUpgrades.FIREWORKS:
-			if _cue("launch", u >= 0.0):
-				Sfx.play("dive", 1.6, -8.0)
-			for k in 2:
-				if _cue("burst%d" % k, u >= rocket_burst(k)):
-					Sfx.play("bang", 1.1 - 0.15 * k, -4.0)
-			for m in SHELL_AT.size():
-				if _cue("shell%d" % m, u >= shell_burst(m)):
-					Sfx.play("bang", 1.45 + 0.1 * m, -9.0)
-				if _cue("crackle%d" % m, u >= float(CRACKLE_AT[m])):
-					Sfx.play("bang", 2.2 + 0.15 * m, -15.0)
+			for b in BLASTS.size():
+				if _cue("blast%d" % b, u >= float(BLASTS[b][0])):
+					var big := float(BLASTS[b][2]) >= 1.0   # (the short blasts: a lighter whump)
+					Sfx.play("bang", 0.5 if big else 0.62, -5.0 if big else -10.0)   # the whump
+					Sfx.play("dive", 0.45 if big else 0.55, -4.0 if big else -9.0)   # the roar
+					if b == 0 and view != null and not calm:
+						view.shake = maxf(view.shake, 0.8)
 
 ## True the first frame `now` is (each cue once a goal).
 func _cue(id: String, now: bool) -> bool:
@@ -174,7 +167,7 @@ func draw_world(ci: CanvasItem, v: PoolView) -> void:
 			_cannons(ci, g)
 			_jet_ripples(ci, g)
 		VisualUpgrades.FIREWORKS:
-			_launch(ci, g)
+			_burners(ci, g)
 
 ## Over everything (the HUD's layer): what flies above the goal.
 func draw(ci: CanvasItem, _size: Vector2, v: PoolView) -> void:
@@ -189,7 +182,7 @@ func draw(ci: CanvasItem, _size: Vector2, v: PoolView) -> void:
 		VisualUpgrades.WATER:
 			_jets(ci, g)
 		VisualUpgrades.FIREWORKS:
-			_fireworks(ci, g)
+			_fire(ci, g)
 
 # ------------------------------------------------------------------ 1 CONFETTI POPPERS
 const POP_LIFE := 2.1          # s a piece can last (it's gone sooner if it reaches the water)
@@ -529,213 +522,241 @@ func _spray(ci: CanvasItem, g: Dictionary, u: float, fade: float) -> void:
 			var sz := i % 3
 			_px(ci, Vector2(q.x, q.y), 2 if sz == 0 else 1, 2 if sz == 1 else 1, _water(_n(i, k + 46)))
 
-# ------------------------------------------------------------------ 3 GOALPOST FIREWORKS
-## A championship show off the back posts (u: s since the goal):
-##   0.00-0.30 LAUNCH     a big rocket off each post at once, climbing high on a trail of sparks
-##   0.30-0.70 BURST      two huge bursts: a white flash, then three shells (the team's first colour,
-##                        its second, a white-gold heart) thrown out round
-##   0.70-1.20 SECONDARY  four smaller rockets after them, bursting around and over the goal
-##   1.20-1.70 CRACKLE    little gold crackles; the glitter lingers, everything shimmers as it dies
-##   1.70-2.00 FADE       the last of the glitter goes
-const FW_LIFE := 2.0           # s, the whole thing
-const CLIMB := 0.3             # s a big rocket climbs
-const RISE_PX := 54.0          # px over its post the far one bursts (the near one: _apex)
-const BURST_LIFE := 1.4        # s a big burst's sparks last (some go sooner)
-const FW_K := 2.6              # the drag on a spark
-const SHELL_AT := [0.42, 0.5, 0.58, 0.66]   # s the smaller rockets leave (far post, near, far, near)
-const SHELL_CLIMB := 0.26
-const SHELL_LIFE := 0.8
-## Where each smaller rocket bursts, px off a big one (x out over the pool, y down): over the
-## pool off the far one, over the pool off the near one, up over the deck, out over the mouth.
-const SHELL_AIM := [Vector2(30, 14), Vector2(34, 10), Vector2(-16, -14), Vector2(54, -4)]
-const CRACKLE_AT := [1.12, 1.22, 1.33, 1.45]
-const CRACKLE_AIM := [Vector2(-10, -18), Vector2(24, 12), Vector2(46, -10), Vector2(8, 24)]
+# ------------------------------------------------------------------ 3 GOALPOST FIRE BLAST
+## A flame cannon on each back post, roaring columns of fire straight up (u: s since the goal):
+##   0.00-0.62 BLAST      both fire together: a whump, a blue jet off each nozzle turning white-hot,
+##                        then yellow and orange, billowing out at the top into red and smoke
+##   0.78-1.04 BOTH       a short blast...
+##   0.94-1.20 BOTH       ...and another
+##   1.14-1.50 BLAST      both again, the big finish
+##   1.50-2.00 SMOKE      the last flames rise and go dark, embers drifting up and out
+## Each flame is a puff poured out of the nozzle one after another, rising fast and slowing as it
+## grows (a closed form: nothing stepped or kept), its colour by how long it's been burning.
+const FIRE_LIFE := 2.0         # s, the whole thing
+## The blasts: [s it starts, s it lasts, power, which posts (1 far, 2 near, 3 both)].
+const BLASTS := [[0.0, 0.62, 1.0, 3], [0.78, 0.26, 0.8, 3], [0.94, 0.26, 0.8, 3], [1.14, 0.36, 1.05, 3]]
+const FLAME_RATE := 120.0      # puffs a second a nozzle pours
+const FLAME_LIFE := 0.42       # s a puff burns (at full power)
+const FLAME_RISE := 64.0       # px over its nozzle the column reaches at full power (zoom 1), room allowing
+const FLAME_RISE_MIN := 26.0   # ...and at least
+const FLAME_NOZZLE := 7.0      # px over the post's top the fire leaves the burner
+const EMBER_N := 28            # embers a burner throws
+const F_BLUE := Color("5f9dff")
+const F_WHITE := Color("fffbe8")
+const F_YELLOW := Color("ffe14d")
+const F_ORANGE := Color("ffa01f")
+const F_RED := Color("f2521c")
+const F_SMOKE := Color("3b3442")
 
-## When rocket `k` (0 off the far post, 1 off the near one) bursts, s after the goal.
-static func rocket_burst(k: int) -> float:
-	return CLIMB + k * 0.04
+## Whether burner `k` (0 far, 1 near) fires in blast `b`.
+static func _fires(b: int, k: int) -> bool:
+	return (int(BLASTS[b][3]) & (1 << k)) != 0
 
-## When smaller rocket `m` bursts.
-static func shell_burst(m: int) -> float:
-	return float(SHELL_AT[m]) + SHELL_CLIMB
+## The puffs a burner pours in blast `b` (calm: half).
+func _puffs(b: int) -> int:
+	return int(float(BLASTS[b][1]) * FLAME_RATE) / (2 if calm else 1)
 
-## Where rocket `k` bursts on screen.
-func _apex(g: Dictionary, k: int) -> Vector2:
-	var p: Vector2 = g.far if k == 0 else g.near
+## Puffs in the whole celebration, both burners.
+func _flame_total() -> int:
+	var n := 0
+	for b in BLASTS.size():
+		for k in 2:
+			if _fires(b, k):
+				n += _puffs(b)
+	return n
+
+## When the last fire's out, s after the goal.
+static func fire_end() -> float:
+	var e := 0.0
+	for bl in BLASTS:
+		e = maxf(e, float(bl[0]) + float(bl[1]))
+	return e + FLAME_LIFE * 1.15   # (the longest-burning puff)
+
+## How tall burner `k`'s column gets, px over its nozzle: both the same, the near post's height
+## (as tall as it can, under the scoreboard), so the two shoot out alike.
+static func _flame_rise(g: Dictionary, _k: int) -> float:
+	var room := (g.near as Vector2).y - FLAME_NOZZLE - PoolView.HUD_H - 4.0
 	var s := float(g.s)
-	var far_y: float = (g.far as Vector2).y
-	var near_y: float = (g.near as Vector2).y
-	# the far one bursts high over the crossbar, the near one over the net, out towards the pool;
-	# kept clear of the scoreboard (PoolView.HUD_H) at the heart, its sparks free to fly under it
-	var y := far_y - RISE_PX * s if k == 0 else lerpf(far_y, near_y, 0.4) - RISE_PX * 0.5 * s
-	return Vector2(p.x + float(g.out) * (6.0 if k == 0 else 20.0) * s, maxf(y, PoolView.HUD_H + 10.0))
+	return clampf(room, FLAME_RISE_MIN * s, FLAME_RISE * s)
 
-## Where smaller rocket `m` bursts.
-func _shell_apex(g: Dictionary, m: int) -> Vector2:
-	var base := _apex(g, 0) if m % 2 == 0 else _apex(g, 1)
-	if m == 3:
-		base = _apex(g, 0).lerp(_apex(g, 1), 0.5)
-	var d: Vector2 = SHELL_AIM[m]
-	var q := base + Vector2(d.x * float(g.out), d.y) * float(g.s)
-	return Vector2(q.x, maxf(q.y, PoolView.HUD_H + 8.0))
+## Is burner `k` firing `u` s after the goal (and how hard).
+static func _firing(k: int, u: float) -> float:
+	for b in BLASTS.size():
+		var bl: Array = BLASTS[b]
+		if _fires(b, k) and u >= float(bl[0]) and u < float(bl[0]) + float(bl[1]):
+			return float(bl[2])
+	return 0.0
 
-## The team's colours, made to show up on the water (a dark colour lifted).
-func _team(c: Color) -> Color:
-	return c.lightened(0.45) if c.get_luminance() < 0.3 else c
+## The fire's colour `e` (0..1) of the way through a puff's burn.
+static func _flame_col(e: float) -> Color:
+	if e < 0.06:
+		return F_BLUE
+	if e < 0.22:
+		return F_WHITE
+	if e < 0.48:
+		return F_YELLOW
+	if e < 0.72:
+		return F_ORANGE
+	if e < 0.86:
+		return F_RED
+	return F_SMOKE
 
-## Off the posts, in the pool's layer: the launchers, the flash and smoke as each rocket goes
-## (the two big ones together, then the smaller ones), the rockets climbing clear of the frame.
-func _launch(ci: CanvasItem, g: Dictionary) -> void:
-	var u0 := age()
-	if u0 > float(SHELL_AT[3]) + 0.7:
+## The burners on the posts (a steel coil on a mount, kicking as it lights, glowing while it
+## fires) and the fire's glow on the water under them, in the pool's layer.
+func _burners(ci: CanvasItem, g: Dictionary) -> void:
+	var u := age()
+	if u > FIRE_LIFE:
 		return
+	var a := (1.0 - clampf((u - 1.7) / 0.3, 0.0, 1.0)) * _fade()
+	var s := float(g.s)
 	for k in 2:
 		var p: Vector2 = g.far if k == 0 else g.near
-		_px(ci, p + Vector2(-2, -3), 5, 3, Color("6b7280"))               # the launcher on the post
-		_px(ci, p + Vector2(-1, -4), 3, 1, Color("9aa3b2"))
-	for m in 2 + SHELL_AT.size():
-		var u := u0 if m < 2 else u0 - float(SHELL_AT[m - 2])
-		var p: Vector2 = g.far if m % 2 == 0 else g.near
-		var big := m < 2
-		if u < 0.0 or u > 0.6:
-			continue
-		if u < (0.14 if big else 0.08):                                    # the flash
-			_px(ci, p + Vector2(-3, -6) if big else p + Vector2(-2, -5), 7 if big else 5, 3, GOLD)
-			_px(ci, p + Vector2(-1, -8) if big else p + Vector2(-1, -6), 3, 2 if big else 1, Color.WHITE)
-		var sm := clampf(u / 0.6, 0.0, 1.0)                                # the smoke, drifting up
-		for d in (4 if big else 2):
-			_px(ci, p + Vector2(-3 + d * 2 - sm * 3 * (d - 1), -4 - d * 2 - sm * 10.0), 2, 2, Color(0.85, 0.87, 0.92, 0.6 * (1.0 - sm)))
+		var w: Vector2 = g.far_w if k == 0 else g.near_w
+		var on := _firing(k, u)
+		var kick := 1.0 if on > 0.0 and int(u * 30.0) % 2 == 0 else 0.0
+		if on > 0.0:                                                        # the glow on the water
+			var fl := 0.8 + 0.2 * sin(u * 47.0 + k)
+			_oval(ci, w + Vector2(0, 1), roundi(11.0 * s), maxi(2, roundi(3.0 * s)), Color(F_ORANGE, 0.28 * fl * a), true)
+			_oval(ci, w + Vector2(0, 1), roundi(5.0 * s), maxi(1, roundi(1.5 * s)), Color(F_YELLOW, 0.4 * fl * a), true)
+			for i in 3:                                                     # the reflection, shimmering
+				var y := 3 + i * 2
+				var hw := 4 - i + int(_n(int(u * 20.0), i + k * 5) * 3.0)
+				_px(ci, w + Vector2(-hw, y), hw * 2 + 1, 1, Color(F_ORANGE if i else F_YELLOW, 0.35 * a))
+		_px(ci, p + Vector2(-2, -2), 5, 2, Color(0.23, 0.26, 0.32, a))           # the mount
+		_px(ci, p + Vector2(-2, -6 + kick), 5, 4, Color(STEEL, a))                # the coil
+		_px(ci, p + Vector2(-2, -5 + kick), 5, 1, Color(0.36, 0.4, 0.48, a))
+		_px(ci, p + Vector2(-2, -3 + kick), 5, 1, Color(0.36, 0.4, 0.48, a))
+		_px(ci, p + Vector2(-2, -6 + kick), 1, 4, Color(0.84, 0.89, 0.94, a))
+		_px(ci, p + Vector2(-1, -7 + kick), 3, 1, Color(F_ORANGE, a) if on > 0.0 else Color(0.17, 0.19, 0.23, a))   # its nozzle
 
-## The rockets in flight (over the frame), then the bursts, the smaller ones, the crackle.
-func _fireworks(ci: CanvasItem, g: Dictionary) -> void:
-	var u0 := age()
-	if u0 > FW_LIFE + 0.05:
+## The fire over everything: the smoke, the glow round the flames, the flames, the jets off the
+## nozzles, the flash as each blast lights, the embers.
+func _fire(ci: CanvasItem, g: Dictionary) -> void:
+	var u := age()
+	if u < 0.0 or u > FIRE_LIFE:
 		return
-	var fade := _fade() * (1.0 - clampf((u0 - 1.75) / 0.25, 0.0, 1.0))
+	var fade := _fade() * (1.0 - clampf((u - 1.75) / 0.25, 0.0, 1.0))
 	if fade <= 0.0:
 		return
-	var s := float(g.s)
-	var team := [_team(c1), _team(c2)]
-	var k2 := 2 if calm else 1
-	# the smaller rockets and their bursts first: the big ones go over them
-	for m in SHELL_AT.size():
-		var u := u0 - float(SHELL_AT[m])
-		if u < 0.0:
-			continue
-		var p: Vector2 = (g.far if m % 2 == 0 else g.near) + Vector2(0, -6)
-		var top := _shell_apex(g, m)
-		if u < SHELL_CLIMB:
-			_rocket(ci, p, top, u / SHELL_CLIMB, u, false)
-			continue
-		var b := u - SHELL_CLIMB
-		var col: Color = team[1] if m % 2 == 0 else team[0]
-		_flash(ci, top, b, 0.08, 6, col)
-		_shell(ci, top, b, SHELL_SPARKS / k2, 72.0 * s, SHELL_LIFE, col, GOLD, 90 + m * 7, 2, s, fade)
+	for layer in 3:
+		for k in 2:
+			for b in BLASTS.size():
+				if _fires(b, k):
+					_column(ci, g, k, b, u, _flame_rise(g, k), layer, fade)
 	for k in 2:
-		var u := u0
-		var p: Vector2 = (g.far if k == 0 else g.near) + Vector2(0, -6)
-		var top := _apex(g, k)
-		if u < rocket_burst(k):
-			_rocket(ci, p, top, u / rocket_burst(k), u, true)
-			continue
-		var b := u - rocket_burst(k)
-		if b > BURST_LIFE + 0.5:
-			continue
-		var main: Color = team[k]
-		var other: Color = team[1 - k]
-		_flash(ci, top, b, 0.13, 13, main)
-		_shell(ci, top, b, SPARKS_N / k2, 128.0 * s, BURST_LIFE, main, Color.WHITE, k * 13 + 5, 3, s, fade)
-		_shell(ci, top, b - 0.03, SPARKS_N / k2, 86.0 * s, BURST_LIFE * 0.9, other, GOLD, k * 13 + 30, 2, s, fade)
-		_shell(ci, top, b - 0.02, CORE_N / k2, 44.0 * s, BURST_LIFE * 0.7, [Color.WHITE, GOLD, Color("fff3a0")][k], Color.WHITE, k * 13 + 55, 2, s, fade)
-		_glitter(ci, top, b, k, main, s, fade)
-	# the crackle: little gold pops scattered around it all, late
-	for m in CRACKLE_AT.size():
-		var b := u0 - float(CRACKLE_AT[m])
-		if b < 0.0 or b > 0.45:
-			continue
-		var d: Vector2 = CRACKLE_AIM[m]
-		var at := _apex(g, m % 2) + Vector2(d.x * float(g.out), d.y) * s
-		_flash(ci, at, b, 0.05, 3, GOLD)
-		_shell(ci, at, b, CRACKLE_SPARKS / k2, 40.0 * s, 0.4, [GOLD, Color.WHITE][m % 2], team[m % 2], 140 + m * 5, 1, s, fade)
+		var rise := _flame_rise(g, k)
+		_jet(ci, g, k, u, rise, fade)
+		for b in BLASTS.size():
+			if _fires(b, k):
+				_lightup(ci, g, k, u - float(BLASTS[b][0]), float(BLASTS[b][2]), fade)
+		_embers(ci, g, k, u, rise, fade)
 
-## A rocket climbing from `p` to `top` (`e` 0..1 of the way): a bright head, a sputtering trail.
-func _rocket(ci: CanvasItem, p: Vector2, top: Vector2, e0: float, u: float, big: bool) -> void:
-	var e := 1.0 - pow(1.0 - clampf(e0, 0.0, 1.0), 2.0)
-	var q := p.lerp(top, e)
-	q.x += sin(u * 40.0) * (0.0 if calm else 0.6)
-	if big:
-		_px(ci, q + Vector2(-1, -2), 3, 4, Color.WHITE)
-		_px(ci, q + Vector2(-2, 0), 5, 1, GOLD)
-	else:
-		_px(ci, q + Vector2(0, -1), 1, 3, Color.WHITE)
-		_px(ci, q + Vector2(-1, 0), 3, 1, GOLD)
-	var n := 9 if big else 5
-	for j in n:
-		var tq := p.lerp(top, maxf(0.0, e - 0.05 * (j + 1)))
-		if (int(u * 30.0) + j) % 2 == 0 or calm:
-			var w := 2 if big and j < 3 else 1
-			_px(ci, tq + Vector2(sin(j * 2.3) * (1.0 + j * 0.3), 0), w, w, Color(GOLD if j % 3 else Color.WHITE, 0.95 - j * (0.8 / n)))
+## Where burner `k`'s nozzle is.
+static func _nozzle(g: Dictionary, k: int) -> Vector2:
+	return (g.far if k == 0 else g.near) + Vector2(0, -FLAME_NOZZLE)
 
-## The white flash at a burst's heart, `b` s in: a pixel disc swelling to `r`, rays, a coloured halo.
-func _flash(ci: CanvasItem, at: Vector2, b: float, life: float, r: int, col: Color) -> void:
-	if b < 0.0 or b > life:
-		return
-	var e := b / life
-	var rr := maxi(2, roundi(float(r) * (0.35 + 0.65 * e)))
-	var a := 1.0 - e * e
-	var dr := maxi(1, rr / 2)
-	for dy in range(-dr, dr + 1):
-		var hw := roundi(dr * sqrt(maxf(0.0, 1.0 - float(dy * dy) / float(dr * dr))))
-		_px(ci, at + Vector2(-hw, dy), 2 * hw + 1, 1, Color(1, 1, 1, 0.95 * a))
-	_px(ci, at - Vector2(rr * 2, 0), rr * 4 + 1, 1, Color(1, 1, 1, 0.8 * a))
-	_px(ci, at - Vector2(0, rr * 2), 1, rr * 4 + 1, Color(1, 1, 1, 0.8 * a))
-	for i in 12:
-		var t := TAU * i / 12.0
-		_px(ci, at + Vector2(cos(t), sin(t) * 0.88) * float(rr + 2), 2, 2, Color(col, 0.85 * a))
-
-## A shell of `n` sparks thrown out round from `at`, `b` s after it burst: slowing, dropping, gone
-## by `life` (some sooner); `big` px while fresh, with short tails, shimmering as they die. Every
-## sixth spark `alt` (the highlights).
-func _shell(ci: CanvasItem, at: Vector2, b: float, n: int, speed: float, life: float, col: Color, alt: Color, seed: int, big: int, s: float, fade: float) -> void:
-	if b < 0.0 or b > life:
-		return
+## Burner `k`'s puffs from blast `b`, one layer (0 smoke, 1 the glow round the flames, 2 the
+## flames). Each rises fast and slows, swelling and swaying, white-hot to yellow to orange to red,
+## the last of it smoke.
+func _column(ci: CanvasItem, g: Dictionary, k: int, b: int, u: float, rise: float, layer: int, fade: float) -> void:
+	var bl: Array = BLASTS[b]
+	var t0 := float(bl[0])
+	var dur := float(bl[1])
+	var power := float(bl[2])
+	var n := _puffs(b)
+	var s := float(g.s)
+	var base := _nozzle(g, k)
+	var seed := 17 + b * 5          # (the same for both burners: identical columns)
 	for i in n:
-		if _n(i, seed) > fade:
+		var into := dur * float(i) / float(n)
+		var a := u - t0 - into
+		if a < 0.0:
+			break
+		# a kick as it lights, tailing off as it shuts
+		var pw := power * (1.15 if into < 0.07 else 1.0) * lerpf(1.0, 0.6, clampf((into - (dur - 0.1)) / 0.1, 0.0, 1.0))
+		var life := FLAME_LIFE * (0.75 + 0.4 * _n(i, seed + 1)) * (0.8 + 0.2 * pw)
+		if a > life:
 			continue
-		var end := life * (0.7 + 0.3 * _n(i, seed + 1))
-		if b > end:
-			continue
-		var left := 1.0 - b / end
-		if not calm and left < 0.4 and (int(b * 18.0) + i) % 3 == 0:
-			continue                                                        # (the shimmer)
-		var ang := TAU * (float(i) + 0.4 * _n(i, seed + 2)) / float(n) + float(seed) * 0.37
-		var v := Vector2(cos(ang), sin(ang) * 0.88) * speed * (0.85 + 0.3 * _n(i, seed + 3))
-		var c: Color = alt if i % 6 == 0 else col
-		if left < 0.25:
-			c = c.lightened(0.4)                                            # (burning out bright)
-		var sz := big if b < 0.22 else (mini(big, 2) if b < 0.6 else 1)
-		if b < 0.55 and big > 1:                                            # the tail behind it
-			for t in 3:
-				var tq := at + _drag(v, maxf(0.0, b - 0.035 * (t + 1)), FW_K, 30.0 * s)
-				_px(ci, tq, 1, 1, Color(c, 0.7 - 0.2 * t))
-		var q := at + _drag(v, b, FW_K, 30.0 * s)
-		_px(ci, q - Vector2(sz >> 1, sz >> 1), sz, sz, c)
+		var e := a / life
+		# up the column nearly evenly (a little quicker off the nozzle), so it's a column, not a ball
+		var h := rise * pw * (0.85 + 0.25 * _n(i, seed + 2)) * (0.7 * e + 0.3 * (1.0 - pow(1.0 - e, 3.0)))
+		var sway := sin(into * 37.0 + a * 15.0 + float(i)) * (0.4 + 2.6 * e) + (_n(i, seed + 3) - 0.5) * 4.0 * e
+		# both lean the same way, out over the pool
+		var q := base + Vector2(sway * s + float(g.out) * h * 0.1, -h)
+		var ce := clampf(e + (_n(i, seed + 4) - 0.5) * 0.12, 0.0, 1.0)
+		var col := _flame_col(ce)
+		var sz := maxi(1, roundi(lerpf(1.5, 5.5, pow(e, 0.8)) * s))
+		match layer:
+			0:
+				if ce >= 0.86:                                              # the smoke, drawn under it all
+					_blob(ci, q, sz, Color(F_SMOKE, 0.5 * (1.0 - ce) / 0.14 * fade))
+			1:
+				if ce >= 0.2 and ce < 0.86 and sz >= 3:                     # the glow round the flames
+					_blob(ci, q, sz + 2, Color(F_ORANGE if ce < 0.7 else F_RED, 0.25 * fade))
+			2:
+				if ce < 0.86:
+					_blob(ci, q, sz, Color(col, fade * (0.8 if ce >= 0.72 else 1.0)))
+					if ce < 0.5 and sz >= 3 and i % 2 == 0:                 # its hot heart
+						_px(ci, q - Vector2(0, 1), 1, 2, Color(F_WHITE, fade))
 
-## The glitter: sparks scattered further out round big burst `k`, lingering, twinkling as they
-## drift down, a little cross on some.
-func _glitter(ci: CanvasItem, top: Vector2, b: float, k: int, main: Color, s: float, fade: float) -> void:
-	var tn := TWINKLE_N / (2 if calm else 1)
-	for i in tn:
-		var w := b - 0.18 - 0.25 * _n(i, k + 71)
-		if w < 0.0 or w > BURST_LIFE * (0.75 + 0.2 * _n(i, k + 74)) or _n(i, k + 77) > fade:
+## A puff of fire `sz` px across at `c`: a square with its corners off.
+static func _blob(ci: CanvasItem, c: Vector2, sz: int, col: Color) -> void:
+	var o := c - Vector2(sz >> 1, sz >> 1)
+	if sz <= 2:
+		_px(ci, o, sz, sz, col)
+		return
+	_px(ci, o + Vector2(0, 1), sz, sz - 2, col)
+	_px(ci, o + Vector2(1, 0), sz - 2, 1, col)
+	_px(ci, o + Vector2(1, sz - 1), sz - 2, 1, col)
+
+## The jet off burner `k`'s nozzle while it fires: a narrow blue flame turning white-hot, solid
+## where the puffs are still too quick to fill it.
+func _jet(ci: CanvasItem, g: Dictionary, k: int, u: float, rise: float, fade: float) -> void:
+	var pw := _firing(k, u)
+	if pw <= 0.0:
+		return
+	var base := _nozzle(g, k)
+	var tall := roundi(rise * pw * 0.28)
+	var flick := int(u * 30.0) % 2
+	for y in tall:
+		var e := float(y) / float(maxi(1, tall))
+		var w := 1 if e < 0.2 else (2 if e < 0.6 else 3)
+		var col := F_BLUE if e < 0.3 else (F_WHITE if e < 0.75 else F_YELLOW)
+		var x := -float(w >> 1) + (float(flick) if e > 0.5 and y % 3 == 0 else 0.0)
+		_px(ci, base + Vector2(x, -y - 1), w, 1, Color(col, fade))
+	_px(ci, base + Vector2(-1, -1), 3, 1, Color(F_BLUE.lightened(0.3), fade))
+
+## The whump as a blast lights, `b` s in: a white-gold flash off the nozzle, swelling and gone.
+func _lightup(ci: CanvasItem, g: Dictionary, k: int, b: float, power: float, fade: float) -> void:
+	if b < 0.0 or b > 0.1:
+		return
+	var e := b / 0.1
+	var s := float(g.s)
+	var c := _nozzle(g, k) + Vector2(0, -3)
+	var r := roundi((3.0 + 7.0 * e) * s * power)
+	_oval(ci, c, r, maxi(1, r * 3 / 4), Color(F_ORANGE, 0.55 * (1.0 - e) * fade), true)
+	_oval(ci, c, maxi(1, r / 2), maxi(1, r * 3 / 8), Color(F_WHITE, 0.9 * (1.0 - e) * fade), true)
+
+## The embers: sparks flung up out of the fire, slowing, drifting up and away, flickering out.
+func _embers(ci: CanvasItem, g: Dictionary, k: int, u: float, rise: float, fade: float) -> void:
+	var n := EMBER_N / (2 if calm else 1)
+	var s := float(g.s)
+	var base := _nozzle(g, k)
+	for i in n:
+		var b := i % BLASTS.size()
+		if not _fires(b, k):
+			b = 0
+		var bl: Array = BLASTS[b]
+		var te := float(bl[0]) + float(bl[1]) * _n(i, 81)
+		var a := u - te
+		var life := 0.55 + 0.45 * _n(i, 82)
+		if a < 0.0 or a > life:
 			continue
-		var a := TAU * _n(i, k + 72)
-		var r := (40.0 + 52.0 * _n(i, k + 73)) * s * (0.85 + 0.15 * minf(1.0, w * 3.0))
-		var q := top + Vector2(cos(a), sin(a) * 0.82) * r + Vector2(0, 16.0 * w * s)
-		if not calm and (int(w * 14.0) + i) % 3 == 0:
-			continue                                                        # (the twinkle)
-		var col: Color = [GOLD, Color.WHITE, main, Color("fff3a0")][i % 4]
-		_px(ci, q, 1, 1, col)
-		if i % 3 == 0 and w < 0.7:
-			_px(ci, q + Vector2(-1, 0), 3, 1, Color(col, 0.55))
-			_px(ci, q + Vector2(0, -1), 1, 3, Color(col, 0.55))
+		var v0 := Vector2(((_n(i, 83) - 0.5) * 70.0 + float(g.out) * 14.0) * s, -(rise * 2.6 + rise * 1.6 * _n(i, 84)))
+		var q := base + Vector2(0, -rise * 0.3) + _drag(v0, a, 2.4, -14.0 * s)
+		if q.y < PoolView.HUD_H:
+			continue
+		if not calm and (int(a * 20.0) + i) % 4 == 0:
+			continue                                                        # (the flicker)
+		var e := a / life
+		_px(ci, q, 1, 1, Color(F_YELLOW if e < 0.4 else (F_ORANGE if e < 0.75 else F_RED), fade))

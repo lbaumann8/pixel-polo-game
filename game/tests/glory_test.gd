@@ -18,7 +18,7 @@ func run(runner) -> void:
 	await _cards()
 	await _regroup()
 	_logos()
-	_five_wins()
+	_tutorials()
 	_conf_final()
 	_titles()
 	await _locked()
@@ -140,7 +140,7 @@ func _cards() -> void:
 		at += ids.size()
 	r.check(same, "T2 (T39): the five open schools, then Tier 2, 3, 4 and 5's locked ones %s" % str(order.slice(0, 5)))
 	r.check(_groups_desc(order, Game.progress, scr.preview.teams), "T2 (T39): strongest first within each group, by the generated rosters' overall")
-	r.check(_heads(scr) == ["AVAILABLE TEAMS 5", "LOCKED — WIN 5 GAMES 7", "LOCKED — REACH CONFERENCE CHAMPIONSHIP 7", "LOCKED — WIN CONFERENCE CHAMPIONSHIP 7", "LOCKED — WIN NATIONAL CHAMPIONSHIP 4"], "T2 (T39): a header over each group %s" % str(_heads(scr)))
+	r.check(_heads(scr) == ["AVAILABLE TEAMS 5", "LOCKED — COMPLETE ALL TUTORIALS 7", "LOCKED — REACH CONFERENCE CHAMPIONSHIP 7", "LOCKED — WIN CONFERENCE CHAMPIONSHIP 7", "LOCKED — WIN NATIONAL CHAMPIONSHIP 4"], "T2 (T39): a header over each group %s" % str(_heads(scr)))
 	var wrong: Array = []
 	for id in scr.cards:
 		var card: Control = scr.cards[id]
@@ -162,7 +162,7 @@ func _cards() -> void:
 	for id in scr.cards:
 		if not Game.progress.is_unlocked(id):
 			reqs[Game.progress.tier_of(id)] = String(Game.progress.requirement(id).req)
-	r.check(reqs == {2: "WIN 5 GAMES IN ONE SEASON", 3: "REACH A CONFERENCE CHAMPIONSHIP", 4: "WIN A CONFERENCE CHAMPIONSHIP", 5: "WIN A NATIONAL CHAMPIONSHIP"}, "T2: each locked tier names its achievement %s" % str(reqs))
+	r.check(reqs == {2: "COMPLETE EVERY LEARN WP TUTORIAL", 3: "REACH A CONFERENCE CHAMPIONSHIP", 4: "WIN A CONFERENCE CHAMPIONSHIP", 5: "WIN A NATIONAL CHAMPIONSHIP"}, "T2: each locked tier names its achievement %s" % str(reqs))
 	r.check(Game.progress.is_unlocked(scr.pick) and scr.pick == order[0], "T2: your first pick is the strongest open school, the top card (%s)" % scr.pick)
 	var bar: VScrollBar = scr.list_scroll.get_v_scroll_bar()
 	r.check(bar.max_value - bar.page > 0 and scr.list_scroll.scroll_vertical == 0, "T2: a new player's list opens at the top, on AVAILABLE TEAMS (%d)" % scr.list_scroll.scroll_vertical)
@@ -183,9 +183,9 @@ func _cards() -> void:
 
 # ------------------------------------------------------------------ T40, T41: the list regroups
 func _regroup() -> void:
-	# five wins: Tier 2 joins the open group, sorted in with Tier 1
+	# every tutorial: Tier 2 joins the open group, sorted in with Tier 1
 	Game.progress = Progression.fresh()
-	Game.progress.award(["five_wins"])
+	Game.progress.award(["tutorials"])
 	Game.goto("new_career")
 	for _i in 3:
 		await r.get_tree().process_frame
@@ -259,50 +259,36 @@ func _logos() -> void:
 	r.check(String(hired.get("text", "")).begins_with("The Erie Lakehawks have hired you"), "T43: the welcome names the team, not a university")
 
 # ------------------------------------------------------------------ T3
-func _five_wins() -> void:
+## Tier 2 opens with every LEARN WP tutorial finished (LearnProgress.check_glory), not with wins.
+func _tutorials() -> void:
 	Game.progress = Progression.fresh()
+	var was: Array = Store.learn_done.duplicate()
+	var ids: Array = LearnWP.ids()
+	Store.learn_done = ids.slice(0, ids.size() - 1)
+	r.check(LearnProgress.check_glory().is_empty() and not "tutorials" in Game.progress.done, "T3: one tutorial short earns nothing")
+	# five wins in a season no longer open anything
 	var c := Career.new_game("CULA", "A", "B", 41)
 	Game.career = c
 	c.queue.clear()
-	var seen := {"at": -1, "early": false}   # (a lambda can't assign the function's locals)
-	_sim_until(c, func():
-		var w := Progression.season_wins(c.school, c.schedule)
-		if w < Progression.SEASON_WINS and "five_wins" in Game.progress.done:
-			seen.early = true
-		if w >= Progression.SEASON_WINS and int(seen.at) < 0 and "five_wins" in Game.progress.done:
-			seen.at = w
-		return w >= Progression.SEASON_WINS)
-	r.check(int(seen.at) == Progression.SEASON_WINS and not seen.early, "T3: the five-win achievement comes with the fifth win, not before (at %d)" % int(seen.at))
-	r.check("five_wins" in Game.progress.done, "T3: Tier 2 achievement awarded")
+	_sim_until(c, func(): return Progression.season_wins(c.school, c.schedule) >= 5)
+	r.check(Progression.season_wins(c.school, c.schedule) >= 5 and not "tutorials" in Game.progress.done and Game.progress.unlocked.size() == 5 and _queued(c).is_empty(), "T3: a five-win season opens nothing (%d open)" % Game.progress.unlocked.size())
+	r.check(Game.progress.reconstruct([], [{"w": 12, "l": 4}]).is_empty(), "T3: nor does an old 12-win season")
+	Store.learn_done = ids.duplicate()
+	var got := LearnProgress.check_glory()
+	r.check(got.size() == 1 and String(got[0].id) == "tutorials" and int(got[0].count) == 7 and String(got[0].title) == "TUTORIAL GRADUATE", "T3: the last tutorial earns it: 7 new programs %s" % str(got))
 	var t2: Array = Game.progress.schools_in_tier(2)
 	r.check(t2.size() == 7 and t2.all(func(id): return Game.progress.is_unlocked(id)) and Game.progress.unlocked.size() == 12, "T3: seven Tier 2 schools unlocked (12 open)")
-	r.check(_queued(c) == ["five_wins"], "T3: one notification queued for after the game %s" % str(_queued(c)))
-	var q: Dictionary = c.queue.filter(func(q): return String(q.type) == "achievement")[0]
-	r.check(int(q.count) == 7 and String(q.title) == "FIVE-WIN SEASON", "T3: it says 7 new programs (%d, %s)" % [int(q.count), q.title])
+	r.check(LearnProgress.check_glory().is_empty() and LearnProgress.glory_earned() and LearnProgress.glory_teams() == 7, "T3: only once")
 	var d := Progression.from_dict(JSON.parse_string(JSON.stringify(Game.progress.to_dict())))
-	r.check("five_wins" in d.done and d.unlocked.size() == 12, "T3: and it's in the saved profile")
-	# wins from two seasons never add up: four last season and one this season earn nothing
-	var p := Progression.fresh()
-	r.check(p.reconstruct([], [{"w": 4, "l": 12}]).is_empty() and not "five_wins" in p.done, "T3: a 4-win season earns nothing")
-	var c2 := Career.new_game("HURST", "A", "B", 3)
-	c2.history = [{"year": "2025-26", "team": "HURST", "w": 4, "l": 12}]
-	var one := 0
-	for rd in c2.schedule:
-		for g in rd.games:
-			if (g.h == c2.school or g.a == c2.school) and one < 1:
-				g.r = {"s": [9, 1], "so": [], "w": 0 if g.h == c2.school else 1}
-				one += 1
-	r.check(p.reconstruct_career(c2).is_empty() and Progression.season_wins(c2.school, c2.schedule) == 1, "T3: 4 wins last season + 1 this season are not five in one season")
-	# a season ends: the next one counts from zero
-	var c3 := Career.new_game("CULA", "A", "B", 41)
-	_sim_until(c3, func(): return false)
-	var w_end := Progression.season_wins(c3.school, c3.schedule)
-	var guard := 0
-	while c3.year == Career.START_YEAR and guard < 30:
-		guard += 1
-		c3.queue.clear()
-		c3.end_week()
-	r.check(w_end >= 5 and Progression.season_wins(c3.school, c3.schedule) == 0, "T3: a new season's wins start at 0 (last season %d)" % w_end)
+	r.check("tutorials" in d.done and d.unlocked.size() == 12, "T3: and it's in the saved profile")
+	# a profile that earned the retired five-win achievement keeps the schools it opened
+	var old := Progression.fresh()
+	var od: Dictionary = JSON.parse_string(JSON.stringify(old.to_dict()))
+	od.done = ["five_wins"]
+	od.unlocked = (od.unlocked as Array) + t2
+	var o2 := Progression.from_dict(od)
+	r.check(o2.unlocked.size() == 12 and not "tutorials" in o2.done, "T3: an old five-win profile keeps its 12 open schools")
+	Store.learn_done = was
 	Game.career = null
 
 # ------------------------------------------------------------------ T4, T5
@@ -540,8 +526,8 @@ func _existing_save() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.progress_path()))
 	Game.progress = null
 	var p2 := Game.progression()
-	r.check(_sorted(p2.done) == _sorted(["five_wins", "conf_final", "conf_champ"]), "T27: an old 11-5 conference-champion save proves Tiers 2-4, not the national title %s" % str(p2.done))
-	r.check(p2.unlocked.size() == 26 and not p2.schools_in_tier(5).any(func(id): return p2.is_unlocked(id)), "T27: 26 schools open, the top four still locked")
+	r.check(_sorted(p2.done) == _sorted(["conf_final", "conf_champ"]), "T27: an old 11-5 conference-champion save proves Tiers 3-4, not Tier 2 or the national title %s" % str(p2.done))
+	r.check(p2.unlocked.size() == 19 and not p2.schools_in_tier(5).any(func(id): return p2.is_unlocked(id)), "T27: 19 schools open, Tier 2 and the top four still locked")
 	var p3 := Progression.fresh()
 	p3.reconstruct(["2027-28 NCSA"], [])
 	r.check(p3.done == ["nat_champ"], "T27: an NCSA title in the coach's record proves the title alone")
@@ -562,7 +548,7 @@ func _layout() -> void:
 			DisplayServer.window_set_size(sz)
 			await r.get_tree().create_timer(0.3).timeout
 		Game.progress = Progression.fresh()
-		Game.progress.award(["five_wins"])
+		Game.progress.award(["tutorials"])
 		Game.goto("new_career")
 		for _i in 4:
 			await r.get_tree().process_frame
@@ -611,16 +597,16 @@ func _nonsequential() -> void:
 	for t in [2, 3, 4]:
 		r.check(not p.schools_in_tier(t).any(func(id): return p.is_unlocked(id)), "T11: Tier %d still locked" % t)
 	p.award(["conf_champ"])
-	r.check(_sorted(p.done) == _sorted(["nat_champ", "conf_champ"]) and not "conf_final" in p.done and not "five_wins" in p.done, "T11: a conference title then adds Tier 4 alone")
+	r.check(_sorted(p.done) == _sorted(["nat_champ", "conf_champ"]) and not "conf_final" in p.done and not "tutorials" in p.done, "T11: a conference title then adds Tier 4 alone")
 	r.check(p.unlocked.size() == 16 and p.schools_in_tier(5).all(func(id): return p.is_unlocked(id)), "T11: no school relocked (16 open)")
 	# a real conference title won earns Tier 3 too: the final was played
 	var p2 := Progression.fresh()
 	var c := Career.new_game("HURST", "A", "B", 5)
 	_force(c, "conf_final", true)
 	p2.note(c)
-	r.check(_sorted(p2.done) == _sorted(["conf_final", "conf_champ"]) and not "five_wins" in p2.done, "T11: winning a conference final (1 win) gives Tiers 3 and 4, not the five-win one")
+	r.check(_sorted(p2.done) == _sorted(["conf_final", "conf_champ"]) and not "tutorials" in p2.done, "T11: winning a conference final gives Tiers 3 and 4, not Tier 2")
 	var d := Progression.from_dict({"version": 1, "tiers": p.tiers, "done": p.done, "unlocked": p.unlocked})
-	d.award(["five_wins"])
+	d.award(["tutorials"])
 	r.check(p.unlocked.all(func(id): return d.is_unlocked(id)) and d.unlocked.size() == 23, "T11: earning another later keeps every unlock")
 
 # ------------------------------------------------------------------ T12
@@ -641,12 +627,13 @@ func _duplicates() -> void:
 	c.finish_my_game(box)
 	c.finish_my_game(box)
 	r.check(Progression.season_wins(c.school, c.schedule) == w0 + 1 and int(c.coach.wins) == int(credits) + 1, "T12: the same result handed in twice counts one win (%d -> %d)" % [w0, Progression.season_wins(c.school, c.schedule)])
-	r.check(_queued(c).count("five_wins") == 1, "T12: one notification %s" % str(_queued(c)))
+	# a conference final played: read again and again, it's earned and queued once
+	_force(c, "conf_final", false)
 	c.check_glory()
 	c.check_glory()
 	Game.progress.note(c)
-	r.check(_queued(c).count("five_wins") == 1 and Game.progress.done.count("five_wins") == 1 and Game.progress.earned.size() == 1, "T12: reading the results again adds nothing")
-	r.check(Game.progress.unlocked.size() == 12 and Game.progress.award(["five_wins"]).is_empty(), "T12: progression stays consistent (12 open)")
+	r.check(_queued(c).count("conf_final") == 1 and Game.progress.done.count("conf_final") == 1 and Game.progress.earned.size() == 1, "T12: reading the results again adds nothing %s" % str(_queued(c)))
+	r.check(Game.progress.unlocked.size() == 12 and Game.progress.award(["conf_final"]).is_empty(), "T12: progression stays consistent (12 open)")
 	Game.career = null
 
 # ------------------------------------------------------------------ T19: notifications
@@ -698,7 +685,7 @@ func _press_ok() -> void:
 # ------------------------------------------------------------------ T26-28: the saved profile
 func _migration() -> void:
 	var p := Progression.fresh()
-	p.award(["five_wins"])
+	p.award(["tutorials"])
 	var d: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))
 	r.check(int(d.version) == Progression.VERSION and d.has("tiers") and d.has("done") and d.has("unlocked") and d.has("best_wins") and d.has("season"), "T26: the profile saves its version, tiers, achievements, unlocks and progress")
 	r.check((d.tiers as Dictionary).keys().all(func(id): return Colleges.school(String(id)).short == id), "T26: by stable school ids")
@@ -727,7 +714,7 @@ static func shots(runner, out: String) -> void:
 	var tree: SceneTree = runner.get_tree()
 	Store.reset_for_tests()
 	var plans := [["g01_new_player", [], "", Vector2i(1440, 810)], ["g02_locked_powerhouse", [], "CULA", Vector2i(1440, 810)],
-		["g03_returning", ["five_wins", "conf_final"], "UPAC", Vector2i(1440, 810)], ["g04_iphone", ["five_wins"], "FORDU", Vector2i(1752, 810)],
+		["g03_returning", ["tutorials", "conf_final"], "UPAC", Vector2i(1440, 810)], ["g04_iphone", ["tutorials"], "FORDU", Vector2i(1752, 810)],
 		["g05_4x3", [], "LBSC", Vector2i(1080, 810)]]
 	for pl in plans:
 		DisplayServer.window_set_size(pl[3])

@@ -24,6 +24,8 @@ const RATE := 5
 static var last := {}
 
 static func legacy_vault(v: CoinVault = null) -> CoinVault:
+	if v == null and Game.sandbox_vault != null:
+		return Game.sandbox_vault   # (LEARN WP's practice career: never the real shared Polo Points)
 	return v if v != null else Store.bank
 
 ## The dynasty's own Yellow Coins.

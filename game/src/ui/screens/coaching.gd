@@ -6,8 +6,8 @@ extends BaseScreen
 ## set_gameplan) and nothing in a match writes it back. PRESS isn't here: it's always on the bar.
 ## RECRUITING (right): OPEN RECRUITING (the market: Recruiting), this season's signings (X / 4),
 ## the projected roster against the cap, and up to three of your incoming recruits, each opening
-## his own profile on the Recruiting screen. Facilities and staff (Facilities, still under MORE
-## and Training) aren't here.
+## his own profile on the Recruiting screen. Facilities and staff aren't here (the Team
+## Facilities screen was removed 2026-11-22).
 
 const GAP := 6
 const DROP_H := 26
@@ -151,15 +151,21 @@ func _gold_button(t: String, cb: Callable, scope: bool = false, arrow: bool = fa
 	var b := Deck.card(Vector2(0, BIG_BTN_H), func(ci, r, mode):
 		var w := floorf(r.size.x)
 		var face := Deck.button_face(ci, Rect2(0, 0, w, BIG_BTN_H), UI.GOLD, UI.BORDER, mode)
-		var tw := Deck.text_w(t, 20, "big") + (16.0 if scope else 0.0) + (14.0 if arrow else 0.0)
+		# (a longer LANGUAGE draws the label smaller so it stays inside the button)
+		var extra := (16.0 if scope else 0.0) + (14.0 if arrow else 0.0)
+		var avail := w - 20.0 - extra
+		var fs := 20
+		while fs > 6 and Deck.text_w(t, fs, "big") > avail:
+			fs -= 1
+		var tw := Deck.text_w(t, fs, "big") + extra
 		var x := floorf(face.position.x + (w - tw) * 0.5)
 		var my := face.position.y + BIG_BTN_H * 0.5
 		if scope:
 			_binoculars(ci, Vector2(x, my - 4))
 			x += 16.0
-		Deck.text(ci, x, my, t, 20, UI.INK, "big")
+		Deck.text(ci, x, my, t, fs, UI.INK, "big")
 		if arrow:
-			_arrow(ci, Vector2(x + Deck.text_w(t, 20, "big") + 6.0, my)), cb)
+			_arrow(ci, Vector2(x + Deck.text_w(t, fs, "big") + 6.0, my)), cb)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return b
 

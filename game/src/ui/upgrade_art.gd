@@ -128,13 +128,18 @@ static func _broadcast(ci: CanvasItem, r: Rect2, f: int, c1: Color, c2: Color, u
 	# the scoreboard
 	_box(ci, r, 6, 5, w - 12, 25, WHITE)
 	_box(ci, r, 7, 6, w - 14, 23, DARK)
-	_mark(ci, r, 10, 9, us, c1, c2)
-	_mark(ci, r, w - 22, 9, them, c2, c1)
+	# the row's middle line: the board's inner middle is y 17.5 (6 .. 29)
+	var mid := 17.5
+	_mark(ci, r, 8, 10, us, c1, c2)
+	_mark(ci, r, w - 20, 10, them, c2, c1)
+	# LIVE: a tag as wide as its word, centred on the board's middle line; the scores hug either side
+	var tag_w := Deck.text_w("LIVE", 8) + 6
+	var tag_x := floorf(w * 0.5 - tag_w * 0.5)
 	var home := 3 + (f / 24) % 5
-	Deck.shadow_text(ci, r.position.x + 27, r.position.y + 22, str(home), 16, UI.GOLD, "big")
-	Deck.shadow_text(ci, r.position.x + w - 36, r.position.y + 22, "2", 16, WHITE, "big")
-	_box(ci, r, w * 0.5 - 8, 9, 16, 9, Color("ff4040") if (f / 4) % 2 == 0 else Color("a02828"))
-	Deck.text(ci, r.position.x + w * 0.5 - 6, r.position.y + 14, "LIVE", 8, WHITE)
+	Deck.shadow_text(ci, r.position.x + tag_x - 12, r.position.y + mid, str(home), 16, UI.GOLD, "big")
+	Deck.shadow_text(ci, r.position.x + tag_x + tag_w + 3, r.position.y + mid, "2", 16, WHITE, "big")
+	_box(ci, r, tag_x, 13, tag_w, 9, Color("ff4040") if (f / 4) % 2 == 0 else Color("a02828"))
+	Deck.text(ci, r.position.x + tag_x + 3, r.position.y + mid, "LIVE", 8, WHITE)
 	# the player's stat line, sliding in by steps
 	var slide := minf((f % 48) * 6.0, w - 12)
 	_box(ci, r, 6, h - 21, slide, 13, UI.GOLD)
@@ -225,7 +230,7 @@ static func _scoreboard(ci: CanvasItem, r: Rect2, f: int, c1: Color, c2: Color, 
 	var secs := 59 - (f / 8) % 60
 	Deck.text(ci, r.position.x + cx, r.position.y + y + 13, ":%02d" % secs, 8, WHITE, "caps", HORIZONTAL_ALIGNMENT_CENTER, 22)
 
-## A Goal Celebration's little scene (`lvl` 0 CLASSIC .. 3 GOALPOST FIREWORKS, the shop's cards; about
+## A Goal Celebration's little scene (`lvl` 0 CLASSIC .. 3 GOALPOST FIRE BLAST, the shop's cards; about
 ## 28 x 26): the goal on the water, and what happens over it. Whole pixels, the clock stepping.
 static func celeb_icon(ci: CanvasItem, r: Rect2, lvl: int, t: float, c1: Color, c2: Color) -> void:
 	r = Rect2(r.position.floor(), r.size.floor())
@@ -274,16 +279,19 @@ static func celeb_icon(ci: CanvasItem, r: Rect2, lvl: int, t: float, c1: Color, 
 					if py < wy - 1 and py >= 0:
 						var thick := 2 if fall == 0.0 else 1
 						_box(ci, r, clampf(px, 0, w - 2), py, thick, thick, WHITE if i % 3 == 0 else WATER_HI)
-		3:   # GOALPOST FIREWORKS: a rocket off each post, bursting in your colours
-			var cols := [c1.lightened(0.45) if c1.get_luminance() < 0.3 else c1, c2.lightened(0.45) if c2.get_luminance() < 0.3 else c2]
+		3:   # GOALPOST FIRE BLAST: a burner on each post, columns of fire roaring up
 			for k in 2:
-				var s := (step + k * 3) % 16
-				var bx := gx + 1 + k * 12
-				var top := 4.0 + k * 2
-				if s < 5:
-					_box(ci, r, bx, gy - (gy - top) * s / 5.0, 1, 2, GOLD_HI)
-				elif s < 13:
-					var rad := (s - 5) * 1.3
-					for i in 8:
-						var a := TAU * i / 8.0
-						_box(ci, r, clampf(bx + cos(a) * rad, 0, w - 1), clampf(top + sin(a) * rad * 0.8, 0, h - 1), 1, 1, cols[k] if i % 3 != 0 else WHITE)
+				var bx := gx + k * 12
+				_box(ci, r, bx, gy - 2, 2, 2, Color("8fa3bf"))
+				var on := step < 6 or (step >= 8 and step < 10 and k == 0) or (step >= 10 and step < 12 and k == 1) or step >= 13
+				if not on:
+					for i in 2:   # smoke and an ember after it
+						_box(ci, r, bx + (i + step) % 3 - 1, maxf(0, gy - 10 - i * 5 - (step % 4) * 2), 1, 1, Color("ffa01f") if i == 0 else Color("6b6375"))
+					continue
+				var tall := minf(gy - 3.0, 6.0 + (gy - 9.0) * minf(1.0, float(step % 8 + 1) / 3.0))
+				for y in int(tall):
+					var e := float(y) / tall
+					var fw := 1 if e < 0.25 else (2 if e < 0.75 else 3)
+					var jig := 0 if e < 0.4 else ((y + f + k) % 3) - 1
+					var col := Color("5f9dff") if e < 0.15 else (WHITE if e < 0.35 else (Color("ffe14d") if e < 0.6 else (Color("ffa01f") if e < 0.85 else Color("f2521c"))))
+					_box(ci, r, clampf(bx + 1 - (fw >> 1) + jig, 0, w - 3), gy - 3 - y, fw, 1, col)

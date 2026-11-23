@@ -33,8 +33,10 @@ var excl_by := [[], []]         # per side: the PoloPlayer sent out (an exclusio
 var pen_drawn_by := [[], []]    # per side: the PoloPlayer fouled for a 5 m penalty (not the shootout's)
 var keeper_steal_by := [[], []] # per side: the keeper taking it off them (a claim: not in `steals`)
 var seen := {}             # every event occurrence already counted (once): see once()
-## PERSONAL FOULS (the Exclusions & Roll-Out update): every exclusion and penalty foul committed,
-## by player id, for this game only; ROLL_AT of them and he's ROLLED (out for the rest of it).
+## EXCLUSIONS COMMITTED (the Exclusions & Roll-Out update; `pf` keeps its old name): every
+## exclusion a player commits, by player id, for this game only; ROLL_AT of them and he's ROLLED
+## (out for the rest of it). A penalty foul counts as an exclusion; ordinary fouls are unlimited
+## and never counted here.
 ## `appeared`: everybody who took part (a sub who came on too), per side, for the box score.
 const ROLL_AT := 3
 var pf := {}
@@ -43,6 +45,14 @@ var appeared := [[], []]
 var uid := "%d-%d" % [Time.get_ticks_usec(), randi()]   # this match, for Career.finish_my_game (settled once)
 var shootout := [0, 0]
 var in_shootout := false
+## The shootout kick by kick (Shootout): per side, each kick taken in order, true if it went in;
+## and the side the coin toss sent first.
+var kicks := [[], []]
+var so_first := 0
+
+## Kicks taken so far, [side 0, side 1].
+func kicks_taken() -> Array:
+	return [(kicks[0] as Array).size(), (kicks[1] as Array).size()]
 
 ## The next QUARTER LENGTH after `m`: 2 -> 3 -> 4 -> 5 -> 2 (anything else: 2).
 static func next_quarter_min(m: int) -> int:
@@ -100,7 +110,7 @@ static func is_steal(outcome: String, r: Dictionary) -> bool:
 
 ## Has occurrence `occ` (a play and its event) been counted yet? Counts it now if not: a
 ## repeated frame, callback or replay of the same event is then never counted twice.
-## One more personal foul for `p` (MatchFlow, once per foul): his new count.
+## One more exclusion committed by `p` (MatchFlow, once each): his new count.
 func add_pf(p: PoloPlayer) -> int:
 	pf[p.id] = int(pf.get(p.id, 0)) + 1
 	return int(pf[p.id])

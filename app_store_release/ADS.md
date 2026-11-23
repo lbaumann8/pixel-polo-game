@@ -1,6 +1,6 @@
 # Rewarded ads (Lucky Spin)
 
-The wheel, its odds (8 × 5 PP, 2 × 10 PP, 1 × 15 PP, shown in the panel), 2 spins per 6 hours,
+The wheel, its odds (9 × 5 PP, 2 × 10 PP, 1 × 15 PP, shown in the panel), 2 spins per 6 hours,
 and its look are unchanged. Ads appear **only** when the player taps the spin button in the Polo
 Points Shop: never in a match, never unprompted.
 

@@ -11,7 +11,6 @@ const BASE_SPEED := 2.0
 const TAP_BOOST := 0.5
 const MAX_BOOST := 1.4
 const BOOST_DECAY := 1.1
-const JET_BONUS := 0.15      # a JET sprinter swims this much faster (m/s)
 
 var countdown := 1.8
 var ours: Swimmer
@@ -90,7 +89,7 @@ func step(dt: float) -> void:
 		ours.step(dt)
 		theirs.step(dt)
 		return
-	var sp := BASE_SPEED + boost + (JET_BONUS if Traits.has(ours.player, "jet") else 0.0)
+	var sp := BASE_SPEED + boost
 	if remote:
 		if not arrived:
 			ours.pos.x += sp * dt

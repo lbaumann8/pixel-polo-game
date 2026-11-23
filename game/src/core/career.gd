@@ -3,7 +3,7 @@ extends RefCounted
 ## A college coaching career: your program, the 30-school world, the season and its money.
 ## Pure data + rules; screens read and call it, Game saves it after every week.
 
-const SAVE_VERSION := 10   # 10: (a retired field); 9: every program's three-man bench (the roll-out); 2: player traits; 3: 8-man rosters; 4: team OVR, several games a week; 5: 18-man programs, the recruiting year; 6: OFF/DEF ratings locked for the season, the Top 20 poll, the scoring engine; 7: seven-man rosters, player stars and HOT/COLD form; 8: XP development, injuries as attribute penalties
+const SAVE_VERSION := 10   # 10: (a retired field); 9: every program's three-man bench (the roll-out); 2: (player traits, since retired); 3: 8-man rosters; 4: team OVR, several games a week; 5: 18-man programs, the recruiting year; 6: OFF/DEF ratings locked for the season, the Top 20 poll, the scoring engine; 7: seven-man rosters, player stars and HOT/COLD form; 8: XP development, injuries as attribute penalties
 const START_YEAR := 2026
 ## Every program carries seven players across four class years: one goalkeeper and six field
 ## players, and all seven play every game ("Player Stars & 7-Player Rosters"). Older saves'
@@ -44,8 +44,8 @@ const STAFF_MAX := 3
 const LOST_IN := {"conf_qf": "conference quarterfinal", "conf_semi": "conference semifinal", "conf_final": "conference final",
 	"nat_r1": "NCSA first round", "nat_qf": "NCSA quarterfinal", "nat_sf": "NCSA semifinal"}
 
-## The tutorial a new career opens with (DrillScreen): started, then how it ended. It only ever
-## launches from NEW CAREER, so nothing here brings it back when a career is loaded.
+## The gameplay tutorial an older career opened with (retired: LEARN WP replaced it and no new
+## career is sent into a tutorial). Kept only so older saves read and write the same field.
 const TUTORIAL_PENDING := "pending"
 const TUTORIAL_SKIPPED := "skipped"
 const TUTORIAL_COMPLETED := "completed"
@@ -123,6 +123,9 @@ var dyn_ai := Difficulty.DYN_START   # DYNAMIC's level (0 EASY .. 1 HARD), moved
 var dyn_hist: Array = []    # ...and the recent games it's judged on (Difficulty.game_entry)
 var train_boost := 0.0          # next week's training XP, from talks and cards (a fraction)
 var train_cycle := ""           # the last week whose training was processed ("year-week": never twice)
+## {team id: its focus from the week just trained} ("" for RECOVERY or none): the game bonus
+## (Development.GAME_FOCUS_*) its players get in the NEXT week's games, every program's. Saved.
+var game_focus := {}
 var cards_seen: Array = []      # event cards already drawn (the `once` ones never repeat)
 ## THE POSTGAME REVIEW & COACHING EVENTS (Postgame, CoachEvents), all saved: the event drawn
 ## after the last game until it's answered ({} none), the last games' events ("" for none) for
@@ -346,9 +349,33 @@ func venue_name() -> String:
 	var named := Colleges.venue_name(String(g.h))
 	return named if named != "" else venue().name
 
-func record_text(id: String = "") -> String:
+## A team's postseason games this season, conference tournament and NCSA alike: [wins, losses].
+## Read from the schedule's played playoff rounds (the table only counts the regular season, so
+## standings and seeding stay regular-season). Changes nothing.
+func postseason_wl(id: String = "") -> Array:
+	var tid := id if id != "" else school
+	var out := [0, 0]
+	for r in schedule:
+		if not Schedule.is_playoff(r):
+			continue
+		for g in r.games:
+			if g.r == null:
+				continue
+			if Schedule.winner(g) == tid:
+				out[0] += 1
+			elif Schedule.loser(g) == tid:
+				out[1] += 1
+	return out
+
+## A team's whole record this season, regular season and postseason: [wins, losses]. What every
+## screen shows as its RECORD.
+func season_wl(id: String = "") -> Array:
 	var r: Dictionary = table.get(id if id != "" else school, Schedule.empty_row())
-	return "%d-%d" % [r.w, r.l]
+	var p := postseason_wl(id)
+	return [int(r.w) + int(p[0]), int(r.l) + int(p[1])]
+
+func record_text(id: String = "") -> String:
+	return "%d-%d" % season_wl(id)
 
 func conf_record_text(id: String = "") -> String:
 	var r: Dictionary = table.get(id if id != "" else school, Schedule.empty_row())
@@ -356,20 +383,24 @@ func conf_record_text(id: String = "") -> String:
 
 ## The season records of your team and this week's opponent once this game's result is in
 ## (`won`: you won it), the way the table will count it: {"us": "6-7 (2-4)", "them": "9-4 (5-1)"},
-## overall then conference. A playoff game doesn't go in the table, so it leaves them as they
-## are. Changes nothing.
+## overall then conference. A playoff game counts in the overall record (record_text) but never
+## in the conference one. Changes nothing.
 func records_after(won: bool) -> Dictionary:
 	var g := my_game()
 	if g.is_empty():
 		return {}
 	var r := cur()
-	var counts: bool = not Schedule.is_playoff(r) and not r.get("recorded", false) and not g.get("n", false)
-	var conf: bool = Schedule.is_conf_game(r, g)
+	var playoff: bool = Schedule.is_playoff(r)
+	# (a playoff result is read from the schedule, so it's already counted once it's in)
+	var counts: bool = (g.r == null) if playoff else (not r.get("recorded", false) and not g.get("n", false))
+	var conf: bool = not playoff and Schedule.is_conf_game(r, g)
 	var opp: String = g.a if g.h == school else g.h
 	var out := {}
 	for side in 2:
-		var row: Dictionary = table.get(school if side == 0 else opp, Schedule.empty_row())
-		var rec := [int(row.w), int(row.l), int(row.cw), int(row.cl)]
+		var tid: String = school if side == 0 else opp
+		var row: Dictionary = table.get(tid, Schedule.empty_row())
+		var all := season_wl(tid)
+		var rec := [int(all[0]), int(all[1]), int(row.cw), int(row.cl)]
 		if counts:
 			var i := 0 if (side == 0) == won else 1
 			rec[i] += 1
@@ -820,7 +851,7 @@ func finish_my_game(box: Dictionary) -> Dictionary:
 	for p in box.get("pen_drawn", []):
 		p.add_stat("pd")
 	for p in box.get("pen_fouls", []):
-		p.add_stat("pf5")   # a penalty foul he committed (a personal foul, with his exclusions "ex")
+		p.add_stat("pf5")   # a penalty foul he committed (it counts as an exclusion towards a roll-out)
 	if box.get("keeper") != null:
 		(box.keeper as PoloPlayer).add_stat("sv", int(box.get("saves", 0)))
 		_keeper_against(box.keeper, int(us[1]), int(box.get("saves", 0)))
@@ -916,7 +947,7 @@ func sim_my_game() -> Dictionary:
 	var side := 0 if g.h == school else 1
 	_record_sim_side(team(), res, side)
 	_record_sim_side(teams[g.a if side == 0 else g.h], res, 1 - side)   # (theirs too: the conference awards read every player)
-	var xp := _award_game_xp(g, _sim_lines(g, res, 0), _sim_lines(g, res, 1))
+	var xp := _award_game_xp(g, _sim_lines(g, res, 0), _sim_lines(g, res, 1), true)
 	var scores := Moments.game_scores(res.goals[side], res.assists[side], team().keeper(), int(res.saves[side]))
 	var broke := Records.game_breaks(self, school, res.goals[side], team().keeper(), int(res.saves[side]), int(res.score[side]), int(res.score[1 - side]), String(g.a if side == 0 else g.h))
 	var marks: Array = broke.map(func(e): return String(e.line))
@@ -939,7 +970,9 @@ func sim_my_game() -> Dictionary:
 ## so nothing (a reopened summary, a reload, another pass over the round) awards it again. AI
 ## players spend their tokens at once (Development.ai_spend). Returns your players' awards,
 ## {id: {xp, tokens}} ({} if your team wasn't in it or it was already counted).
-func _award_game_xp(g: Dictionary, home_lines: Dictionary, away_lines: Dictionary) -> Dictionary:
+## `simmed`: a game played out by the simulation (not live): no training focus bonus for YOUR players
+## in it (the AI programs' focus bonus applies in every game).
+func _award_game_xp(g: Dictionary, home_lines: Dictionary, away_lines: Dictionary, simmed: bool = false) -> Dictionary:
 	if g.get("xp", false) or g.r == null:
 		return {}
 	g["xp"] = true
@@ -955,10 +988,11 @@ func _award_game_xp(g: Dictionary, home_lines: Dictionary, away_lines: Dictionar
 			# screen to animate (it only ever shows the difference: nothing is awarded twice)
 			var lines: Dictionary = home_lines if side == 0 else away_lines
 			var before := dev_snapshot(t)
-			got = CoachEvents.award_game(self, t, lines, win == tid)
+			got = CoachEvents.award_game(self, t, lines, win == tid, "" if simmed else String(game_focus.get(tid, "")))
 			last_dev = {"before": before, "after": dev_snapshot(t), "lines": lines.duplicate(true), "xp": got.duplicate(true)}
 		else:
-			got = Development.award_game(t, home_lines if side == 0 else away_lines, win == tid)
+			# (a simulated game gives your players no focus bonus; the AI programs keep theirs in every game)
+			got = Development.award_game(t, home_lines if side == 0 else away_lines, win == tid, {}, String(game_focus.get(tid, "")))
 		if tid == school:
 			mine = got
 		else:
@@ -1196,7 +1230,7 @@ func _sim_others(through: int = Schedule.DAYS, all: bool = false) -> void:
 			var t: PoloTeam = teams[tid]
 			_record_sim_side(t, res, side)
 			Records.check_game(self, tid, res.goals[side], t.keeper(), int(res.saves[side]), int(res.score[side]), int(res.score[1 - side]), String(g.a if side == 0 else g.h))
-		_award_game_xp(g, _sim_lines(g, res, 0), _sim_lines(g, res, 1))
+		_award_game_xp(g, _sim_lines(g, res, 0), _sim_lines(g, res, 1), true)
 	# every result counts into the table exactly once ("n"), however many times this runs; a
 	# round an older save already counted whole is "recorded"
 	if not Schedule.is_playoff(r) and not r.get("recorded", false):
@@ -1341,6 +1375,8 @@ func train_week() -> Dictionary:
 	# knocked out: no more practice for you (no XP from the weeks you don't play); the league trains
 	if not is_eliminated():
 		report = Development.train_team(team(), focus, int(training.get("intensity", 2)), rng, fac("medical"), 1.0 + train_boost)
+	# the focus's game bonus runs in the next week's games (RECOVERY, or knocked out: none)
+	game_focus[school] = "" if (focus == "recovery" or is_eliminated()) else focus
 	for id in report.hurt:
 		var p := team().find_id(int(id))
 		add_news("%s: %s injury in training" % [p.short_name(), Development.injury_text(p)])
@@ -1354,6 +1390,7 @@ func train_week() -> Dictionary:
 		var t: PoloTeam = teams[id]
 		var plan := Training.ai_plan(t)
 		Development.train_team(t, plan[0], plan[1], rng, int(school_fac.get(id, {}).get("medical", 1)))
+		game_focus[id] = "" if plan[0] == "recovery" else String(plan[0])
 		for p in t.roster:
 			Development.ai_spend(p)
 	return report
@@ -1424,7 +1461,7 @@ func to_dict() -> Dictionary:
 		"tourney_awards": tourney_awards.duplicate(true), "tourney_stats": tourney_stats.duplicate(true), "tourney_done": tourney_done.duplicate(),
 		"cut_pool": cut_pool.map(func(e): return {"p": (e.p as PoloPlayer).to_dict(), "from": String(e.from)}),
 		"league_news": league_news.duplicate(true), "hot_tip": hot_tip, "hot_tutorial_seen": hot_tutorial_seen, "hot_tutorial_pid": hot_tutorial_pid, "tutorial": tutorial, "gameplan": gameplan, "next_id": next_id, "game_over": game_over, "difficulty": difficulty, "quarter_min": quarter_min, "dyn_ai": snappedf(dyn_ai, 0.0001), "dyn_hist": dyn_hist.duplicate(true),
-		"train_boost": snappedf(train_boost, 0.0001), "train_cycle": train_cycle, "cards_seen": cards_seen.duplicate(),
+		"train_boost": snappedf(train_boost, 0.0001), "train_cycle": train_cycle, "game_focus": game_focus.duplicate(), "cards_seen": cards_seen.duplicate(),
 		"pending_event": pending_event.duplicate(true), "event_log": event_log.duplicate(),
 		"coach_pending": coach_pending.duplicate(true), "coach_results": coach_results.duplicate(true), "coach_seq": coach_seq,
 		"legacy": legacy.duplicate(true), "champions_log": champions_log.duplicate(true),
@@ -1520,6 +1557,7 @@ static func from_dict(d: Dictionary) -> Career:
 	c.dyn_hist = (d.get("dyn_hist", []) as Array).duplicate(true)
 	c.train_boost = float(d.get("train_boost", 0.0))
 	c.train_cycle = String(d.get("train_cycle", ""))
+	c.game_focus = (d.get("game_focus", {}) as Dictionary).duplicate()
 	c.cards_seen = d.get("cards_seen", [])
 	c.pending_event = _whole_deep(d.get("pending_event", {}))
 	if CoachEvents.scenario(String(c.pending_event.get("id", ""))).is_empty():
@@ -1539,8 +1577,6 @@ static func from_dict(d: Dictionary) -> Career:
 	c._rename_teams()
 	c._unshow_ids()
 	c._rename_conferences()
-	if int(d.get("v", 1)) < 2:
-		c._fill_traits()
 	c.trimmed = c.trim_rosters()
 	if int(d.get("v", 1)) < 9:
 		c.fill_benches()   # (every program's bench, from the roll-out update on)
@@ -1810,16 +1846,6 @@ func trim_rosters() -> bool:
 		if id == school:
 			add_news("Roster set at %d. Released: %s" % [roster_cap(id), ", ".join(cut.map(func(p: PoloPlayer): return p.short_name()))])
 	return any
-
-## Saves from before traits: everyone gets the one their ratings earn (no dice involved, so
-## loading the same save twice gives the same team).
-func _fill_traits() -> void:
-	for id in teams:
-		for p: PoloPlayer in (teams[id] as PoloTeam).roster:
-			p.trait_id = Traits.best_for(p)
-	for r in market + incoming:
-		var q: PoloPlayer = r.p
-		q.trait_id = Traits.best_for(q)
 
 ## JSON turns every number into a float. These blobs only hold counts, so whole numbers
 ## go back to ints.

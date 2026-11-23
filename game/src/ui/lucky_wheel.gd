@@ -1,6 +1,6 @@
 class_name LuckyWheel
 extends Control
-## THE LUCKY SPIN WHEEL: LuckySpin.SEGMENTS as pixel art, 11 equal slices, the fixed pointer at
+## THE LUCKY SPIN WHEEL: LuckySpin.SEGMENTS as pixel art, 12 equal slices, the fixed pointer at
 ## the top, the Polo Point coin in the hub. It's drawn pixel by pixel into an Image at the game's own
 ## resolution (never a rotated, filtered texture), so every frame of the spin is crisp: a 1 px ink
 ## outline, a gold rim with its bulbs, ink spokes between the slices and a lit inner edge.
@@ -11,7 +11,7 @@ extends Control
 
 signal landed(seg: int)
 
-const N := 11
+const N := 12
 const SEG_W := TAU / N
 ## 5 PP slices in two blues (alternating), 10 PP cyan, 15 PP gold.
 const C5 := [Color("2a68f5"), Color("1d4ab8")]

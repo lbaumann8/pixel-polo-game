@@ -264,7 +264,7 @@ static func season_breaks(c: Career) -> Array:
 				out.append_array(breaks(c, "season_saves", p.stat("sv"), holder(p), id))
 		# (your season's coach is you; another school's gets one when its book is read)
 		var by := {"coach": String(c.coach.last)} if id == c.school and String(c.coach.get("last", "")) != "" else {}
-		out.append_array(breaks(c, "season_wins", int(c.table[id].w) + _playoff_wins(c, id), t.name, id, by))
+		out.append_array(breaks(c, "season_wins", int(c.season_wl(id)[0]), t.name, id, by))
 	return out
 
 ## Graduating seniors' college totals.
@@ -277,12 +277,3 @@ static func check_career(c: Career, p: PoloPlayer, team_id: String) -> Array:
 	if p.is_keeper():
 		out.append_array(check(c, "career_saves", int(p.totals.get("sv", 0)), holder(p), team_id))
 	return out
-
-static func _playoff_wins(c: Career, id: String) -> int:
-	var n := 0
-	for r in c.schedule:
-		if Schedule.is_playoff(r):
-			for g in r.games:
-				if Schedule.winner(g) == id:
-					n += 1
-	return n

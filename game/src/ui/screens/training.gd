@@ -4,7 +4,7 @@ extends BaseScreen
 ## once when the week ends (Career.train_week), so nothing here can be repeated for more. Focus at
 ## the left, intensity at the right (inactive for RECOVERY, which ignores it), both panels running
 ## down the page to the one-line summary of the plan at the bottom. (The coaching staff panel is gone from here: the staff and
-## Facilities themselves are unchanged; Facilities is still on the MORE menu.)
+## Facilities levels are unchanged; the Team Facilities screen was removed 2026-11-22.)
 
 const W := 416                       # the content column; the rest of the page is blue
 const PANEL_GAP := 7
@@ -15,20 +15,21 @@ const FOCUS_RATIO := 240.0
 const INTENSITY_RATIO := 169.0
 const INTENSITY_FONT := 20           # the LIGHT / NORMAL / HARD words: the headline font at its own size
 ## What each choice does, in a line or two (Training's numbers are the truth).
+## (Development.GAME_FOCUS_*: the bonus on that game XP in next week's games.)
 const FOCUS_TEXT := {
-	"balanced": "Standard XP for all players.",
-	"shooting": "Extra XP for players with weaker Shooting.",
-	"passing": "Extra XP for players with weaker Passing.",
-	"swimming": "Extra XP for players with weaker Defense or goalie Lunge Speed.",
-	"strength": "Extra XP for players with weaker Strength or goalie Leg Strength.",
-	"defense": "Extra XP for players with weaker Defense or goalie Blocking.",
-	"recovery": "Heals all injuries. No XP gained.",
+	"balanced": "+8% XP on all game XP next week.",
+	"shooting": "+17% XP on each goal next week.",
+	"passing": "+40% XP on each assist next week. Goalies: assists and steals.",
+	"swimming": "+65% XP on steals and drawn exclusions next week. Goalies: +15% on saves.",
+	"strength": "+75% XP on drawn exclusions and drawn penalties next week.",
+	"defense": "+50% XP on steals and blocks next week. Goalies: +15% on saves.",
+	"recovery": "Heals all injuries. No XP, and no game bonus next week.",
 }
 
 ## "75% XP • 1% Injury Risk", from Development's numbers.
 static func intensity_text(lv: int) -> String:
-	return "%d%% XP \u2022 %d%% Injury Risk" % [roundi(float(Development.XP_MULT[lv]) * 100.0),
-		roundi(float(Development.INJURY_RISK[lv]) * 100.0)]
+	return Loc.f("%d%% XP \u2022 %d%% Injury Risk", [roundi(float(Development.XP_MULT[lv]) * 100.0),
+		roundi(float(Development.INJURY_RISK[lv]) * 100.0)])   # (the pattern is the catalog key: translated, then filled)
 
 func _ready() -> void:
 	back_target = "hub"
@@ -37,6 +38,7 @@ func _ready() -> void:
 
 func _render() -> void:
 	for ch in body.get_children():
+		body.remove_child(ch)   # (out of the tree now: the new panels keep their names, Panels and Summary)
 		ch.queue_free()
 	var focus: String = c.training.get("focus", "balanced")
 	var inten := clampi(int(c.training.get("intensity", 2)), 1, 3)
@@ -86,25 +88,31 @@ func _set_intensity(lv: int) -> void:
 	_render()
 
 # ------------------------------------------------------------------ panels
-## Seven focus buttons in two columns (RECOVERY alone, same width), then what the pick does.
+## Six focus buttons in pairs, then RECOVERY across the full width at the bottom: the rows share
+## the panel's height down to what the pick does, so the buttons fill the box.
 func _focus_panel(focus: String) -> Control:
 	var v := UI.vbox(3)
 	var p := navy_panel(v)
 	v.add_child(_heading("TRAINING FOCUS"))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 4)
-	v.add_child(grid)
+	var rows := UI.vbox(4)
+	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(rows)
+	var row: HBoxContainer = null
 	for k in Training.FOCUS_ORDER:
 		var key: String = k
 		var on := key == focus
+		if key == "recovery" or row == null or row.get_child_count() >= 2:
+			row = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			rows.add_child(row)
 		# (a step lighter than the panel, so they stand up off it; the pick a warmer fill and gold)
 		var b := flat_button(Training.FOCI[key].name, func(): _set_focus(key),
 			Deck.NAVY_HEAD.lerp(UI.GOLD, 0.14) if on else Deck.NAVY_HEAD, UI.GOLD if on else UI.BORDER, UI.GOLD if on else UI.TEXT, 16)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(b)
-	v.add_child(UI.spacer(0, 1, true))   # (the panel runs down the page: the pick's text at its foot)
+		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	v.add_child(UI.spacer(0, 4))
 	v.add_child(divider_line())
 	v.add_child(_choice(Training.FOCI[focus].name, FOCUS_TEXT.get(focus, "")))
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL

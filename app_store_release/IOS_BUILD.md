@@ -1,7 +1,7 @@
 # iOS build
 
 Godot 4.7.2 · Compatibility renderer (`gl_compatibility`, also on mobile) · arm64 · iOS 15.6+ ·
-iPhone only (`application/targeted_device_family=0`) · landscape either way up.
+iPhone and iPad (`application/targeted_device_family=2`) · landscape either way up.
 
 ## What's already configured (iOS preset in `game/export_presets.cfg`, and `project.godot`)
 
@@ -10,6 +10,7 @@ iPhone only (`application/targeted_device_family=0`) · landscape either way up.
 | Home-screen name | `Pixel Polo` (`application/config/name.ios`). The store name is set in App Store Connect. `config/name` stays "Retro Polo" because it names the desktop/web save folder. |
 | Orientation | `display/window/handheld/orientation=4` (landscape, sensor) |
 | Pixel art | `stretch/mode=viewport`, `aspect=expand`, nearest filtering, 2D pixel snapping |
+| Every iPhone / iPad | The 480 x 270 page grows to the screen's shape (iPad 4:3 = 480 x 360, a 19.5:9 iPhone = 585 x 270); it never shrinks. The safe area (notch / Dynamic Island, home indicator) comes from `UI.safe_insets` and is kept clear by menu margins, popups (centred in it) and the match HUD; a page that fits 480 x 270 is drawn slightly smaller where the safe area takes room, never scrolled. Checked by `--test device_fit` (13 iPhone / iPad shapes). |
 | Launch | No Godot splash image; launch storyboard in the game's navy (`#0f1830`) |
 | Icon | `assets/icon/ios_1024_opaque.png`: the existing icon, same pixels, alpha channel removed (App Store Connect rejects icons that have one) |
 | Info.plist extras | `ITSAppUsesNonExemptEncryption=false`. No Local Network or Bluetooth permission: multiplayer is hidden for v1.0, and the BLE plugin is off in the iOS preset. |

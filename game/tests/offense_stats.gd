@@ -10,6 +10,7 @@ var tot := {}
 var _pw := ""
 var durs: Array[float] = []          # settled (half-court) possessions: live seconds to the end
 var first_shot: Array[float] = []    # settled possessions with a shot: live seconds to the first one
+                                     # (6 on 6 only: a power play works the ball first, OffenseAI.MAN_UP_PASSES)
 
 func run(_runner, matches: int, quiet := false, level := Difficulty.BASELINE) -> Dictionary:
 	for i in matches:
@@ -41,7 +42,7 @@ func _report(n: int) -> void:
 	fs.sort()
 	if not fs.is_empty():
 		var in_window := fs.filter(func(t): return t <= 15.0).size()
-		print("  first shot (settled) median %.1f s, p10 %.1f, p90 %.1f; within 15 s %.0f%%, 3-15 s %.0f%%" % [
+		print("  first shot (settled, 6 on 6) median %.1f s, p10 %.1f, p90 %.1f; within 15 s %.0f%%, 3-15 s %.0f%%" % [
 			fs[fs.size() / 2], fs[fs.size() / 10], fs[fs.size() * 9 / 10],
 			100.0 * in_window / fs.size(), 100.0 * fs.filter(func(t): return t >= 3.0 and t <= 15.0).size() / fs.size()])
 	if not fs.is_empty():
@@ -59,6 +60,9 @@ func _report(n: int) -> void:
 	print("  shot clock violations %d  (%.1f%% of possessions)" % [int(_g("shotclock")), 100.0 * _g("shotclock") / poss])
 	print("  passes / possession %.2f   back-and-forth %.2f per possession (%.0f%% of passes)" % [
 		_g("passes") / poss, _g("pingpong") / poss, 100.0 * _g("pingpong") / maxf(1.0, _g("passes"))])
+	print("  6 on 6: %.2f passes / possession (%d)   6 on 5: %d possessions, %.2f passes before a power-play shot (%d shots)" % [
+		_g("even_passes") / maxf(1.0, _g("even_poss")), int(_g("even_poss")), int(_g("mu_poss")),
+		_g("mu_shot_passes") / maxf(1.0, _g("mu_shots")), int(_g("mu_shots"))])
 	print("  shots: centre %d, wings %d, flats %d, point %d   catch and shoot %d   from outside 6 m %d (yours, the bot's: %d of %d)" % [
 		int(_g("sh_C")), int(_g("sh_wing")), int(_g("sh_flat")), int(_g("sh_point")), int(_g("catch_shoot")),
 		int(_g("sh_out6")), int(_g("our_out6")), int(_g("our_shots"))])
@@ -100,11 +104,6 @@ func _match(f: MatchFlow) -> void:
 			MatchFlow.Phase.DEFENSE:
 				_theirs(f)
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()
 	_add("goals", f.state.score[1])
@@ -146,9 +145,12 @@ func _theirs(f: MatchFlow) -> void:
 		_add("clock_cut")
 	var was_holder: Swimmer = null
 	var sample := 0.0
+	var mu := false   # a power play at any point in it
+	var pp := 0       # its passes
 	while not p.over and t < 90.0:
 		f.tick_defense(DT)
 		t += DT
+		mu = mu or p.man_up > 0.0
 		if counted and p.holder != null and p.holder.side == Swimmer.Side.US and p.holder != was_holder:
 			# the holder swimming at the goal with it (a drive on the ball)
 			was_holder = p.holder
@@ -158,6 +160,7 @@ func _theirs(f: MatchFlow) -> void:
 			match String(e.k):
 				"pass":
 					_add("passes")
+					pp += 1
 					if p.ball.passer == null:
 						continue   # (tipped away the frame it was thrown: nothing more to read off it)
 					var aiw = f.get("opp_ai")
@@ -171,6 +174,9 @@ func _theirs(f: MatchFlow) -> void:
 				"shot":
 					shots += 1
 					_add("shots")
+					if p.man_up > 0.0 and p.kind != Play.Kind.PENALTY and f.get("opp_ai") != null:
+						_add("mu_shots")
+						_add("mu_shot_passes", f.opp_ai.man_up_passes)
 					var ai = f.get("opp_ai")   # (null on a build without OffenseAI: comparisons)
 					if ai != null:
 						_add("why_" + ai.why)
@@ -222,6 +228,11 @@ func _theirs(f: MatchFlow) -> void:
 			_add("po_" + p.ball.receiver.tag)
 	_add("poss")
 	_add("poss_t", p.elapsed)
+	if mu:
+		_add("mu_poss")
+	else:
+		_add("even_poss")
+		_add("even_passes", pp)
 	if oc == "shotclock":
 		_add("shotclock")
 	if settled:
@@ -230,7 +241,7 @@ func _theirs(f: MatchFlow) -> void:
 		durs.append(p.elapsed)
 		if shots > 0:
 			_add("set_shot")
-			if not clock_cut:
+			if not clock_cut and not mu:
 				first_shot.append(first)
 	else:
 		_add("brk")

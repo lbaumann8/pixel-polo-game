@@ -184,8 +184,6 @@ func _entries() -> void:
 		for sd in 240:
 			var p: Play = r._center_play(2000 + sd, defending)
 			var c := PlaySetup._by_tag(p, "C")
-			for a in p.attackers + p.defenders:
-				a.player.trait_id = ""
 			var from: String = ["1", "2", "3", "4", "5"][sd % 5]
 			p.give_ball(PlaySetup._by_tag(p, from))
 			var rng := RandomNumberGenerator.new()

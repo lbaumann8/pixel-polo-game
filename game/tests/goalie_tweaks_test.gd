@@ -213,8 +213,6 @@ func _catch() -> void:
 ## A settled possession: the ball at `tag`, formation `f`, `secs` of it run.
 func _settled(seed_value: int, f: int, tag: String, defending: bool, secs := 3.0) -> Play:
 	var p: Play = r._center_play(seed_value, defending)
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.give_ball(PlaySetup._by_tag(p, tag))
 	p.select_formation(f)
 	var t := 0.0
@@ -588,7 +586,6 @@ func _screen() -> void:
 	Game.save_settings()
 	Game.goto("title")
 	await _frames(1)
-	await _duel()
 
 ## A teammate of the man with the ball, off the stick.
 func _mate(ms, p: Play) -> Swimmer:
@@ -596,47 +593,6 @@ func _mate(ms, p: Play) -> Swimmer:
 		if a != p.holder and not a.out and not ms.stick.hit(ms.view.to_screen(a.pos) + Vector2(0, -5)):
 			return a
 	return null
-
-## A: the shootout (you in goal, MatchScreen's own duel): a save goes into his hands and stays.
-func _duel() -> void:
-	var ms = await _match(67)
-	var flow: MatchFlow = ms.flow
-	var shooter: PoloPlayer = flow.them.starters()[1]
-	flow.opp = {"shooter": shooter, "shot": true, "from": Vector2(5.0, Geo.GOAL_Y)}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	flow.duel = KeeperDuel.new().setup(shooter, flow.us.keeper(), Vector2(5.0, Geo.GOAL_Y), 0.0, rng, 0.5, true)
-	flow.phase = MatchFlow.Phase.THEIR_SHOT
-	ms._start_duel()
-	var d: KeeperDuel = flow.duel
-	d.anim = d._new_dive(-1)
-	d.anim.t = d.anim.extend_time() + 0.01
-	d.keeper_y = d.anim.body_y()
-	d.cross_y = d.anim.tip_y()
-	d.state = KeeperDuel.State.DONE
-	d.outcome = "save"
-	ms._duel_result(d)
-	var gk: Swimmer = ms.duel_bodies[0]
-	var v: PoolView = ms.view
-	var b: Ball = ms.duel_ball
-	r.check(b != null and b.state == Ball.State.HELD and b.pos.distance_to(Vector2(d.goal_x, d.cross_y)) < 0.001,
-		"A the shootout save: the ball starts from where it met his hand")
-	var last := _scr(v, _b3(b))
-	var jump := 0.0
-	var off := 0.0
-	var t := 0.0
-	while t < 1.4:
-		ms._tick_duel(DT)
-		t += DT
-		var now := _scr(v, _b3(b))
-		jump = maxf(jump, now.distance_to(last))
-		last = now
-		if b.secure_t >= Ball.SECURE_TIME:
-			off = maxf(off, _b3(b).distance_to(Play.held_at(gk)))
-	r.check(jump < JUMP and off < 0.001 and gk.pose == null,
-		"A the shootout save: into his hands and kept there through his fall and recovery (%.1f px, %.4f m)" % [jump, off])
-	Game.goto("title")
-	await _frames(1)
 
 # ------------------------------------------------------------------ screenshots
 ## godot --path game -- --test goalie_tweaks_png <outdir>   (needs a window)

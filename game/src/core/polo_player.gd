@@ -52,7 +52,6 @@ var stats := {}             # this season: gp, g, a, sv, st
 var totals := {}            # whole college career, same keys
 var seasons: Array = []     # his finished seasons, oldest first: {s: "2026-27", yr: 1-4, team: id, stats: {...}}
 var awards: Array = []      # "2026-27 All-Conference" and friends
-var trait_id := ""          # one thing he's known for (Traits), or ""
 var schol := false          # on one of the program's scholarships (Career.SCHOL_MAX)
 var home := ""              # hometown, "Newport Beach, CA"
 var region := ""            # its region (Regions.LIST)
@@ -64,7 +63,7 @@ var pot_stars := 3.0        # POTENTIAL, CURRENT-5.0 (the same of his ceilings' 
 var star_base := 0.0        # his overall when CURRENT was last set (development counts from it)
 var form: Array = []        # the last PlayerForm.FORM_GAMES grades, oldest first: 1 GOOD, 0, -1 BAD
 var heat := 0               # 0 NORMAL, 1 HOT, 2 VERY HOT (PlayerForm.push_grade moves it a level a game)
-var rolled := false         # ROLLED in the game going on (three personal fouls): out until it ends. Never saved
+var rolled := false         # ROLLED in the game going on (three exclusions): out until it ends. Never saved
 var susp := 0               # SUSPENDED (a coaching decision, CoachEvents): your team's games he still sits out
 var heat_bonus := 0.0       # HOT STAR PROGRESS a coaching decision gave him, in part of a GOOD grade (PlayerForm)
 var attrs := {}             # his four attributes, 0-10 (Attributes.FIELD or Attributes.KEEPER)
@@ -199,7 +198,7 @@ static func random_skin(rng: RandomNumberGenerator) -> int:
 func skin_color() -> Color:
 	return Color(SKIN[clampi(skin, 0, SKIN.size() - 1)])
 
-## Can he play: everyone, unless he's been ROLLED in the game going on (three personal fouls:
+## Can he play: everyone, unless he's been ROLLED in the game going on (three exclusions:
 ## MatchState.add_pf). An injury only lowers some of his attributes for now (Development).
 func is_available() -> bool:
 	return not rolled and susp <= 0
@@ -255,7 +254,7 @@ func to_dict() -> Dictionary:
 		"shoot": shoot, "passing": passing, "speed": speed, "strength": strength,
 		"defense": defense, "keeping": keeping, "skin": skin, "id": id, "year": year, "pot": snappedf(pot, 0.0001),
 		"development": Development.to_dict(self), "stats": stats.duplicate(),
-		"totals": totals.duplicate(), "seasons": seasons.duplicate(true), "awards": awards.duplicate(), "trait_id": trait_id,
+		"totals": totals.duplicate(), "seasons": seasons.duplicate(true), "awards": awards.duplicate(),
 		"schol": schol, "home": home, "region": region, "dev": dev,
 		"stars": stars, "pot_stars": pot_stars, "star_base": snappedf(star_base, 0.0001), "form": form.duplicate(),
 		"heat": heat, "susp": susp, "heat_bonus": snappedf(heat_bonus, 0.0001),
@@ -359,12 +358,9 @@ static func from_dict(d: Dictionary) -> PoloPlayer:
 
 ## The Position Identity update on an older save (DRV and DEF need nothing: ATK and 2MD are the
 ## same saved numbers): a lefty is a LFTY, an attacker, whatever he was listed as (an old lefty
-## utility or wing); a keeper's hand isn't a position; the retired LEFTY SNIPER trait is worked
-## out again from his attributes. Nobody becomes a lefty here, and nothing else changes.
+## utility or wing); a keeper's hand isn't a position. Nobody becomes a lefty here, and nothing else changes.
 static func _migrate_position(p: PoloPlayer) -> void:
 	if p.lefty and p.pos == Pos.GK:
 		p.lefty = false
 	elif p.lefty and p.pos != Pos.DRIVER:
 		p.pos = Pos.DRIVER
-	if p.trait_id == "lefty_sniper":
-		p.trait_id = Traits.best_for(p)

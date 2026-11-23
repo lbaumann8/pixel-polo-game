@@ -7,9 +7,9 @@ extends Node
 ##                                   autoload GodotIapPlugin), or the private godot-storekit2 build
 ##                                   from Retro Swim (class GodotStoreKit2) if that's installed
 ##   * Google Play Billing        - GodotGooglePlayBilling plugin (JNI singleton)
-##   * Test store in the editor   - no money, clearly labelled; never in an exported game (web,
-##                                   desktop or phone: those have a real store or none)
-## A phone build without its plugin has no store: buttons say so instead of faking purchases.
+##   * Test store everywhere else - the editor, the web (itch.io) build and desktop builds: no
+##     but a phone                    money, purchases free and clearly labelled (TEST STORE)
+## A phone build without its plugin has no store: buttons say so instead of handing out free coins.
 ##
 ## ONE CURRENCY: POLO POINTS (PP; once Yellow Coins: same balance, same save keys) (Wallet has the rules). What's bought here is `bank`, a CoinVault in
 ## user://store.cfg (never in a career save): shared by every career, spent once, never lost to a
@@ -24,7 +24,7 @@ extends Node
 signal products_updated
 signal state_changed
 signal purchase_finished(product_id: String, ok: bool, message: String)
-signal spin_claimed(result: Dictionary)   # a LUCKY SPIN paid: {txn, seg, pp, test}
+signal spin_claimed(result: Dictionary)   # a LUCKY SPIN paid: {txn, seg, pp}
 
 const SAVE_PATH := "user://store.cfg"
 
@@ -76,15 +76,10 @@ var econ_v := 0                       # EconomyMigration's version on this accou
 var bank := CoinVault.new()           # the shared POLO POINTS: bought, converted, refunded, granted
 var ledger := CoinVault.new()         # the retired Blue Coin vault: the old exchange's history, no balance
 var looks := VisualUpgrades.new()     # the visual upgrades owned (account-wide)
-## LUCKY SPIN (LuckySpin): one allowance per account, in this file, never in a career save.
+## LUCKY SPIN (LuckySpin): one allowance per account, in this file, never in a career save. Always
+## the real one: 2 spins, then the 6-hour timer, paid into the real shared Polo Points.
 var spin := LuckySpin.new()
-## Developer Mode's TEST AD & SPIN (editor only): its own allowance and its own wallet, in memory,
-## so a test spin never touches the real Polo Points or the real cooldown. `spin_test_skip` is the
-## test clock's head start (accelerated cooldowns).
-var spin_test := LuckySpin.new()
-var spin_test_bank := CoinVault.new()
-var spin_test_skip := 0
-var spin_test_force := -1             # the test wheel's next slice (-1: drawn like any spin)
+var test_force := -1                  # automated tests only (Game.test_mode): the next spins' slice
 var _spin_rng := RandomNumberGenerator.new()
 ## The shared coins' balance (bank.balance), for reading; Wallet spends it.
 var vault: int:
@@ -108,6 +103,12 @@ var backend_name := "none"            # storekit | openiap | play | test | none
 ## sync, a re-announced transaction) is set aside, so the reset really leaves the game without
 ## them; RESTORE PURCHASES (or buying again) brings them back, as on a new device.
 var hold_owned := false
+## LEARN WP (LearnProgress): the lessons finished, by id, and the +5 Polo Points milestones paid.
+## Kept here, in the one file the shared Polo Points live in, so a lesson's completion and its
+## reward are written together (never one without the other), belong to no career (a new or deleted
+## dynasty can't earn them again) and survive RESET EVERYTHING (reset_all keeps them).
+var learn_done: Array = []
+var learn_paid := 0   # (Polo Points paid from finished lessons, LearnProgress)
 
 ## A store transaction already credited.
 func seen(txn: String) -> bool:
@@ -116,6 +117,8 @@ func seen(txn: String) -> bool:
 ## Buys a visual upgrade's next tier with Polo Points: the coins and the unlock in one go, and
 ## both files written at once, so reloading can't keep the one without the other. "" or why not.
 func buy_tier(id: String, c: Career = Game.career) -> String:
+	if Game.sandbox:
+		return "NOT IN A TUTORIAL"   # (LEARN WP's practice career: nothing account-wide changes)
 	var why := looks.buy_tier(id, c)
 	if why == "":
 		vault_changed()
@@ -124,6 +127,8 @@ func buy_tier(id: String, c: Career = Game.career) -> String:
 
 ## Buys a Goal Celebration (any one, in any order: VisualUpgrades.buy_celeb), saved as buy_tier.
 func buy_celeb(n: int, c: Career = Game.career) -> String:
+	if Game.sandbox:
+		return "NOT IN A TUTORIAL"
 	var why := looks.buy_celeb(n, c)
 	if why == "":
 		vault_changed()
@@ -132,10 +137,14 @@ func buy_celeb(n: int, c: Career = Game.career) -> String:
 
 ## Equips an owned Goal Celebration (saved at once).
 func equip_celeb(n: int) -> void:
+	if Game.sandbox:
+		return
 	if looks.equip_celeb(n):
 		vault_changed()
 
 func equip_level(id: String, lv: int) -> void:
+	if Game.sandbox:
+		return
 	if looks.equip(id, lv):
 		vault_changed()
 
@@ -158,7 +167,8 @@ func _ready() -> void:
 	elif Engine.has_singleton("GodotGooglePlayBilling"):
 		_backend = load("res://src/store/backend_play.gd").new(self)
 		backend_name = "play"
-	elif OS.has_feature("editor"):
+	elif not phone:
+		# (no real payment system: the editor, the web build, desktop) purchases are free, labelled
 		_backend = load("res://src/store/backend_test.gd").new(self)
 		backend_name = "test"
 	if _backend != null:
@@ -168,11 +178,21 @@ func _ready() -> void:
 ## A rewarded ad's reward, wherever the player is: the spin is claimed and paid here at once (the
 ## wheel, open or opened later, shows it: LuckySpin.pending).
 func _on_ad_reward(txn: String) -> void:
-	var test := spin_testing()
-	var out := claim_spin(txn, test, spin_test_force if test else -1)
+	if not Ads.spins_need_ad():
+		return   # (the editor's test ads never pay spins: without real ads the wheel is free)
+	var out := claim_spin(txn)
 	if not out.is_empty():
-		out["test"] = test
 		spin_claimed.emit(out)
+
+## A LUCKY SPIN with no ad, where there's no real ad network (the editor, web, desktop, a phone
+## without AdMob): the same allowance and timer, the same real Polo Points. {} when none is left.
+func free_spin() -> Dictionary:
+	if Ads.spins_need_ad():
+		return {}
+	var out := claim_spin("free-%d-%d" % [spin_now(), Time.get_ticks_usec()])
+	if not out.is_empty():
+		spin_claimed.emit(out)
+	return out
 
 # ------------------------------------------------------------------ queries
 func available() -> bool:
@@ -204,6 +224,10 @@ func price(id: String) -> String:
 # ------------------------------------------------------------------ actions
 func buy(id: String) -> void:
 	if not PRODUCTS.has(id):
+		return
+	if Game.sandbox:
+		# (LEARN WP's walkthroughs never buy anything for real)
+		purchase_finished.emit.call_deferred(id, false, "Purchases are off during tutorials.")
 		return
 	# refusals are announced on the next frame so a caller can await purchase_finished after buy()
 	if not available():
@@ -356,45 +380,38 @@ func _apply_playoff() -> void:
 	Game.save_career()
 
 # ------------------------------------------------------------------ LUCKY SPIN
-## Is the editor's test wheel in use (TEST AD & SPIN)? Only where the test store is: never in an
-## exported game.
-func spin_testing() -> bool:
-	return OS.has_feature("editor") and Ads.backend_name == "test"
+func spin_state() -> LuckySpin:
+	return spin
 
-func spin_state(test: bool = spin_testing()) -> LuckySpin:
-	return spin_test if test else spin
-
-## The clock the allowance runs on (the test wheel's runs ahead by spin_test_skip).
-func spin_now(test: bool = spin_testing()) -> int:
-	return int(Time.get_unix_time_from_system()) + (spin_test_skip if test else 0)
+## The clock the allowance runs on: the real one.
+func spin_now() -> int:
+	return int(Time.get_unix_time_from_system())
 
 ## A rewarded ad finished with its reward (Ads.reward_earned): one spin, decided and credited here,
 ## saved in the same write, before the wheel moves, so a crash mid-animation can neither lose it nor
 ## pay it twice (the next shop visit shows it: LuckySpin.pending). {} when nothing is paid.
-## `seg` forces a slice: the test wheel only.
-func claim_spin(txn: String, test: bool, seg: int = -1) -> Dictionary:
-	var st := spin_state(test)
-	var out := st.claim(txn, spin_now(test), _spin_rng, seg if test else -1)
+## `seg` forces a slice: automated tests only (Game.test_mode).
+func claim_spin(txn: String, seg: int = -1) -> Dictionary:
+	if Game.sandbox:
+		return {}
+	var forced := seg if seg >= 0 else test_force
+	var out := spin.claim(txn, spin_now(), _spin_rng, forced if Game.test_mode else -1)
 	if out.is_empty():
 		return out
-	var v := spin_test_bank if test else bank
-	if not v.credit(int(out.pp), "spin:" + txn, "LUCKY SPIN", "ad_reward"):
+	if not bank.credit(int(out.pp), "spin:" + txn, "LUCKY SPIN", "ad_reward"):
 		return {}
-	if not test:
-		receipts.append({"id": "lucky_spin", "credits": int(out.pp), "why": "ad", "txn": txn, "t": spin_now(false)})
-		if receipts.size() > 50:
-			receipts = receipts.slice(receipts.size() - 50)
-		_save()
+	receipts.append({"id": "lucky_spin", "credits": int(out.pp), "why": "ad" if txn.begins_with("ad-") else "free", "txn": txn, "t": spin_now()})
+	if receipts.size() > 50:
+		receipts = receipts.slice(receipts.size() - 50)
+	_save()
 	return out
 
 ## The wheel has shown its result: the header's balance may move now.
-func spin_shown(test: bool) -> void:
-	var st := spin_state(test)
-	if st.pending.is_empty():
+func spin_shown() -> void:
+	if spin.pending.is_empty():
 		return
-	st.pending = {}
-	if not test:
-		_save()
+	spin.pending = {}
+	_save()
 	state_changed.emit()
 
 # ------------------------------------------------------------------ persistence
@@ -421,6 +438,9 @@ func _load() -> void:
 	_pending = cf.get_value("s", "pending", [])
 	hold_owned = cf.get_value("s", "hold_owned", false)
 	spin = LuckySpin.from_dict(cf.get_value("s", "spin", {}))
+	learn_done = cf.get_value("s", "learn_done", [])
+	# (an older save paid +5 per milestone: learn_claimed milestones)
+	learn_paid = int(cf.get_value("s", "learn_paid", int(cf.get_value("s", "learn_claimed", 0)) * 5))
 	migrate_economy()
 
 ## EconomyMigration on this account; saved in the one write that marks it done.
@@ -460,6 +480,8 @@ func _save() -> void:
 	cf.set_value("s", "pending", _pending)
 	cf.set_value("s", "hold_owned", hold_owned)
 	cf.set_value("s", "spin", spin.to_dict())
+	cf.set_value("s", "learn_done", learn_done)
+	cf.set_value("s", "learn_paid", learn_paid)
 	# write, verify, rename (SafeFile): purchased Polo Points and unlocks are never left half-written
 	SafeFile.save_config(cf, SAVE_PATH)
 
@@ -477,6 +499,8 @@ func reset_all() -> void:
 	var kept_coins := pro_coins
 	var kept_v := econ_v
 	var kept_spin := spin
+	var kept_learn := learn_done
+	var kept_paid := learn_paid
 	reset_for_tests()
 	bank.credited = kept_txns
 	ledger = kept_ledger
@@ -484,6 +508,8 @@ func reset_all() -> void:
 	pro_coins = kept_coins
 	econ_v = kept_v
 	spin = kept_spin
+	learn_done = kept_learn   # (LEARN WP's rewards are paid once per account, reset or not)
+	learn_paid = kept_paid
 	hold_owned = true
 	_save()
 	state_changed.emit()
@@ -508,6 +534,6 @@ func reset_for_tests() -> void:
 	_inflight = ""
 	hold_owned = false
 	spin = LuckySpin.new()
-	spin_test = LuckySpin.new()
-	spin_test_bank = CoinVault.new()
-	spin_test_skip = 0
+	test_force = -1
+	learn_done = []
+	learn_paid = 0

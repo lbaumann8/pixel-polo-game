@@ -124,7 +124,7 @@ func _next() -> void:
 	_start()
 
 func _panel() -> Rect2:
-	return Rect2(Vector2(14, 8), size - Vector2(28, 16))
+	return UI.inset_rect(size, 14, 8, 14, 8)   # (clear of the notch / home indicator)
 
 # ------------------------------------------------------------------ the words (static: tested)
 ## The objective: "5 GOALS", "8 SAVES", "3 GOALS + ASSISTS".
@@ -271,7 +271,10 @@ func _draw() -> void:
 		UI.text(self, Vector2(box.position.x, box.position.y + 10), String(cq[0]), 8, Color(acc if lk != "fail" else Color("ff8a80"), kr), "caps", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 		var sc := 1.0 + (0.25 * (1.0 - kr) if motion else 0.0)
 		UI.text(self, Vector2(box.position.x, box.position.y + 26), String(cq[1]), roundi(16 * sc) if sc > 1.01 else 16, Color(GOLD if lk != "fail" else Color("ff8a80"), kr), "big", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
-		if String(cq[2]) != "":
+		if String(cq[2]).contains("HOT STAR"):   # (the burning star in place of its words)
+			var sw := ChallengeArt.words_w(String(cq[2]))
+			ChallengeArt.words(self, roundf(box.get_center().x - sw * 0.5), box.position.y + 35, String(cq[2]), UI.DIM)
+		elif String(cq[2]) != "":
 			UI.text(self, Vector2(box.position.x, box.position.y + 38), String(cq[2]), 8, Color(UI.DIM, kr), "caps", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 	# sparkles for a success (more for a legend), a shine across the verdict
 	if lk != "fail" and t >= done_at() - 0.2 and motion:

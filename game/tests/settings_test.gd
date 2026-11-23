@@ -93,7 +93,7 @@ func _layout() -> void:
 	await _open()
 	r.check(_find("DevTools") == null and _find("CoachLab") == null, "39: Developer Mode on: still no developer tools on Settings")
 	await _open_dev()
-	var tools := ["FormLab", "TempoLab", "AttrLab", "HotLab", "FxLab", "DefenseLab", "RecordLab", "CoachLab"]
+	var tools := ["CoachLab", "HotStarLab", "CoinLab", "DevLab", "ReviewLab", "ElimLab"]
 	r.check(tools.all(func(t): return _find(t) is Button) and _find("DevTools") != null, "39: Developer Mode on: every developer tool, in its own panel on the DEV screen")
 	Game.settings.dev_mode = false
 	await _open()
@@ -185,7 +185,7 @@ func _dev_access() -> void:
 	# a lab and back keeps the session; Back to Settings ends it
 	Game.settings.dev_mode = true
 	Game.current_screen._refresh()
-	(_find("FormLab") as Button).pressed.emit()
+	(_find("CoinLab") as Button).pressed.emit()
 	await _frames()
 	Game.current_screen.on_back()
 	await _frames()
@@ -311,11 +311,6 @@ func _game(mins: float, seed_value: int) -> Dictionary:
 			MatchFlow.Phase.DEFENSE:
 				f.auto_defense(0.5)
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				out.ends.append([f.state.quarter, f.state.clock])
 				if f.state.quarter == 2:

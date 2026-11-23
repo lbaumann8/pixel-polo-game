@@ -58,7 +58,8 @@ static func begin(c: Career) -> void:
 	var review := {"all_conf": award_data.get("all_conf", []), "records": broken, "points": earned}
 	if top != null:
 		review["top"] = {"name": "%s %s" % [top.first, top.last], "pid": top.id, "g": top.stat("g")}
-	c.history.append({"year": c.season_label(), "team": c.school, "w": int(c.table[c.school].w), "l": int(c.table[c.school].l),
+	var wl := c.season_wl()   # (the whole season's record: the postseason too)
+	c.history.append({"year": c.season_label(), "team": c.school, "w": int(wl[0]), "l": int(wl[1]),
 		"cw": int(c.table[c.school].cw), "cl": int(c.table[c.school].cl), "rank": c.conf_rank(), "finish": c.season.finish,
 		"poll": Poll.rank_in(Poll.latest(c), c.school), "review": review})
 	if top != null:
@@ -355,13 +356,9 @@ static func pickup_value(c: Career, t: PoloTeam, p: PoloPlayer) -> float:
 static func _keepers(t: PoloTeam) -> int:
 	return t.roster.filter(func(p: PoloPlayer): return p.is_keeper()).size()
 
-## A year older: a trait maybe, the next class year, healthy again. (No growth here: his
+## A year older: the next class year, healthy again. (No growth here: his
 ## attributes only ever move with the upgrade tokens his XP earns.)
 static func _age(c: Career, p: PoloPlayer, mine: bool) -> void:
-	if p.trait_id == "":
-		p.trait_id = Traits.best_for(p)
-		if p.trait_id != "" and mine:
-			c.add_news("%s grows into a %s" % [p.tag(), Traits.title(p.trait_id)])
 	p.year += 1
 	p.age += 1
 	p.walkon_rookie = false   # (a walk-on's rookie season is behind him)

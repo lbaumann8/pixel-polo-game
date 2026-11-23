@@ -1,6 +1,5 @@
 extends RefCounted
-## THE SCOREBOARD UPGRADE (Scoreboard, VisualUpgrades "scoreboard") and Developer Mode's SCOREBOARD
-## VISUAL PREVIEW (scoreboard_lab.gd).
+## THE SCOREBOARD UPGRADE (Scoreboard, VisualUpgrades "scoreboard").
 ##   godot --headless --path game -- --test scoreboard
 ## Screenshots (needs a window): --test scoreboard_png <dir>
 
@@ -15,7 +14,6 @@ func run(runner) -> void:
 	await _layout()
 	_override()
 	await _match_switch()
-	await _lab()
 	Scoreboard.override = 0
 	Game.goto("title")
 	await _frames(2)
@@ -189,63 +187,3 @@ func _distinct(a: Array) -> int:
 		d[x] = true
 	return d.size()
 
-# ------------------------------------------------------------------ SCOREBOARD VISUAL PREVIEW
-func _lab() -> void:
-	var dev = Game.settings.get("dev_mode", false)
-	Game.settings.dev_mode = true
-	var looks := JSON.stringify(Store.looks.to_dict())
-	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
-	Game.goto("dev_settings")
-	await _frames(3)
-	r.check(Game.current_screen.find_child("ScoreboardLab", true, false) != null, "D1: Developer Mode's tools list SCOREBOARD VISUAL PREVIEW")
-	Game.goto("scoreboard_lab")
-	await _frames(4)
-	var lab = Game.current_screen
-	r.check(lab.title_label.text == "SCOREBOARD VISUAL PREVIEW", "D2: its title")
-	for n in 3:
-		r.check(lab.find_child("Tier%d" % (n + 1), true, false) != null, "D3.%d: a TIER %d button" % [n + 1, n + 1])
-	r.check(lab.find_child("Tier4", true, false) == null, "D3.4: no TIER 4")
-	await _frames(10)
-	var play = lab.play
-	var sc0: float = play.shot_clock
-	var st := [lab.board_st.clock, (lab.board_st.score as Array).duplicate()]
-	for n in [3, 2, 1]:
-		lab.set_tier(n)
-	r.check(lab.tier == 1 and lab.play == play, "D4: tiers switch instantly, the same possession on")
-	await _frames(10)
-	r.check(lab.play == play and play.shot_clock < sc0 and lab.board_st.clock < float(st[0]), "D5: the live play's shot clock and the game clock keep running (%.2f -> %.2f)" % [sc0, play.shot_clock])
-	r.check(lab.board_st.score == st[1], "D6: the score is untouched by a switch")
-	lab.next_team(0)
-	lab.next_team(1)
-	r.check(lab.home() != lab.away() and lab.home().roster != lab.away().roster, "D7: HOME / AWAY: two different schools, different players")
-	var seen := {}
-	for i in 33:
-		lab.next_team(0)
-		seen[lab.home()] = true
-	r.check(lab.squads.all(func(q): return seen.has(q)) and seen.size() >= 31, "D8: HOME runs through the schools and the made-up clubs (%d)" % seen.size())
-	var s0 := (lab.board_st.score as Array).duplicate()
-	lab.test_goal(0)
-	r.check(not lab.board_fx().is_empty() and lab.board_st.score == s0, "D9: GOAL HOME: the board's animation, the point not yet counted")
-	for i in 120:
-		lab.lab_tick(1.0 / 60.0)
-	r.check(lab.board_fx().is_empty() and int(lab.board_st.score[0]) == int(s0[0]) + 1, "D10: ...then it counts")
-	var qs := []
-	for i in 5:
-		lab.next_quarter()
-		qs.append("SO" if lab.board_st.in_shootout else str(lab.board_st.quarter))
-	r.check(qs.has("SO") and qs.has("1") and qs.has("4"), "D11: the quarters and the shootout cycle (%s)" % str(qs))
-	lab.next_score()
-	lab.next_clock()
-	lab.all_view = true
-	lab.stage_cv.queue_redraw()
-	await _frames(2)
-	r.check(lab.all_view, "D12: ALL TIERS draws")
-	Scoreboard.override = 0
-	lab.toggle_override()
-	r.check(Scoreboard.override == lab.tier, "D13: MATCHES: the tier picked becomes the session's override")
-	lab.set_tier(3)
-	r.check(Scoreboard.override == 3 and Scoreboard.tier() == 3, "D14: ...and follows the tier picked")
-	lab.toggle_override()
-	r.check(Scoreboard.override == 0, "D15: ...off again")
-	r.check(JSON.stringify(Store.looks.to_dict()) == looks, "D16: nothing owned, worn or saved changes")
-	Game.settings.dev_mode = dev

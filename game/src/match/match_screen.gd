@@ -4,11 +4,12 @@ extends Control
 const US_CAP := Color("f2f2e9")
 const SLOWMO := 0.6            # the pool slows a little while you aim
 const END_HOLD := 1.5          # seconds the result banner stays up
-const LINE_EVERY := 0.6        # their-ball card: one line every this many seconds
+const SO_END_HOLD := 2.2       # ...after the kick that settles a shootout (SHOOTOUT WON! / LOST)
 
 var flow: MatchFlow
 var view := PoolView.new()
 var mcam := ManUpCam.new()   # the 6 on 5 push in and its impact shake (the world layer only)
+var pfx := PenaltyFx.new()   # every penalty's camera: the creep in and tremor, the shot's jolt (PenaltyFx)
 var aim := AimGuide.new()
 var stick := ShotStick.new()   # the shooting stick on the left: the only way you shoot (AimGuide.stick_at)
 var calls := CallStrip.new()   # DRIVE▾, your play call
@@ -27,8 +28,12 @@ var last_phase := -1
 var last_play: Play = null
 var end_timer := -1.0          # counting down after a possession ends
 var sprint_end := -1.0
-var card_t := 0.0
-var card_shown := 0
+## The shootout (ShootoutBoard): its line-up card, and each kick's intro (the ball dead for
+## kick_hold more seconds; kick_now: MatchFlow.kick_info as it began).
+var so_card: ShootoutBoard.Lineup = null
+var kick_hold := 0.0
+var kick_t0 := 0.0
+var kick_now := {}
 var break_t0 := 0.0                   # t when the quarter break came up (its scoreboard's drop-in)
 var banner := EventBanner.new()   # every gameplay callout (FOUL!, WIDE!...), one at a time
 var goal_show := GoalShow.new()   # a goal's moment: GOAL!, the scorer, the board going up (GoalShow)
@@ -41,11 +46,6 @@ var crowd := 0.8               # how full the stands are
 var career := false            # a career game: the result goes back to Game.career
 var handed_over := false       # the result has gone to the career
 var level := Difficulty.BASELINE   # difficulty this match is played at (Difficulty): fixed at the start, never moved during it
-var duel_bodies: Array[Swimmer] = []   # their shot: your keeper, the shooter, a couple more
-var duel_end := -1.0           # counting down after the duel's result
-var duel_start := 0.0          # when the duel scene came up
-var duel_ball: Ball = null     # a shootout goal against you, in your net after the duel
-const DUEL_TAP_GRACE := 0.3
 var duel_skill := 0.7          # autoplay: how good the bot keeper is
 var dive_note := ""            # TOO EARLY / TOO LATE under the GOAL banner (your mistimed dive)
 var dive_note_t := 0.0
@@ -107,16 +107,56 @@ var sim_at_start := false      # START IN SIM (the game preview): SIM switches o
 var sim_ends := 0              # times SIM TO END has run (once a match)
 var sim_end_ms := -1.0         # (tests, the speed report) real ms it took, confirm to full time
 var neutral_site := false      # a neutral pool: no home edge in SIM TO END's numbers
+var exit_to := "title"         # where a non-career match leaves to (DEV's SHOOTOUT TESTING: back to DEV)
+# DEV's MAN-DOWN DEFENSE TEST (match_cfg "man_down_test"): it opens on their attack, and every one of
+# their possessions has one of your perimeter defenders excluded MD_TEST_AFTER s in (ManDownZone)
+var md_test := false
+var md_done: Play = null       # (the possession that's had its exclusion)
+const MD_TEST_AFTER := 4.0
+# DEV's MOTION PREVIEWS (match_cfg "fx_test": "penalty", "man_up" or "shootout", "reduce_motion":
+# true / false): a 5 m penalty to open on, or a 6 on 5 drawn in every one of your possessions
+# (FX_EXCL_AFTER s in), with Reduce Motion forced on or off for this match only (Game.motion_override)
+var fx_test := ""
+var fx_done: Play = null
+# PLAYING SHORT's hazard screen (_short_notice): the one up now
+var short_card: ShortNotice = null
+var short_notice_on := false   # (tests: show it even in test mode)
+const FX_EXCL_AFTER := 2.5
 
 func setup(params: Dictionary) -> void:
 	var cfg: Dictionary = params if not params.is_empty() else Game.match_cfg
+	if cfg.has("reduce_motion"):
+		Game.motion_override = bool(cfg.reduce_motion)   # (before anything below reads it)
+	fx_test = String(cfg.get("fx_test", ""))
+	short_notice_on = bool(cfg.get("short_notice", false))
 	autoplay = cfg.get("autoplay", false)
 	sim_at_start = bool(cfg.get("start_sim", false))
 	career =cfg.get("career", false) and Game.career != null
 	level = float(cfg.get("level", Difficulty.level_for(career)))
 	flow = MatchFlow.new(cfg.us, cfg.them, int(cfg.get("seed", randi())), float(cfg.get("minutes", MatchState.QUARTER_MIN)), level)
 	flow.home = cfg.get("home", true)
+	flow.so_breaks = true   # (the shootout's matchup card after every pair: ShootoutBoard.Lineup)
 	neutral_site = bool(cfg.get("neutral", false))
+	exit_to = String(cfg.get("exit", "title"))
+	if bool(cfg.get("shootout", false)):
+		_jump_to_shootout()
+	match fx_test:
+		"penalty":
+			flow._start_attack(Play.Kind.PENALTY)   # (straight onto your 5 m penalty)
+		"man_up":
+			flow._start_attack(Play.Kind.HALF_COURT)   # (no sprint: straight onto your attack)
+	md_test = bool(cfg.get("man_down_test", false))
+	if md_test:
+		flow._start_defense(Play.Kind.HALF_COURT)   # (no sprint: straight onto their attack)
+	# DEV's PLAYING SHORT tests (match_cfg "short_test": "them" or "us"): that team starts the game
+	# with four rolled, so it's 6 on 5 for good on one end and 5 on 6 on the other
+	match String(cfg.get("short_test", "")):
+		"them":
+			flow.play_short(1)
+			flow._start_attack(Play.Kind.HALF_COURT)   # (no sprint: straight onto your permanent 6 on 5)
+		"us":
+			flow.play_short(0)
+			flow._start_defense(Play.Kind.HALF_COURT)   # (no sprint: straight onto their permanent 6 on 5)
 	bot_rng.seed = 99
 	pool = Pools.get_def(String(cfg.get("pool", Pools.DEFAULT_ID)))
 	if career:
@@ -170,8 +210,8 @@ func _frame(dt: float) -> void:
 		return
 	t += dt
 	excite = maxf(0.0, excite - dt * 0.5)
-	view.width = get_viewport_rect().size.x
-	view.height = get_viewport_rect().size.y
+	view.fit(get_viewport_rect().size)
+	_zoom_detail()
 	if flow.phase != last_phase or flow.play != last_play:
 		_enter_phase()
 	match flow.phase:
@@ -181,12 +221,8 @@ func _frame(dt: float) -> void:
 			_tick_attack(dt)
 		MatchFlow.Phase.DEFENSE:
 			_tick_defense(dt)
-		MatchFlow.Phase.SHOOTOUT_THEM:
-			_tick_card(dt)
-			if flow.play != null:
-				flow.play.step(dt)
-		MatchFlow.Phase.THEIR_SHOT:
-			_tick_duel(dt)
+		MatchFlow.Phase.BREAK:
+			_tick_lineup(dt)
 	stick.layout(get_viewport_rect().size, _insets())
 	stick.step(dt, _stick_ready(flow.play), aim.stick)
 	banner.step(dt)
@@ -201,9 +237,11 @@ func _frame(dt: float) -> void:
 
 # ------------------------------------------------------------------ the 6 on 5 camera
 ## Is it 6 on 5 (either way) on the water right now?
+## (PLAYING SHORT's permanent 6 on 5 isn't: no push in, no shake, Play.perm_on; an exclusion on
+## top of it is.)
 func _man_up_on() -> bool:
 	var p := flow.play
-	return p != null and flow.phase in [MatchFlow.Phase.ATTACK, MatchFlow.Phase.DEFENSE] and p.man_up > 0.0 and not p.over
+	return p != null and flow.phase in [MatchFlow.Phase.ATTACK, MatchFlow.Phase.DEFENSE] and p.man_up > 0.0 and not p.over 		and not p.perm_on()
 
 ## The push in (ManUpCam): about the 4-2 while it's on, then wherever it was as it eases out.
 func _tick_man_up_cam(dt: float) -> void:
@@ -211,7 +249,13 @@ func _tick_man_up_cam(dt: float) -> void:
 	if on:
 		mcam.pivot = _man_up_pivot(flow.play)
 	mcam.step(dt, on)
-	view.cine = mcam.xform()
+	# a penalty (in a game or a shootout kick): PenaltyFx, about the goal end of the shot
+	var pp := flow.play
+	var pen := not sim and pp != null and flow.phase in [MatchFlow.Phase.ATTACK, MatchFlow.Phase.DEFENSE] 		and pp.kind == Play.Kind.PENALTY and not pp.over
+	if pen:
+		pfx.pivot = view.to_screen(pp.ball.pos.lerp(Vector2(Geo.GOAL_X, Geo.GOAL_Y), 0.7))
+	pfx.step(dt, pen, pen and pp.ball.state == Ball.State.HELD, kick_hold <= 0.0)
+	view.cine = view.base_xform() * mcam.xform() * pfx.xform()   # (the tall-screen zoom first: PoolView.base)
 
 ## The screen point of the middle of the attack's 4-2 (and so of its goal's side of the pool),
 ## kept inside the pool's part of the screen.
@@ -236,13 +280,12 @@ func _after_show(then: Callable) -> void:
 ## The pregame entrance's frame: only it moves (no clock, no shot clock, no play); its end hands
 ## the match over, once.
 func _tick_intro(dt: float) -> void:
-	view.width = get_viewport_rect().size.x
-	view.height = get_viewport_rect().size.y
+	view.fit(get_viewport_rect().size)
+	_zoom_detail()
 	if intro.end_view == null:
 		# the camera the game opens on (the sprint's): the reveal comes down onto it
 		var ev := PoolView.new()
-		ev.width = view.width
-		ev.height = view.height
+		ev.fit(get_viewport_rect().size)
 		ev.snap_to(Sprint.new(flow.us, flow.them, 0.0).focus())
 		intro.end_view = ev
 	intro.step(dt)
@@ -264,8 +307,8 @@ func _enter_phase() -> void:
 		flow.play.keeper.cheer_style = ""   # (a keeper's celebration ends with the stoppage)
 	aim.cancel()
 	calls.open = false
-	card_t = 0.0
-	card_shown = 0
+	kick_hold = 0.0
+	kick_now = {}
 	end_timer = -1.0
 	banner.clear()
 	_end_goal_show()
@@ -288,9 +331,8 @@ func _enter_phase() -> void:
 				Play.Kind.COUNTER:
 					banner.show(_break_text("BREAK!", flow.play), EventBanner.YELLOW)
 				Play.Kind.PENALTY:
-					if flow.state.in_shootout:   # (a penalty in play was already called: PENALTY!)
-						banner.show("SHOOTOUT!", EventBanner.YELLOW)
 					Sfx.play("whistle")
+			_start_kick()
 		MatchFlow.Phase.DEFENSE:
 			view.snap_to(PoolView.attack_focus(flow.play.ball.pos))
 			match flow.play.kind:
@@ -298,14 +340,15 @@ func _enter_phase() -> void:
 					banner.show(_break_text("GET BACK!", flow.play), EventBanner.RED)
 				Play.Kind.PENALTY:
 					Sfx.play("whistle")
-		MatchFlow.Phase.SHOOTOUT_THEM:
-			Sfx.play("card")
-			_card_sound()
-		MatchFlow.Phase.THEIR_SHOT:
-			_start_duel()
+			_start_kick()
 		MatchFlow.Phase.BREAK:
-			if flow.state.is_last_quarter():
-				flow.break_done()   # no card after the 4th: the results (or the shootout) come straight up
+			if flow.shootout_break():
+				so_card = _new_card()   # a pair done: its results, then the next pair up
+			elif flow.state.is_last_quarter():
+				flow.break_done()   # no card after the 4th: the results come straight up, or the shootout's line-up
+				if flow.shootout_intro():
+					so_card = ShootoutBoard.Lineup.new()   # (its show plays its own sounds: _tick_lineup)
+					Sfx.crowd(0.35)
 			else:
 				break_t0 = t
 				Sfx.play("bell")
@@ -334,8 +377,7 @@ func _tick_sprint(dt: float) -> void:
 	var was := sprint.whistled
 	if sim and sprint.started() and not sprint.done:
 		# SIM: your sprinter swims as theirs does (his speed, no taps): the boost that gives it
-		var jet := Sprint.JET_BONUS if Traits.has(sprint.ours.player, "jet") else 0.0
-		sprint.boost = clampf(sim_sprint - Sprint.BASE_SPEED - jet, 0.0, Sprint.MAX_BOOST) + dt * Sprint.BOOST_DECAY
+		sprint.boost = clampf(sim_sprint - Sprint.BASE_SPEED, 0.0, Sprint.MAX_BOOST) + dt * Sprint.BOOST_DECAY
 	sprint.step(dt)
 	view.follow(sprint.focus(), dt * _cam_rate())
 	if sprint.whistled and not was:
@@ -356,6 +398,10 @@ func _tick_sprint(dt: float) -> void:
 
 func _tick_attack(dt: float) -> void:
 	var p := flow.play
+	if _kick_holding(dt):
+		aim.cancel()
+		_follow(view.attack_frame(p), dt)
+		return
 	var scale := SLOWMO if ((aim.active and aim.stick and p.can_throw()) or calls.open) else 1.0
 	if sim:
 		pass   # (the computer's brain plays it: MatchFlow.sim_us)
@@ -365,6 +411,7 @@ func _tick_attack(dt: float) -> void:
 		_stick_aim(p)
 		p.raise_ball(aim.active and aim.stick and aim.long_enough() and p.can_throw() and p.shooting_pull(aim.target(p.holder)))
 	flow.tick_attack(dt * scale * goal_show.time_scale() * bar_show.play_scale())
+	_fx_test_exclusion(p)
 	_handle_events()
 	_follow(view.attack_frame(p), dt)
 	if end_timer >= 0.0:
@@ -375,14 +422,60 @@ func _tick_attack(dt: float) -> void:
 ## Their attack: the AI defends and you keep goal when they shoot. Autoplay: the bot keeper.
 func _tick_defense(dt: float) -> void:
 	var p := flow.play
+	if _kick_holding(dt):
+		_follow(PoolView.attack_focus(p.ball.pos), dt)
+		return
 	flow.tick_defense(dt * goal_show.time_scale() * bar_show.play_scale())
+	_md_test_exclusion(p)
 	_handle_events()
 	# (6 on 5: the whole 4-2 framed, as on your own power play, so the push in keeps all of it)
-	_follow(view.attack_frame(p) if _man_up_on() else PoolView.attack_focus(p.ball.pos), dt)
+	var framed := _man_up_on() or (p.perm_on() and not p.over)   # (the permanent one framed the same, just no push in)
+	_follow(view.attack_frame(p) if framed else PoolView.attack_focus(p.ball.pos), dt)
 	if end_timer >= 0.0:
 		end_timer -= dt
 		if end_timer < 0.0:
 			_after_show(flow.defense_done)
+
+## MAN-DOWN DEFENSE TEST: once their attack is set up (MD_TEST_AFTER s in, the ball in hand), the
+## whistle on one of your perimeter men (on 2, 3 or 4: never the post men's guards, so you see
+## those two stay on 5 and 1 as the zone forms). Once a possession.
+func _md_test_exclusion(p: Play) -> void:
+	if not md_test or p == null or p == md_done or p.over or p.kind == Play.Kind.PENALTY:
+		return
+	if p.man_up > 0.0 or p.excluded != null:
+		md_done = p
+		return
+	if p.elapsed < MD_TEST_AFTER or p.holder == null or p.ball.state != Ball.State.HELD:
+		return
+	var pick: Array[Swimmer] = []
+	for d in p.defenders:
+		if not d.out and not d.keeper and d.mark != null and d.mark.tag in ["2", "3", "4"]:
+			pick.append(d)
+	if pick.is_empty():
+		return
+	md_done = p
+	var d: Swimmer = pick[randi() % pick.size()]
+	p._exclusion(d, d.mark)
+
+## DEV's 6 ON 5 motion preview: once your attack is set up (FX_EXCL_AFTER s in, the ball in your
+## hand), one of their field players is excluded, so the power play's push in plays. Once a possession.
+func _fx_test_exclusion(p: Play) -> void:
+	if fx_test != "man_up" or p == null or p == fx_done or p.over or p.kind == Play.Kind.PENALTY:
+		return
+	if p.man_up > 0.0 or p.excluded != null:
+		fx_done = p
+		return
+	if p.elapsed < FX_EXCL_AFTER or p.holder == null or p.ball.state != Ball.State.HELD:
+		return
+	var pick: Array[Swimmer] = []
+	for d in p.defenders:
+		if not d.out and not d.keeper:
+			pick.append(d)
+	if pick.is_empty():
+		return
+	fx_done = p
+	var d: Swimmer = pick[randi() % pick.size()]
+	p._exclusion(d, d.mark)
 
 ## The camera on `focus`, or on the goal while a goal's being celebrated (GoalShow).
 func _follow(focus: Vector2, dt: float) -> void:
@@ -405,26 +498,98 @@ func _bot(dt: float) -> void:
 	if not d.is_empty():
 		flow.play.throw(d.target, d.power)
 
-func _tick_card(dt: float) -> void:
-	card_t += dt
-	var lines: Array = flow.opp.get("lines", [])
-	var want := mini(lines.size(), int(card_t / LINE_EVERY) + 1)
-	if want > card_shown:
-		card_shown = want
-		if card_shown == lines.size():
-			_card_sound()
-	var hold := 0.5 if flow.opp.get("shot", false) else (1.0 if autoplay else 1.4)
-	if card_t > lines.size() * LINE_EVERY + hold:
-		flow.their_ball_done()
+# ------------------------------------------------------------------ the shootout
+## DEV's SHOOTOUT TESTING (match_cfg "shootout"): straight to full time, level, so the whole
+## shootout plays: the line-up show, every kick live, the result. An exhibition: nothing counted.
+func _jump_to_shootout() -> void:
+	var st := flow.state
+	var level_at := 4 + randi() % 6
+	st.quarter = MatchState.QUARTERS
+	st.clock = 0.0
+	st.score = [level_at, level_at]
+	flow.play = null
+	flow.phase = MatchFlow.Phase.BREAK   # (the next frame's _enter_phase: the shootout's line-up)
 
-func _card_sound() -> void:
-	if card_shown < flow.opp.get("lines", []).size():
+## The shootout's line-up show (ShootoutBoard.Lineup) while it's up, its sounds on its beats;
+## yours to start, a bot's run starts it after a moment (SIM's break timer does in SIM).
+func _tick_lineup(dt: float) -> void:
+	if not flow.shootout_break() or so_card == null:
 		return
-	match String(flow.opp.get("tone", "")):
-		"good":
-			Sfx.play("good")
-		"bad":
-			Sfx.play("miss")
+	for cue: String in so_card.step(dt):
+		match cue:
+			"slam":
+				Sfx.play("bang", 0.85)
+				Sfx.play("whistle", 0.9, -4.0)
+				Sfx.crowd(0.9)
+			"deal":
+				Sfx.play("card", 1.0, -6.0)
+			"coin":
+				Sfx.play("click", 1.4, -4.0)
+			"land":
+				Sfx.play("coins", 1.0, -6.0)
+			"ready":
+				Sfx.play("confirm", 1.0, -8.0)
+			"stamp_in":
+				Sfx.play("good", 1.1)
+				_vibrate(20)
+			"stamp_out":
+				Sfx.play("miss", 0.9)
+				_vibrate(30)
+			"whoosh":
+				Sfx.play("splash", 1.5, -8.0)
+	if autoplay and not sim and so_card.age > (0.6 if so_card.rnd == 0 else so_card.done_at()):
+		_start_shootout()
+
+## The matchup card for the break the shootout's in: the line-up (no kicks yet), or a round card
+## with the pair just taken (their results).
+func _new_card() -> ShootoutBoard.Lineup:
+	var k := flow.rounds_done()
+	if k == 0:
+		return ShootoutBoard.Lineup.new()
+	return ShootoutBoard.Lineup.new(k, [bool(flow.state.kicks[0][k - 1]), bool(flow.state.kicks[1][k - 1])])
+
+## START SHOOTOUT / CONTINUE: the next kick.
+func _start_shootout() -> void:
+	if not flow.shootout_break():
+		return
+	so_card = null
+	Sfx.play("whistle")
+	flow.break_done()
+
+## A shootout kick is set (ATTACK or DEFENSE has just come up): the ball dead a moment for its
+## intro (ShootoutBoard.kick_intro: the round, whose kick, the stakes). Taps skip it.
+func _start_kick() -> void:
+	if not flow.in_shootout() or flow.play == null or not flow.play.shootout:
+		return
+	kick_now = flow.kick_info()
+	kick_t0 = t
+	kick_hold = ShootoutBoard.KICK_INTRO * (0.3 if autoplay else 1.0)
+	if bool(kick_now.win) or bool(kick_now.lose):
+		Sfx.crowd(0.75)
+		Sfx.play("gasp", 1.0, -4.0)
+
+## The kick intro's frame: true while it's still holding the ball dead.
+func _kick_holding(dt: float) -> bool:
+	if kick_hold <= 0.0 or flow.play == null or flow.play.over:
+		kick_hold = 0.0   # (a kick that's already over is never held)
+		return false
+	kick_hold -= dt
+	return kick_hold > 0.0
+
+## The shootout's settled by the kick just taken (a save or a miss: a goal has its own show).
+func _shootout_over_banner(outcome: String) -> void:
+	if not flow.in_shootout() or outcome == "goal":
+		return
+	var info := kick_now
+	if info.is_empty():
+		return
+	if bool(info.lose):
+		var won := int(info.side) == 1
+		banner.show("SHOOTOUT WON!" if won else "SHOOTOUT LOST", EventBanner.YELLOW if won else EventBanner.RED)
+		end_timer = SO_END_HOLD
+		if won:
+			Sfx.play("cheer")
+			excite = 1.0
 
 # ------------------------------------------------------------------ events
 func _handle_events() -> void:
@@ -447,6 +612,10 @@ func _handle_events() -> void:
 				if not sim:
 					Sfx.play("splash", 1.6, -12.0)
 			"shot":
+				if not sim and flow.play != null and flow.play.kind == Play.Kind.PENALTY:
+					pfx.shot()   # the penalty's jolt, punch and flash
+					Sfx.play("bang", 1.25, -6.0)
+					_vibrate(35)
 				if float(e.get("catch_shoot", 0.0)) > 0.0:
 					Sfx.play("splash", 0.9, 2.5)   # a catch and shoot: a touch heavier
 					_vibrate(22)
@@ -475,6 +644,8 @@ func _handle_events() -> void:
 				mcam.push()   # the camera pushes in on the power play, with its impact shake
 			"even":
 				banner.show("6 ON 6")
+			"perm_short":
+				banner.show("6 ON 5")   # (a rolled man's place nobody can fill: man down for good)
 			"foul_trouble":
 				if int(e.side) == 0:
 					banner.show("FOUL TROUBLE!", EventBanner.YELLOW)
@@ -483,15 +654,16 @@ func _handle_events() -> void:
 			"net":
 				_net_hit(not defending)
 			"end":
+				pfx.result(String(e.get("outcome", "")))
 				_on_play_end(e)
 	flow.events.clear()
 
-## A player ROLLED (three personal fouls): the notice, with his replacement when he's yours.
+## A player ROLLED (three exclusions): the notice, with his replacement when he's yours.
 func _rolled(e: Dictionary) -> void:
 	var p: PoloPlayer = e.p
 	var mine := int(e.side) == 0
 	var who := "%s  -  %s" % [p.short_name().to_upper(), p.pos_long().to_upper()]
-	var lines: Array = [who, "3 PERSONAL FOULS"]
+	var lines: Array = [who, "3 EXCLUSIONS"]
 	if mine:
 		var sub: PoloPlayer = e.get("sub")
 		lines.append("OUT FOR THE REMAINDER OF THE GAME")
@@ -500,13 +672,39 @@ func _rolled(e: Dictionary) -> void:
 	roll_note_t = t
 	banner.show("ROLLED!", EventBanner.RED)
 	Sfx.play("whistle")
+	_short_notice(int(e.side))
+
+## PLAYING SHORT's hazard screen (ShortNotice): every time a roll leaves side `side` (0 yours)
+## unable to make seven (its fourth rolled, from ten: one short now, seven a moment ago), the match
+## stops under it until RESUME: red MAN DOWN! for you, green MAN UP! when it's your opponent. In
+## SIM too (it stops the SIM steps); never in a bot's match or a test's (unless it asks:
+## match_cfg "short_notice").
+func _short_notice(side: int) -> void:
+	if autoplay or (Game.test_mode and not short_notice_on):
+		return
+	var team: PoloTeam = flow.us if side == 0 else flow.them
+	if team.roster.filter(func(q: PoloPlayer): return q.is_available()).size() != PoloTeam.STARTERS - 1:
+		return
+	if short_card != null and is_instance_valid(short_card):
+		return
+	paused = true
+	aim.cancel()
+	calls.open = false
+	short_card = ShortNotice.play(Game.overlay if Game.overlay != null else self, Colleges.short_name(team), side == 0, func():
+		short_card = null
+		paused = false)
 
 func _on_play_end(e: Dictionary) -> void:
 	var r := flow.play.result
 	end_timer = END_HOLD
 	if flow.phase == MatchFlow.Phase.DEFENSE:
 		_defense_end(String(e.outcome), r)
+		_shootout_over_banner(String(e.outcome))
 		return
+	_attack_end(e, r)
+	_shootout_over_banner(String(e.outcome))
+
+func _attack_end(e: Dictionary, r: Dictionary) -> void:
 	match String(e.outcome):
 		"goal":
 			_play_goal(0, r)
@@ -582,7 +780,7 @@ func _play_goal(side: int, r: Dictionary) -> void:
 	if p.ball.bar_on() and p.ball.in_net():
 		bar_show.start(p.ball, view)   # off the frame: BAR-IN! / BAR-DOWN! first, then the show
 		pre = BarHit.PRE
-	_start_goal(side, who, Vector2(Geo.GOAL_X, p.ball.pos.y), false, pre)
+	_start_goal(side, who, Vector2(Geo.GOAL_X, p.ball.pos.y), flow.kick_wins(side), pre)
 	var hero: Swimmer = p.ball.shooter
 	if hero == null or hero.player != who:
 		hero = null
@@ -592,8 +790,8 @@ func _play_goal(side: int, r: Dictionary) -> void:
 	goal_show.cast(hero, [] if p.shootout else p.attackers, p.keeper)
 	_celebrate()
 
-## Any goal: the banner makes way and the show starts (GoalShow). `decides`: their shootout
-## penalty that wins it.
+## Any goal: the banner makes way and the show starts (GoalShow). `decides`: the shootout kick
+## that wins it (either side's).
 func _start_goal(side: int, who: PoloPlayer, at: Vector2, decides: bool = false, pre: float = 0.0) -> void:
 	banner.clear()
 	var team := flow.us if side == 0 else flow.them
@@ -609,8 +807,6 @@ func _start_goal(side: int, who: PoloPlayer, at: Vector2, decides: bool = false,
 func _live() -> bool:
 	if goal_show.active():
 		return false
-	if flow.phase == MatchFlow.Phase.THEIR_SHOT:
-		return flow.duel != null and not flow.duel.done()
 	return flow.phase in [MatchFlow.Phase.ATTACK, MatchFlow.Phase.DEFENSE] and flow.play != null and not flow.play.over
 
 ## This goal's celebration: the free poses and every enabled pack (Celebrations: art only).
@@ -635,14 +831,9 @@ func _end_goal_show() -> void:
 func _skip_goal() -> bool:
 	if not goal_show.can_skip():
 		return false
-	if flow.phase == MatchFlow.Phase.THEIR_SHOT:
-		if duel_end <= 0.0:
-			return false
-		duel_end = 0.0
-	else:
-		if end_timer <= 0.0:
-			return false
-		end_timer = 0.0
+	if end_timer <= 0.0:
+		return false
+	end_timer = 0.0
 	Sfx.play("click")
 	return true
 
@@ -721,6 +912,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _press(pos: Vector2, index: int) -> void:
+	if kick_hold > 0.0 and flow.phase in [MatchFlow.Phase.ATTACK, MatchFlow.Phase.DEFENSE]:
+		kick_hold = 0.0   # (a shootout kick's intro: a tap gets on with it, and does nothing else)
+		return
 	match flow.phase:
 		MatchFlow.Phase.SPRINT:
 			if sprint and sprint.started() and not sprint.done:
@@ -747,20 +941,16 @@ func _press(pos: Vector2, index: int) -> void:
 				Sfx.play("splash", 1.3, -6.0)
 			else:
 				fbar.press(pos, flow)
-		MatchFlow.Phase.SHOOTOUT_THEM:
-			var n: int = flow.opp.get("lines", []).size()
-			if card_shown < n:
-				card_shown = n
-				card_t = n * LINE_EVERY
-				_card_sound()
-			else:
-				flow.their_ball_done()
-		MatchFlow.Phase.THEIR_SHOT:
-			# ignore a tap left over from skipping their card
-			if flow.duel != null and flow.duel.can_dive() and t - duel_start > DUEL_TAP_GRACE:
-				flow.duel.dive(_dive_zone(pos.y))
-				Sfx.play("splash", 1.3, -6.0)
 		MatchFlow.Phase.BREAK:
+			if flow.shootout_break():
+				if so_card == null:
+					so_card = _new_card()
+				match so_card.tap(pos):
+					"start":
+						_start_shootout()
+					"skip":
+						Sfx.play("click")
+				return
 			if halftime.tap(pos, flow):
 				return   # the adjustment: Q3 waits while it's open
 			Sfx.play("click")
@@ -836,7 +1026,25 @@ func _pause() -> void:
 			opts.insert(2, ["CROWD %d" % int(stand_style.lv), func():
 				cycle_crowd()
 				_pause.call_deferred()])
-	Game.dialog("PAUSED", _score_line(), opts)
+	_add_challenges(PauseMenu.open("PAUSED", _pause_info(), opts))
+
+## A career game's pause menus: each coaching challenge riding on it and where it stands (ChallengeArt),
+## on its own under the popup (the two centred together).
+func _add_challenges(layer: Control) -> void:
+	if not career or Game.career == null or layer == null:
+		return
+	var card := ChallengeArt.live_card(Game.career, flow.state)
+	if card == null:
+		return
+	var center: Control = layer.get_child(1)
+	var pop: Control = center.get_child(0)
+	var col := UI.vbox(10)
+	col.name = "PauseColumn"
+	center.remove_child(pop)
+	col.add_child(pop)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(card)
+	center.add_child(col)
 
 ## Developer Mode: the next scoreboard tier for the rest of the session (Scoreboard.override,
 ## never saved). Only the drawing changes: the match, its clocks and its score carry on as they were.
@@ -858,6 +1066,12 @@ func cycle_crowd() -> void:
 	stand_style.merge(st, true)
 	Game.toast("CROWD: LEVEL %d %s" % [CrowdArt.override, CrowdArt.NAMES[CrowdArt.override - 1]], UI.GOLD)
 
+## The pause menu's mini scoreboard: both sides, the score, the quarter and the clock.
+func _pause_info() -> Dictionary:
+	var st: MatchState = flow.state
+	return {"us": flow.us, "them": flow.them, "score": st.score, "q": st.quarter, "clock": st.clock_text(),
+		"shoot": st.in_shootout, "so": st.shootout}
+
 func _score_line() -> String:
 	return "%s %d - %d %s" % [Colleges.short_name(flow.us), flow.state.score[0], flow.state.score[1], Colleges.short_name(flow.them)]
 
@@ -867,7 +1081,7 @@ func _quit_button() -> Array:
 		return ["SIM TO END", _sim_to_end, "danger"]
 	return ["QUIT MATCH", func():
 		Sfx.crowd(0.0)
-		Game.goto("title")]
+		Game.goto(exit_to)]
 
 ## Career: SIM TO END asks first (the match stays paused, untouched, while it's up).
 func _sim_to_end() -> void:
@@ -917,10 +1131,9 @@ func _sim_to_end_now() -> void:
 ## A possession still live is cut where it is (what it did stands; the rest is SimFinish's).
 func _settle_for_sim_end() -> void:
 	_end_goal_show()
-	if flow.phase == MatchFlow.Phase.THEIR_SHOT and flow.duel != null and duel_end >= 0.0:
-		duel_end = -1.0
-		flow.duel_done()
-	elif flow.play != null and (end_timer >= 0.0 or flow.play.over):
+	so_card = null
+	kick_hold = 0.0
+	if flow.play != null and (end_timer >= 0.0 or flow.play.over):
 		end_timer = -1.0
 		if flow.phase == MatchFlow.Phase.ATTACK:
 			flow.attack_done()
@@ -1010,12 +1223,8 @@ func _sim_target() -> float:
 			if p != null:
 				if p.ball.state == Ball.State.SHOT or flow.duel != null or bool(flow.opp_plan.get("shot", false)):
 					return minf(SIM_SHOT, top)
-				if p.over or end_timer >= 0.0:
+				if p.over or end_timer >= 0.0 or kick_hold > 0.0:
 					return minf(SIM_HOLD, top)
-		MatchFlow.Phase.THEIR_SHOT:
-			return minf(SIM_SHOT, top)
-		MatchFlow.Phase.SHOOTOUT_THEM:
-			return minf(SIM_HOLD, top)
 		MatchFlow.Phase.SPRINT:
 			if sprint_end >= 0.0:
 				return minf(SIM_HOLD, top)
@@ -1054,6 +1263,7 @@ func _jump_cursor(on: bool) -> void:
 
 func _exit_tree() -> void:
 	_jump_cursor(false)
+	Attributes.scouted.clear()   # (the secret scouted-drop boost never outlives the match)
 
 ## SIM off (RETURN TO GAME once it's safe, or full time): your side's yours again, at normal
 ## speed, the HUD and controls back, from wherever the match got to.
@@ -1077,7 +1287,7 @@ func _sim_keeper_skill() -> float:
 
 ## Can control come back now? Only with the ball live and nothing in the air or being settled:
 ## never during a goal's show, a whistle's hold, a shot or its wind-up, a penalty's duel, or a
-## sprint already under way. A break, the sprint's countdown and their shootout card are fine.
+## sprint already under way. A break (the shootout's line-up too) and the sprint's countdown are fine.
 func _sim_safe() -> bool:
 	if goal_show.active() or end_timer >= 0.0:
 		return false
@@ -1088,7 +1298,7 @@ func _sim_safe() -> bool:
 				and not bool(flow.opp_plan.get("shot", false)) and flow.keeper_anim == null
 		MatchFlow.Phase.SPRINT:
 			return sprint != null and not sprint.started()
-		MatchFlow.Phase.BREAK, MatchFlow.Phase.SHOOTOUT_THEM, MatchFlow.Phase.FINAL:
+		MatchFlow.Phase.BREAK, MatchFlow.Phase.FINAL:
 			return true
 	return false
 
@@ -1097,11 +1307,11 @@ func _sim_pause() -> void:
 	if paused or not sim:
 		return
 	paused = true
-	Game.dialog("SIM PAUSED", _score_line(), [
+	_add_challenges(PauseMenu.open("SIM PAUSED", _pause_info(), [
 		["CONTINUE SIM", func(): paused = false, "primary"],
 		["RETURN TO GAME", _sim_return_now],
 		_quit_button(),
-	])
+	], true))
 
 ## RETURN TO GAME: control back now if it's safe, otherwise at the next safe moment (normal speed
 ## until then: _sim_target).
@@ -1136,7 +1346,7 @@ func _draw_sim(ci: Control, size: Vector2) -> void:
 	var fast := sim_rate >= SIM_HOLD - 0.01 and not sim_return
 	var word := "RETURNING" if sim_return else "SIM"
 	var tw := UI.text_width(word, 8, "caps")
-	var tag := Rect2(ins.x + 4, size.y - 17, tw + (UI.text_width("%dX" % roundi(sim_rate), 8, "caps") + 28 if fast else 21), 13)
+	var tag := Rect2(ins.x + 4, size.y - 17 - _lift(4.0), tw + (UI.text_width("%dX" % roundi(sim_rate), 8, "caps") + 28 if fast else 21), 13)
 	ci.draw_rect(tag, Color(Hud.PANEL_BG, 0.9))
 	ci.draw_rect(tag, Color(UI.BORDER, 0.85), false, 1.0)
 	var dot := Color(UI.BAD, 1.0 if int(sim_t * 2.0) % 2 == 0 else 0.45)   # (the broadcast light)
@@ -1155,7 +1365,7 @@ func _draw_sim(ci: Control, size: Vector2) -> void:
 	# PAUSE, where the pause button always is (the same chunky little panel)
 	if flow.phase != MatchFlow.Phase.FINAL:
 		var pw := UI.text_width("PAUSE", 8, "caps") + 10
-		sim_rect = Rect2(size.x - ins.y - 4 - pw, 3, pw, 19)
+		sim_rect = Rect2(size.x - ins.y - 4 - pw, 3 + _drop(3.0), pw, 19)
 		ci.draw_rect(sim_rect, UI.PANEL)
 		ci.draw_rect(sim_rect, UI.BORDER, false, 1.0)
 		UI.text(ci, sim_rect.position + Vector2(5, 13), "PAUSE", 8, UI.TEXT, "caps")
@@ -1165,7 +1375,7 @@ func _draw_sim(ci: Control, size: Vector2) -> void:
 	if flow.phase != MatchFlow.Phase.FINAL and not sim_return:
 		var tw2 := UI.text_width("JUMP IN", 8, "caps")
 		var jw := tw2 + 26   # (room for the chevron)
-		jump_rect = Rect2(size.x - ins.y - 7 - jw, size.y - 28, jw, 21)
+		jump_rect = Rect2(size.x - ins.y - 7 - jw, size.y - 28 - _lift(7.0), jw, 21)
 		var hover := jump_rect.has_point(ci.get_local_mouse_position())
 		_jump_cursor(hover)
 		# a soft pulse around it (it's the one thing on the broadcast you can press)
@@ -1208,7 +1418,7 @@ func _notification(what: int) -> void:
 			if career:
 				_to_career()
 			else:
-				Game.goto("title")
+				Game.goto(exit_to)
 		elif sim:
 			_sim_pause()
 		else:
@@ -1225,13 +1435,11 @@ func _draw_all(ci: Control) -> void:
 	# the world layer, through the 6 on 5 push in (ManUpCam: one transform, the identity at rest);
 	# the HUD after it is drawn straight
 	ci.draw_set_transform_matrix(view.cine)
-	PoolArt.draw_pool(ci, view, t, size, excite, pool, crowd, _net(), stand_style)
+	PoolArt.draw_pool(ci, view, t, Vector2(view.width, view.height), excite, pool, crowd, _net(), stand_style)
 	goal_fx.draw_world(ci, view)   # (the celebration's poppers, rockets and ripples: under the swimmers)
 	var bodies: Array[Swimmer] = []
 	if flow.phase == MatchFlow.Phase.SPRINT and sprint:
 		bodies = sprint.bodies()
-	elif flow.phase == MatchFlow.Phase.THEIR_SHOT:
-		bodies = duel_bodies.duplicate()
 	elif flow.play != null:
 		bodies = flow.play.bodies()
 	bodies.sort_custom(func(a: Swimmer, b: Swimmer): return a.pos.y < b.pos.y)
@@ -1260,9 +1468,6 @@ func _draw_all(ci: Control) -> void:
 	if flow.phase == MatchFlow.Phase.SPRINT and sprint:
 		if not sprint.done:
 			PoolArt.draw_ball(ci, view, _sprint_ball())
-	elif flow.phase == MatchFlow.Phase.THEIR_SHOT:
-		if flow.duel != null:
-			_draw_duel(ci, size)
 	elif flow.play != null:
 		PoolArt.draw_shot_power(ci, view, flow.play.ball)
 		PoolArt.draw_shot_fx(ci, view, flow.play.ball)
@@ -1279,6 +1484,7 @@ func _draw_all(ci: Control) -> void:
 	if dp != null:
 		DefenseView.draw_over(ci, view, dp, flow.duel, t)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	pfx.draw(ci, size, view.cine * pfx.pivot, t)   # (a penalty's bars, vignette, speed lines, flash: under the HUD)
 	goal_fx.draw(ci, size, view)   # (the celebration over the goal: over everything, the HUD aside)
 	_draw_hud(ci, size)
 	if sim:
@@ -1286,7 +1492,7 @@ func _draw_all(ci: Control) -> void:
 
 ## A goal's ball in the net, for drawing the net give (PoolArt.draw_pool).
 func _net() -> Dictionary:
-	var b: Ball = duel_ball if flow.phase == MatchFlow.Phase.THEIR_SHOT else (flow.play.ball if flow.play != null else null)
+	var b: Ball = flow.play.ball if flow.play != null else null
 	if b == null or not b.in_net():
 		return {}
 	var out := {"x": b.net_line, "y": b.pos.y, "t": b.net_t}
@@ -1361,7 +1567,7 @@ func _draw_hud(ci: Control, size: Vector2) -> void:
 	var board := Hud.scoreboard(ci, size.x, flow.state, flow.us, flow.them, _us_cap(), flow.them.cap_against(_us_cap()),
 		flow.them.trim_against(_us_cap()), goal_show.board_fx(), tier)
 	var under := Scoreboard.below(board)
-	pause_rect = Rect2(size.x - ins.y - 24, 3, 20, 19)
+	pause_rect = Rect2(size.x - ins.y - 24, 3 + _drop(3.0), 20, 19)
 	sim_rect = Rect2()
 	jump_rect = Rect2()
 	if flow.phase != MatchFlow.Phase.FINAL and not sim:
@@ -1375,27 +1581,30 @@ func _draw_hud(ci: Control, size: Vector2) -> void:
 			var sc := Scoreboard.shot_clock(ci, tier, board, minf(p.shot_clock, flow.state.clock))   # (never more than the game clock has left)
 			if p.formation_locked or p.ai_drop >= 0:   # (their defence: PRESS, or its drop once called)
 				Hud.formation_tag(ci, Vector2(sc.end.x + 1.0, maxf(under, sc.end.y + 2.0)), DefenseFormation.NAMES[p.formation])
-		if p.man_up > 0.0 and not p.over:
+		if p.man_up > 0.0 and not p.over and not p.perm_on():   # (playing short: no man-up clock)
 			Hud.man_up(ci, size.x, p.man_up, false, under)
 		var hp := _tag_holder(p)
 		if hp != null and not sim:
-			Hud.holder_tag(ci, Vector2(ins.x + 3, size.y - 15), hp)
+			Hud.holder_tag(ci, Vector2(ins.x + 3, size.y - 15 - _lift(3.0)), hp)
 		if not sim:
 			stick.draw(ci, aim.stick)
 	var dp: Play = flow.play if flow.phase == MatchFlow.Phase.DEFENSE else null
 	if dp != null:
 		if dp.kind != Play.Kind.PENALTY:
 			Scoreboard.shot_clock(ci, tier, board, minf(dp.shot_clock, flow.state.clock))
-		if dp.man_up > 0.0 and not dp.over:
+		if dp.man_up > 0.0 and not dp.over and not dp.perm_on():
 			Hud.man_up(ci, size.x, dp.man_up, true, under)
 		if not sim:   # (the holder's tag and CALL DROP are controls: SIM plays them)
 			var dh := _tag_holder(dp)
 			if dh != null:
-				Hud.holder_tag(ci, Vector2(ins.x + 3, size.y - 15), dh)
-			fbar.layout(size, ins, ins.x + 3 + _tag_room + 4)
-			fbar.draw(ci, flow, t)
+				Hud.holder_tag(ci, Vector2(ins.x + 3, size.y - 15 - _lift(3.0)), dh)
+			if not dp.shootout:   # (a shootout kick: no defence to call)
+				fbar.layout(size, ins, ins.x + 3 + _tag_room + 4, _lift(FormationBar.MARGIN))
+				fbar.draw(ci, flow, t)
 	if flow.phase == MatchFlow.Phase.SPRINT and sprint:
 		_draw_sprint_hud(ci, size, under)
+	if flow.in_shootout() and not flow.shootout_break():
+		_draw_kicks(ci, size)
 	banner.draw(ci, size)
 	bar_show.draw(ci, size, view)
 	goal_show.draw(ci, size)
@@ -1404,8 +1613,6 @@ func _draw_hud(ci: Control, size: Vector2) -> void:
 	Hud.dive_note(ci, size, dive_note, t - dive_note_t, goal_show.note_y() if goal_show.active() else -1.0)
 	Hud.roll_note(ci, size, roll_note, t - roll_note_t)
 	match flow.phase:
-		MatchFlow.Phase.SHOOTOUT_THEM:
-			_draw_their_card(ci, size)
 		MatchFlow.Phase.BREAK:
 			_draw_break(ci, size)
 		MatchFlow.Phase.FINAL:
@@ -1420,23 +1627,32 @@ func _draw_sprint_hud(ci: Control, size: Vector2, under: float = 25.0) -> void:
 	elif not sprint.done:
 		var pulse := 1.0 if int(t * 8.0) % 2 == 0 else 0.8
 		Hud.banner(ci, size, "TAP TAP TAP!", Color(UI.GOLD, pulse), 1.0, "WIN THE SPRINT FOR THE BALL")
-		UI.draw_bar(ci, Rect2(size.x / 2 - 40, size.y - 14, 80, 4), sprint.boost / Sprint.MAX_BOOST, UI.GOOD)
+		UI.draw_bar(ci, Rect2(size.x / 2 - 40, size.y - 14 - _lift(10.0), 80, 4), sprint.boost / Sprint.MAX_BOOST, UI.GOOD)
 
-func _draw_their_card(ci: Control, size: Vector2) -> void:
-	var lines: Array = []
-	var raw: Array = flow.opp.get("lines", [])
-	for i in raw.size():
-		var col := UI.TEXT
-		if i == raw.size() - 1:
-			match String(flow.opp.get("tone", "")):
-				"good":
-					col = UI.GOOD
-				"bad":
-					col = UI.BAD
-		lines.append([raw[i], col])
-	Hud.card(ci, size, "THEIR PENALTY", UI.TEXT, lines, card_shown, "TAP TO SKIP")
+## The shootout's kicks: the tracker, bottom centre, and the kick's intro while it holds the ball
+## dead.
+func _draw_kicks(ci: Control, size: Vector2) -> void:
+	var now := {}
+	if flow.play != null and not flow.play.over:
+		var side := flow.kick_side()
+		now = {"side": side, "n": int(flow.state.kicks_taken()[side])}
+	ShootoutBoard.tracker(ci, size, flow.state, _so_names(), _so_cols(), now, t, _lift(4.0))
+	if kick_hold > 0.0:
+		ShootoutBoard.kick_intro(ci, size, kick_now, t - kick_t0)
+
+func _so_names() -> Array:
+	return [Scoreboard.abbr(flow.us), Scoreboard.abbr(flow.them)]
+
+func _so_cols() -> Array:
+	return [_us_cap(), flow.them.cap_against(_us_cap())]
 
 func _draw_break(ci: Control, size: Vector2) -> void:
+	if flow.shootout_break():
+		if so_card == null:
+			so_card = _new_card()
+		so_card.draw(ci, size, flow, [Colleges.short_name(flow.us).to_upper(), Colleges.short_name(flow.them).to_upper()],
+			_so_cols(), t, not sim and not autoplay)
+		return
 	if not flow.state.is_last_quarter():
 		var card := Hud.break_card(ci, size, flow.state.quarter, flow.state.score, flow.us, flow.them, "TAP TO CONTINUE", t - break_t0)
 		broadcast.comparison(ci, size, card, flow.state)
@@ -1452,22 +1668,37 @@ func _draw_final(ci: Control, size: Vector2) -> void:
 	Hud.scoreboard(ci, size.x, flow.state, flow.us, flow.them, _us_cap(), flow.them.cap_against(_us_cap()), flow.them.trim_against(_us_cap()))
 	var actions: Array = [["CONTINUE >", _to_career]]
 	if not career:
-		actions = [["REMATCH", _rematch], ["CONTINUE >", func(): Game.goto("title")]]
+		actions = [["REMATCH", _rematch], ["CONTINUE >", func(): Game.goto(exit_to)]]
 	buttons = results.draw(ci, size, flow.state, flow.us, flow.them, actions)
 
 func _rematch() -> void:
 	Game.match_cfg["seed"] = randi()
 	Game.goto("match", Game.match_cfg)
 
+## A tall screen's zoom (PoolView.base) is drawn at the display's own pixels (DETAIL MODE), so
+## the pool's pixel art scales evenly instead of doubling every few pixels in the 480-wide frame.
+var _zoom_hires := false
+
+func _zoom_detail() -> void:
+	var on := view.base > 1.0
+	if on != _zoom_hires:
+		_zoom_hires = on
+		Game.set_detail(on)
+
+## The safe area's sides (the notch / Dynamic Island): left, right, in screen pixels.
 func _insets() -> Vector2:
-	if not OS.has_feature("mobile"):
-		return Vector2.ZERO
-	var win := DisplayServer.window_get_size()
-	var safe := DisplayServer.get_display_safe_area()
-	if win.x <= 0 or safe.size.x <= 0:
-		return Vector2.ZERO
-	var sx := get_viewport_rect().size.x / float(win.x)
-	return Vector2(safe.position.x * sx, (win.x - safe.end.x) * sx)
+	var i := UI.safe_insets(get_viewport_rect().size)
+	return Vector2(i.x, i.z)
+
+## How far a thing `gap` px off the top edge comes down to clear the safe area's top (an iPad's
+## windowed app; 0 on a phone held sideways).
+func _drop(gap: float) -> float:
+	return maxf(0.0, UI.safe_insets(get_viewport_rect().size).y - gap)
+
+## How far a thing `gap` px off the bottom edge goes up to clear the home indicator (0 when
+## the device has none, or it's already clear).
+func _lift(gap: float) -> float:
+	return maxf(0.0, UI.safe_insets(get_viewport_rect().size).w - gap)
 
 ## Career games open with where you're playing: the home team's own pool (its name, the Home
 ## Waters update), or a neutral site.
@@ -1478,39 +1709,7 @@ func _venue_pill(ci: Control, size: Vector2, y: float = 30.0) -> void:
 		return
 	Hud.pill(ci, size, ("HOME  -  " if Game.match_cfg.get("home", true) else "AWAY  -  ") + named.to_upper(), UI.ACCENT, y)
 
-# ------------------------------------------------------------------ their shot: you're the keeper
-func _start_duel() -> void:
-	var d := flow.duel
-	duel_end = -1.0
-	duel_start = t
-	duel_ball = null
-	duel_bodies.clear()
-	var gk := Swimmer.new(flow.us.keeper(), Swimmer.Side.US, true)
-	gk.pos = Vector2(Geo.LENGTH - Geo.KEEPER_X, d.keeper_y)
-	gk.facing = 1.0
-	duel_bodies.append(gk)
-	var shooter := Swimmer.new(flow.opp.shooter, Swimmer.Side.THEM)
-	shooter.pos = d.from + Vector2(0.25, 0.05)
-	shooter.facing = -1.0
-	shooter.arm = 1.0
-	duel_bodies.append(shooter)
-	if not d.penalty:
-		# a defender too late to stop it, and a couple more around the goal
-		var field := flow.us.starters().slice(1)
-		var att := flow.them.starters().slice(1).filter(func(p): return p != flow.opp.shooter)
-		var spots := [[d.from + Vector2(-0.9, 0.5 if d.from.y < Geo.GOAL_Y else -0.5), 0, Swimmer.Side.US],
-			[Vector2(2.0, Geo.GOAL_Y + (3.0 if d.from.y < Geo.GOAL_Y else -3.0)), 0, Swimmer.Side.THEM],
-			[Vector2(2.6, Geo.GOAL_Y + (2.2 if d.from.y < Geo.GOAL_Y else -2.2)), 1, Swimmer.Side.US]]
-		for i in spots.size():
-			var sp: Array = spots[i]
-			var pl: PoloPlayer = (field[sp[1]] if sp[2] == Swimmer.Side.US else att[i % maxi(1, att.size())])
-			var b := Swimmer.new(pl, sp[2])
-			b.pos = Geo.clamp_in_pool(sp[0])
-			b.facing = 1.0 if sp[2] == Swimmer.Side.US else -1.0
-			duel_bodies.append(b)
-	view.snap_to(Vector2(4.5 if not d.penalty else 3.5, Geo.GOAL_Y))
-	Sfx.play("whistle", 1.25, -8.0)
-
+# ------------------------------------------------------------------ your keeper
 ## A goal past a dive the right way: why it went in, "early" or "late" (KeeperDuel.timing).
 func _dive_note(timing: String) -> void:
 	dive_note = {"early": "TOO EARLY", "late": "TOO LATE"}.get(timing, "")
@@ -1521,111 +1720,3 @@ func _dive_note(timing: String) -> void:
 func _dive_zone(screen_y: float) -> int:
 	return KeeperDive.zone_at_screen(view, screen_y)
 
-func _tick_duel(dt: float) -> void:
-	var d := flow.duel
-	if d == null:
-		return
-	if not d.done():
-		var game_dt := dt * (d.slowmo if d.state == KeeperDuel.State.FLIGHT else 1.0)
-		if sim:
-			d.bot(game_dt, sim_keeper, bot_rng)
-		elif autoplay:
-			d.bot(game_dt, duel_skill, bot_rng)
-		var was := d.state
-		d.step(game_dt)
-		if was == KeeperDuel.State.WINDUP and d.state == KeeperDuel.State.FLIGHT:
-			Sfx.play("splash")
-		if d.done():
-			_duel_result(d)
-	var gk: Swimmer = duel_bodies[0]
-	if d.done():
-		d.settle(dt)   # his dive plays on: the hold, the recovery
-	gk.pos.y = d.keeper_y
-	gk.pose = d.anim if d.anim != null and not d.anim.done() else null
-	if duel_ball != null and duel_ball.state != Ball.State.DEAD:
-		duel_ball.secure_t += dt
-		if duel_ball.state == Ball.State.HELD:
-			duel_ball.put(Play.held_at(gk))   # saved: in his hands, wherever his dive takes them
-		else:
-			_drift(duel_ball, dt)
-	var shooter: Swimmer = duel_bodies[1]
-	shooter.arm = 1.0 if d.state == KeeperDuel.State.WINDUP else maxf(0.0, shooter.arm - dt * 2.0)
-	for b in duel_bodies:
-		b.anim += dt * 2.0
-	if duel_ball != null and duel_ball.step_net(dt * d.slowmo * goal_show.time_scale()):
-		_net_hit(false)
-	_follow(Vector2(4.5 if not d.penalty else 3.5, Geo.GOAL_Y), dt)
-	if duel_end >= 0.0:
-		duel_end -= dt
-		if duel_end < 0.0:
-			_after_show(flow.duel_done)
-
-func _duel_result(d: KeeperDuel) -> void:
-	duel_end = END_HOLD
-	match d.outcome:
-		"goal":
-			_dive_note(d.timing())
-			Sfx.play("miss")
-			duel_ball = Ball.new()
-			duel_ball.pos = d.ball_pos()
-			duel_ball.z = d.ball_z()
-			duel_ball.state = Ball.State.DEAD
-			duel_ball.into_net((Vector2(d.goal_x, d.cross_y) - d.from) / d.flight, d.goal_x, 1.0 if d.goal_x > 0.0 else -1.0)
-			_start_goal(1, flow.opp.get("shooter"), Vector2(d.goal_x, d.cross_y), flow.their_penalty_wins())
-			goal_show.cast(duel_bodies[1], duel_bodies.slice(2), duel_bodies[0])
-			_celebrate()
-			duel_end = goal_show.total()
-		"save":
-			_duel_ball(d, Ball.State.HELD)
-			duel_bodies[0].arm = 1.0
-			banner.event("save")
-			Sfx.play("cheer")
-			Sfx.play("perfect")
-			_vibrate(30)
-			excite = 0.8
-		"parry":
-			_duel_ball(d, Ball.State.LOOSE)
-			duel_ball.drift = Vector2(signf(d.from.x - d.goal_x) * randf_range(2.5, 4.0), randf_range(-2.5, 2.5))
-			banner.event("save")
-			Sfx.play("gasp")
-			_vibrate(20)
-		"post":
-			banner.show("OFF THE POST!")
-			Sfx.play("turn")
-		_:
-			banner.show("WIDE!")
-			Sfx.play("good")
-
-## The duel's ball from where it got to on the line: caught (HELD, eased into his hands) or
-## knocked away (LOOSE, on the water as a parry in play goes: Play._go_loose).
-func _duel_ball(d: KeeperDuel, st: int) -> void:
-	duel_ball = Ball.new()
-	duel_ball.pos = d.ball_pos()
-	duel_ball.z = d.ball_z()
-	duel_ball.state = st
-	if st == Ball.State.HELD:
-		duel_ball.secure()
-	else:
-		duel_ball.z = 0.0
-
-## A loose ball on the water, as Play._loose moves one: drifting, slowing.
-static func _drift(b: Ball, dt: float) -> void:
-	b.pos = Geo.clamp_in_pool(b.pos + b.drift * dt)
-	b.drift = b.drift.move_toward(Vector2.ZERO, dt * 3.0)
-
-func _draw_duel(ci: Control, size: Vector2) -> void:
-	var d := flow.duel
-	var b := duel_ball
-	if b == null:
-		b = Ball.new()
-		b.pos = d.ball_pos()
-		b.z = d.ball_z()
-		b.state = Ball.State.SHOT
-	if d.state == KeeperDuel.State.FLIGHT:
-		# the shooter's power, seen: his streak behind the ball (PoolArt.draw_power_trail)
-		PoolArt.draw_power_trail(ci, view, Vector3(b.pos.x, b.pos.y, b.z), Vector2(d.goal_x, d.cross_y) - d.from,
-			PoolArt.shooter_power(d.shooter_pace * 100.0))
-		HotFire.draw_shot_fire(ci, view, Vector3(b.pos.x, b.pos.y, b.z), Vector2(d.goal_x, d.cross_y) - d.from,
-			Attributes.hot_stars(d.by), t)
-	PoolArt.draw_ball(ci, view, b)
-	PoolArt.draw_net_splash(ci, view, b)

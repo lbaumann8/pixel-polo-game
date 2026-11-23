@@ -22,7 +22,6 @@ extends RefCounted
 
 enum State { WINDUP, FLIGHT, DONE }
 
-const WALL_REACH := 0.06       # a WALL keeper reaches this much further
 const LUNGE := Vector2(0.6, 0.85)   # how far his body goes on a dive (worst, best keeping)
 const ARM := Vector2(0.4, 0.62)     # how far past his body his leading hand gets (worst, best)
 ## Their wind-up before the shot (times the shooter's release, Attributes.release_mult), and how

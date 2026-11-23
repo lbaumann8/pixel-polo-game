@@ -52,7 +52,8 @@ Primary: **Games > Sports**. Secondary: **Games > Simulation**.
 - **iPhone 6.9"**: required set. Landscape **2868 × 1320**, **2796 × 1290** or **2736 × 1260** px
   (portrait sizes swapped). 1–10 images, PNG or JPEG, no transparency.
 - Smaller iPhone sizes are scaled from the 6.9" set automatically.
-- No iPad screenshots are needed: the app is iPhone-only (`targeted_device_family=0`).
+- **iPad 13"**: required now that the app is universal (`targeted_device_family=2`). Landscape
+  **2752 × 2064** or **2732 × 2048** px. Capture from a real iPad or the iPad Pro 13" simulator.
 - Capture them from a TestFlight build on a real 6.9" iPhone (side button + volume up), or from
   the macOS editor at those window sizes. Suggested shots: a match attack with the shooting stick,
   goalkeeper dive, Dynasty Hub, recruiting, roster/formation, a championship celebration.

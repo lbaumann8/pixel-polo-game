@@ -83,9 +83,6 @@ static func run(runner: Node, out: String) -> void:
 	await tree.create_timer(1.0).timeout
 	await _shot(runner, out, "r_bench")
 	t.roster.erase(extra)
-	Game.goto("form_lab")
-	await tree.create_timer(0.3).timeout
-	await _shot(runner, out, "r_form_lab")
 	Game.goto("hub")
 	await tree.create_timer(0.4).timeout
 	await _shot(runner, out, "r_hub_status")

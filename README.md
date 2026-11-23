@@ -217,9 +217,7 @@ simulated. Here that means:
   guesses a side at the release, 50/50, and commits), rebounds off the post, and counterattacks.
 - A tap-as-fast-as-you-can **sprint** starts every quarter, both teams lined up on their own
   goal line, and a level game after four quarters goes to a **penalty shootout**.
-- **Players:** stars, starters and role players, each position with its own strengths, and
-  the good ones have a trait (CANNON, LEFTY SNIPER, ICE, WRESTLER, BALL HAWK, PLAYMAKER, JET,
-  WALL) that changes how they play (`src/core/traits.gd`). A career program carries exactly
+- **Players:** stars, starters and role players, each position with its own strengths. A career program carries exactly
   seven players, one goalkeeper and six field players, in four class years (freshman to
   senior), 4 of them on scholarship. All seven play every game: there's no bench and no subs
   (a hurt player plays through it; he just can't train). The roster lines the seven up in the
@@ -254,11 +252,9 @@ simulated. Here that means:
   0.54 s, `Attributes.dive_window`). Older saves are converted once, at each player's saved stars
   exactly (his old ratings give the shape), and kept. Swimming speed isn't one of the four: it
   stays each player's own rating (sprints, counters), grown by practice as before. The quick-match
-  clubs (`League`) are rated above the college scale, so they keep their own 0-100 ratings and
-  traits (`PoloPlayer.pro`); they still get attributes (on the clubs' own scale: a typical pro is
+  clubs (`League`) are rated above the college scale, so they keep their own 0-100 ratings
+  (`PoloPlayer.pro`); they still get attributes (on the clubs' own scale: a typical pro is
   a 5) and every attribute effect, read as what sets each man apart from his own level.
-  Traits now go to the best players (OVERALL 9.25+) for the attribute they've maxed out (JET: speed).
-  Developer Mode has an ATTRIBUTE TEST LAB (`AttrBench` measures every effect with the game's own code).
 - **Stars and HOT form** (`src/core/player_form.gd`, from "Player Stars & 7-Player
   Rosters"). Every player has two permanent star ratings, CURRENT and POTENTIAL (0-5, half his
   OVERALL and POTENTIAL, so they move whenever an attribute does: training, upgrades; potential
@@ -294,7 +290,7 @@ simulated. Here that means:
   game, only if someone's form went up (NORMAL to HOT, HOT to VERY HOT), the summary shows each
   of them on his roster card, his new red star heating up: HEATING UP! or ON FIRE! (`HotReveal`;
   a tap skips it). Nobody heated up: straight on. The grades (RAW, EXP, +/-) are still made and
-  kept (his page's LAST GAME). Preview: Settings > Developer Mode > HOT STAR REVEAL.
+  kept (his page's LAST GAME).
   Form carries from game to game and is saved; each new season starts everyone NORMAL.
 
 On top of that:
@@ -399,7 +395,7 @@ On top of that:
   is on the title screen's help button) opens a gallery of seven cards (each opens its
   own page: a live preview of any level, buying, wearing). SCOREBOARD is three looks for the
   match's top-centre board: Classic (free), Enhanced (100) and Premium (200)
-  (`src/match/scoreboard.gd`); Developer Mode's SCOREBOARD VISUAL PREVIEW shows all three live and can override the tier for
+  (`src/match/scoreboard.gd`); Developer Mode can override the tier for
   the session (in a match: the pause menu's BOARD button, or F8). The Polo Points Shop sells Polo
   Points and Pixel Polo +.
 - **Awards and records.** Every season: NCSA Player of the Year, the Golden Cap, Keeper of
@@ -430,9 +426,8 @@ godot --path game -- --test form_png /tmp/shots    # the roster's stars, a HOT p
 godot --headless --path game -- --test star_fx      # HOT star animations (StarFx), the form lab, the roster's DEV panel, cards and formation
 godot --path game -- --test star_fx_png /tmp/shots  # the animations paused phase by phase, and on a real roster card
 godot --headless --path game -- --test hot_reveal   # the postgame HOT star reveal: who shows, timings, the summary's flow, the preview
-godot --path game -- --test hot_reveal_png /tmp/shots  # the reveal frozen phase by phase (preview and a real summary)
+godot --path game -- --test hot_reveal_png /tmp/shots  # the reveal on a real game summary
 godot --headless --path game -- --test tempo        # team skill: shot pace (shooter first, team second), one speed per shot whatever its ending, passing tempo
-godot --path game -- --test tempo_png /tmp/shots    # Developer Mode's SHOT & TEMPO TEST: the shot race, passing table, wide vs on target
 godot --path game -- --test roster_png /tmp/shots   # the roster: the formation in every form, cards coming in, a tap, an open spot, DEV, a bench, players' pages
 godot --headless --path game -- --test engine       # OFF/DEF table, ratings from the players, scoring engine + calibration, Top 20, NCSA selection, saves
 godot --headless --path game -- --test team_ovr     # 2.0 team overall: first rosters from the original OVR, seven starters, HEAT UP, no OVR in the pool
@@ -478,7 +473,7 @@ godot --headless --path game --script ../tools/make_icon.gd   # regenerate the i
 ## Code map
 
 ```
-game/src/core/    PoloPlayer, Attributes (the four attributes), PoloTeam, League (clubs + rosters), Traits,
+game/src/core/    PoloPlayer, Attributes (the four attributes), PoloTeam, League (clubs + rosters),
                   ShotModel, OppSim (sims),
                   MatchState, Geo, Career, Schedule, Training, Recruiting, Transfers, RosterPlan,
                   Offseason, CollegeGen,

@@ -11,7 +11,7 @@ extends BaseScreen
 ##                    (SPINS AVAILABLE: 2/2 or NEXT SPINS IN: ...) and SPIN THE WHEEL, which opens
 ##                    the wheel over the shop (LuckySpinPanel).
 ##   the bottom       the wallet note in its own strip; RESTORE PURCHASES (a quiet ghost button) and,
-##                    in the editor's test store only, a small TEST STORE tag.
+##                    in the test store (no real store, not a phone), a TEST STORE tag.
 ## The motion (none with Reduce Motion): a coin sparkle now and then on the bigger packs, and a gold
 ## shimmer that crosses the Legendary card every few seconds.
 
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 	if _status_t >= 0.5:   # (the spin countdown ticks even with Reduce Motion)
 		_status_t = 0.0
 		_spin_status()
-	if bool(Game.settings.get("reduce_motion", false)):
+	if Game.reduce_motion():
 		return
 	anim_t += delta
 	var f := int(anim_t * 12.0)   # 12 steps a second: pixel art moves in steps
@@ -107,8 +107,8 @@ func _wallet_note() -> Control:
 	h.add_child(wl)
 	return p
 
-## RESTORE PURCHASES (secondary: the quiet ghost button) and, only in the editor's test store (never
-## in an exported game: Store picks that backend in the editor alone), a small TEST STORE tag.
+## RESTORE PURCHASES (secondary: the quiet ghost button) and, in the test store (the editor, web and
+## desktop builds: no real payment system there, so purchases are free), a small TEST STORE tag.
 func _footer() -> Control:
 	var f := UI.hbox(6)
 	f.name = "StoreFooter"
@@ -413,13 +413,15 @@ func _spin_card() -> Control:
 	t.add_theme_constant_override("shadow_offset_x", 1)
 	t.add_theme_constant_override("shadow_offset_y", 1)
 	head.add_child(t)
-	var tag_t := "FREE WITH AN AD"
+	var ad := Ads.spins_need_ad()   # (no real ad network: the spins are simply free)
+	var tag_t := "FREE WITH AN AD" if ad else "FREE"
 	var tag := UI.canvas(int(Deck.text_w(tag_t)) + 8, 11, func(ci: Control):
 		Deck.frame(ci, Rect2(0, 0, ci.size.x, 11), LuckyWheel.C10, UI.BORDER)
 		Deck.text(ci, 4, 5.5, tag_t, 8, UI.INK))
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tag)
-	var d := UI.label("Watch an ad, spin the wheel: every spin wins 5, 10 or 15 Polo Points.", 8, UI.DIM)
+	var d := UI.label("Watch an ad, spin the wheel: every spin wins 5, 10 or 15 Polo Points." if ad
+		else "Spin the wheel for free: every spin wins 5, 10 or 15 Polo Points.", 8, UI.DIM)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(200, 0)
 	v.add_child(d)

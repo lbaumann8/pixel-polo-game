@@ -11,7 +11,8 @@ extends RefCounted
 ## is the exclusion's own (PlaySetup, PlayAI), automatic. When it's even again and you're still
 ## defending, it's back, up (Play._reopen_call). All of the button is its touch area (hit). While
 ## their shot is coming (the wind-up, the shot) a tap is your dive, never a call: it fades and lets
-## it through.
+## it through. PLAYING SHORT (their team can't make seven: Play.attack_short): their 5 on 6 is never
+## a drop either (your spare man doubles the centre), so the button never comes up.
 
 const H_SHARE := 0.15          # of the pool's height on screen (270 px high: 37 px)...
 const H_MIN := 26.0            # ...within these
@@ -45,12 +46,12 @@ var _flash_t0 := -INF
 
 ## Laid out bottom right, from `left` (the end of your keeper's tag, bottom left) to the right
 ## edge, every frame before drawing. The screen, never the pool: the camera doesn't move it.
-func layout(size: Vector2, insets: Vector2, left: float = 0.0) -> void:
+func layout(size: Vector2, insets: Vector2, left: float = 0.0, lift: float = 0.0) -> void:
 	rects.clear()
 	var right := size.x - insets.y - MARGIN
 	var w := clampf(floorf(right - left), UI.text_width(LABEL, 8, "caps") + PAD, W_MAX)
 	var h := clampf(roundf((size.y - PoolView.HUD_H) * H_SHARE), H_MIN, H_MAX)
-	rects.append(Rect2(roundf(right - w), roundf(size.y - MARGIN - h), w, h))
+	rects.append(Rect2(roundf(right - w), roundf(size.y - MARGIN - lift - h), w, h))
 
 ## The top of the button (the hint line goes above it), or the screen's bottom when it's not up.
 func top(size: Vector2) -> float:
@@ -61,7 +62,8 @@ func top(size: Vector2) -> float:
 static func shown(flow: MatchFlow) -> bool:
 	var p := flow.play
 	return flow.phase == MatchFlow.Phase.DEFENSE and p != null and p.defending and not p.over \
-		and p.kind != Play.Kind.PENALTY and p.defenders.size() == 6 and p.man_up <= 0.0 and p.excluded == null
+		and p.kind != Play.Kind.PENALTY and p.defenders.size() == 6 and p.man_up <= 0.0 and p.excluded == null \
+		and not p.attack_short()   # (their 5 on 6: your spare man doubles the centre, nothing to call)
 
 ## The drop's called this possession (or on: SIM called it before you took over).
 static func called(p: Play) -> bool:

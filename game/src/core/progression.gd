@@ -9,8 +9,9 @@ extends RefCounted
 ## never moves it. Tier 1 (the bottom five) is open from the start; each other tier opens with
 ## its own achievement, earned in any order (ACHIEVEMENTS). Nothing is ever locked again.
 ##
-## Achievements are read from a career's own results, never counted up as games go by: a
-## season's wins are its played games (the schedule's results), a conference final is a
+## Tier 2 opens when every LEARN WP tutorial is finished (LearnProgress.check_glory awards it).
+## The others are read from a career's own results, never counted up as games go by: a
+## conference final is a
 ## `conf_final` game you played, a title is that final (or the `nat_final`) won. Reading the same
 ## results twice finds the same thing, so a game counted twice can't earn anything twice.
 
@@ -22,7 +23,9 @@ const SEASON_WINS := 5
 ## tier 2..5: what opens it. `req` is the locked school's panel line, `card` its card's (shorter,
 ## to fit a phone), `head` the picker's group header ("LOCKED — ..."), `title` the notification's.
 const ACHIEVEMENTS := [
-	{"id": "five_wins", "tier": 2, "title": "FIVE-WIN SEASON", "req": "WIN 5 GAMES IN ONE SEASON", "card": "WIN 5 GAMES IN ONE SEASON", "head": "WIN 5 GAMES"},
+	# (Tier 2 was "five_wins", WIN 5 GAMES IN ONE SEASON, until 2026-11-22: a profile that earned it
+	# keeps the schools it opened; the id is retired, never reuse it)
+	{"id": "tutorials", "tier": 2, "title": "TUTORIAL GRADUATE", "req": "COMPLETE EVERY LEARN WP TUTORIAL", "card": "COMPLETE ALL TUTORIALS", "head": "COMPLETE ALL TUTORIALS"},
 	{"id": "conf_final", "tier": 3, "title": "CONFERENCE FINALIST", "req": "REACH A CONFERENCE CHAMPIONSHIP", "card": "REACH CONF CHAMPIONSHIP", "head": "REACH CONFERENCE CHAMPIONSHIP"},
 	{"id": "conf_champ", "tier": 4, "title": "CONFERENCE CHAMPION", "req": "WIN A CONFERENCE CHAMPIONSHIP", "card": "WIN CONF CHAMPIONSHIP", "head": "WIN CONFERENCE CHAMPIONSHIP"},
 	{"id": "nat_champ", "tier": 5, "title": "NATIONAL CHAMPION", "req": "WIN A NATIONAL CHAMPIONSHIP", "card": "WIN NATIONAL CHAMPIONSHIP", "head": "WIN NATIONAL CHAMPIONSHIP"},
@@ -157,8 +160,6 @@ func award(ids: Array, year: String = "", team: String = "") -> Array:
 ## career's schedule (Career.schedule, or a save's). Only games with a result count.
 static func season_feats(school: String, rounds: Array) -> Array:
 	var out: Array = []
-	if season_wins(school, rounds) >= SEASON_WINS:
-		out.append("five_wins")
 	for r in rounds:
 		var kind := String(r.get("kind", ""))
 		if kind != "conf_final" and kind != "nat_final":
@@ -200,8 +201,7 @@ func note(c: Career, slot: int = 0) -> Array:
 func reconstruct(titles: Array, history: Array, year: String = "", team: String = "") -> Array:
 	var ids: Array = []
 	for h in history:
-		if h is Dictionary and int(h.get("w", 0)) >= SEASON_WINS:
-			ids.append("five_wins")
+		if h is Dictionary:
 			best_wins = maxi(best_wins, int(h.get("w", 0)))
 	for t in titles:
 		var s := String(t)

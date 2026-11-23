@@ -24,7 +24,6 @@ func run(runner) -> void:
 	await _skip()
 	await _waits_for_dialog()
 	await _ends_quietly()
-	await _preview()
 	HotTutorial.force_in_tests = false
 	_end()
 	Game.settings = kept
@@ -345,36 +344,3 @@ func _ends_quietly() -> void:
 	_end()
 
 # ------------------------------------------------------------------ the developer preview
-func _preview() -> void:
-	_end()
-	var c := _career(97)
-	c.hot_tutorial_seen = true   # (seen already: a preview plays anyway)
-	Game.career = c
-	Game.history.clear()
-	Game.goto("settings", {}, false)
-	await _frames(3)
-	var before := JSON.stringify(c.to_dict())
-	var t := HotTutorial.preview()
-	await _frames(HotTutorial.SETTLE_FRAMES + 8)
-	r.check(t != null and t.preview_mode and Game.current_name == "hub" and t.step_id() == "intro", "P1: PREVIEW opens the home screen with the announcement")
-	if t == null:
-		return
-	var p := t.player()
-	r.check(p != null and p.heat == 0 and t.heat_of(p) == 1, "P2: nobody HOT: shown HOT for the preview only")
-	_press(_btn("TutContinue"))
-	await _frames(HotTutorial.SETTLE_FRAMES + 2)
-	_press(Game.current_screen.find_child("Nav_roster", true, false))
-	await _frames(HotTutorial.SETTLE_FRAMES + 6)
-	var forms = Game.current_screen.get("dev_forms")
-	r.check(Game.current_name == "roster" and forms is Dictionary and String(forms.get(p.id, "")) == PlayerForm.HOT, "P3: his card shows HOT (display only)")
-	r.check(t.badge_rect().size.x > 0.0 and t.red_star_rect().size.x > 0.0, "P4: his burning red stars highlighted")
-	for _i in 3:
-		_press(t.box.find_child("TutNext", true, false))
-		await _frames(4)
-	r.check(t.step_id() == "final", "P5: the whole walk")
-	_press(_btn("TutGotIt"))
-	await _frames(3)
-	r.check(_tut() == null and p.heat == 0 and not c.hot_tip, "P6: done: nobody's heat or tips touched")
-	r.check(JSON.stringify(c.to_dict()) == before, "P7: the dynasty is exactly as it was (nothing marked or saved)")
-	var dev_src: GDScript = load("res://src/ui/screens/dev_settings.gd")
-	r.check(dev_src != null and dev_src.can_instantiate() and dev_src.source_code.contains("PreviewHotTutorial"), "P8: Developer Tools has PREVIEW HOT STAR TUTORIAL")

@@ -11,8 +11,8 @@ extends Node
 ## The screens you're likeliest to open next, in order; every other screen follows.
 const FIRST := ["careers", "new_career", "hub", "more", "roster", "player", "matchup", "match",
 	"game_summary", "player_development", "recap", "schedule", "recruiting", "training", "conference",
-	"top20", "news", "program", "coaching", "facilities", "records", "awards", "trophy_room",
-	"store", "visual_shop", "settings", "quick_match", "howto", "drill", "multiplayer", "mp_match"]
+	"top20", "news", "program", "coaching", "records", "awards", "trophy_room",
+	"store", "visual_shop", "settings", "quick_match", "howto", "lesson", "learn_wp", "learn_done", "multiplayer", "mp_match"]
 const MAIN_THREAD_GAP := 4   # (no threads) frames between two compiles
 
 var _queue: Array[String] = []

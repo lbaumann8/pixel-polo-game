@@ -25,6 +25,7 @@ const NAVY_LO := DynastyHistory.NAVY_LO
 const PLATE_GOLD := DynastyHistory.PLATE_GOLD
 const CARD_H := 35
 const CARD_MIN_W := 136
+const AWAY_LOGO_W := 34.0   # SIGNED ELSEWHERE: the new school's logo, the card's full height
 const DEV_ROW_H := 12
 const GRAD_FILL := Color("1a2350")      # departing: muted slate
 const GRAD_EDGE := Color("8a94b8")
@@ -340,7 +341,7 @@ func _tile(long: String, short: String, rt: Dictionary, key: String, stars: bool
 		var rr := Rect2(0, 0, w, 41)
 		Deck.frame(ci, rr, NAVY_HI, Color(UI.GOLD, 0.6))
 		var title := long if Deck.text_w(long) <= w - 8 else short
-		Deck.ctext(ci, Rect2(0, 2, w, 10), title, 8, UI.DIM)
+		Deck.ctext(ci, Rect2(0, 2, w, 10), title, 8, UI.DIM, "caps", title == "OFF")   # (OFF = offense: as written in every LANGUAGE, never the switch's OFF)
 		if not has:
 			Deck.ctext(ci, Rect2(0, 13, w, 14), "-", 8, UI.DIM)
 		elif stars:
@@ -390,7 +391,7 @@ func _card(e: Dictionary, kind: String) -> Control:
 	var text_col := UI.TEXT if kind == "fresh" else Color("d7dcef")
 	var portrait: Texture2D = null if bool(e.get("no_portrait", false)) else _portrait(p)
 	var dest: Variant = _team_src(String(e.get("to", "")), String(e.get("to_name", ""))) if kind == "away" else null
-	var b := UI.canvas(CARD_MIN_W, CARD_H + (6 if kind == "away" else 0), func(ci: Control):
+	var b := UI.canvas(CARD_MIN_W, CARD_H, func(ci: Control):
 		var w := ci.size.x
 		var hh := ci.size.y
 		Deck.frame(ci, Rect2(0, 0, w - 1, hh - 2), fill, edge, true)
@@ -402,6 +403,12 @@ func _card(e: Dictionary, kind: String) -> Control:
 			Deck.ctext(ci, plate, "?", 8, Color(UI.DIM, 0.6))
 		var x := 33.0
 		var right := w - 5.0
+		if kind == "away":
+			# where he went: the new school's logo, big, filling the card's right end (no words)
+			var lr := Rect2(w - 4 - AWAY_LOGO_W, 3, AWAY_LOGO_W, hh - 8)
+			if dest != null:
+				TeamLogo.draw_fine_in(ci, lr, dest, true)
+			right = lr.position.x - 3
 		var num := ("#%d " % p.number) if p.number > 0 and kind != "away" else ""
 		if num != "":
 			Deck.text(ci, x, 7, num, 8, UI.DIM)
@@ -418,17 +425,13 @@ func _card(e: Dictionary, kind: String) -> Control:
 			Deck.ctext(ci, tr, tag, 8, UI.INK)
 		var pot := p.pot_stars if kind == "fresh" else p.stars
 		var bw := Deck.star_bar(ci, x, 23, p.stars, pot)
-		Deck.text(ci, x + bw + 3, 27, PlayerForm.star_text(p.stars), 8, UI.GOLD)
-		if kind == "away":
-			var lr := Rect2(x, 34, 20, 12)
-			if dest != null:
-				TeamLogo.draw_in(ci, lr, dest)
-			var to := "TO " + String(e.get("to_name", "")).to_upper()
-			Deck.text(ci, x + 23, 38, Deck.fit(to, right - x - 23), 8, UI.ACCENT))
+		Deck.text(ci, x + bw + 3, 27, PlayerForm.star_text(p.stars), 8, UI.GOLD))
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.name = "Player_%d" % p.id
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.tooltip_text = "%s %s" % [p.first, p.last]
+	if kind == "away" and String(e.get("to_name", "")) != "":
+		b.tooltip_text += " -> " + String(e.get("to_name", ""))
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	return b
 
@@ -467,21 +470,22 @@ func _dev_row(e: Dictionary) -> Control:
 		ci.draw_rect(Rect2(0, 0, 2, DEV_ROW_H - 1), col)
 		Deck.text(ci, 5, 5, pos, 8, Deck.pos_color(int(e.get("pos", 0))))
 		var x := 5.0 + 22.0
-		# from the right: the star, the new stars, the arrow, the old stars
+		# from the right: one star bar, gold for what he kept, green for stars gained, red for
+		# stars lost (the HOT stars' layer under the gold); then the arrow
 		var r_x := w - 3.0
-		Deck.pat(ci, Vector2(r_x - 7, 2), [".#.", "###", ".#."], {"#": UI.GOLD})
-		r_x -= 10
-		var now_t := PlayerForm.star_text(now)
-		Deck.rtext(ci, r_x, 5, now_t, 8, col)
-		r_x -= Deck.text_w(now_t) + 3
+		var lo := PlayerForm.snap_half(minf(was, now))
+		var hi := PlayerForm.snap_half(maxf(was, now))
+		var places := clampi(ceili(hi), 1, Deck.STAR_PLACES)
+		r_x -= Deck.star_bar_w(Deck.STAR_SHAPE, places)
+		for i in places:
+			Deck.star_place(ci, Vector2(r_x + Deck.star_x(i), 1), {"gold": Deck._fill(lo - i),
+				"form": Deck._fill(hi - i), "form_col": col, "pot": 1.0})
+		r_x -= 3
 		if absf(d) >= 0.01:
 			Deck.pat(ci, Vector2(r_x - 5, 4), ARROW_UP if d > 0 else ARROW_DN, {"#": col})
 		else:
 			Deck.pat(ci, Vector2(r_x - 4, 3), ARROW_R, {"#": col})
 		r_x -= 9
-		var was_t := PlayerForm.star_text(was)
-		Deck.rtext(ci, r_x, 5, was_t, 8, UI.DIM)
-		r_x -= Deck.text_w(was_t) + 4
 		Deck.text(ci, x, 5, Deck.fit(nm, r_x - x), 8, UI.TEXT))
 	b.name = "Dev_%d" % int(e.get("id", 0))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

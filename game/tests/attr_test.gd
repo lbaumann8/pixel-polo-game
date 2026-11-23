@@ -492,20 +492,7 @@ func _old_saves() -> void:
 func _screens() -> void:
 	var c := Career.new_game("GWU", "A", "B", 131)
 	Game.career = c
-	var text := JSON.stringify(c.to_dict())
 	Game.settings.dev_mode = true
-	Game.goto("attr_lab")
-	await r.get_tree().process_frame
-	var lab = Game.current_screen
-	r.check(Game.current_name == "attr_lab" and lab.lab != null and lab.lines.size() > 10, "the ATTRIBUTE TEST LAB opens, with its read-out")
-	lab.nudge("pas", 3.0)
-	lab.nudge("pas", 1.0, true)
-	r.check(is_equal_approx(lab.lab.attr("pas"), 8.0) and is_equal_approx(lab.lab.rating10(), 5.75), "moving an attribute recalculates OVERALL at once (5.75)")
-	lab.set_kind(true)
-	r.check(lab.lab.is_keeper() and lab.lines.any(func(l): return String(l[0]).begins_with("BLOCKING")), "...and the keeper's four")
-	lab.set_form(PlayerForm.VERY_HOT)
-	await r.get_tree().process_frame
-	r.check(JSON.stringify(c.to_dict()) == text, "nothing in the lab touches the career")
 	Game.goto("player", {"id": (c.team().starters()[2] as PoloPlayer).id})
 	await r.get_tree().process_frame
 	await r.get_tree().process_frame

@@ -21,7 +21,6 @@ func run(runner) -> void:
 	await _back_and_skip()
 	await _dialog_and_pause()
 	await _pin_section()
-	await _replay_from_settings()
 	await _ends_quietly()
 	CareerTour.force_in_tests = false
 	_end_tour()
@@ -306,32 +305,6 @@ func _pin_section() -> void:
 	await _frames(4)
 	r.check(t.step == open_i + 3, "P10: an empty market skips the pin steps")
 	_end_tour()
-
-# ------------------------------------------------------------------ Settings: TUTORIALS
-func _replay_from_settings() -> void:
-	_end_tour()
-	var c := _career(71)
-	Game.career = c
-	Game.settings.career_tour = CareerTour.SEEN
-	Game.history.clear()
-	Game.goto("settings", {}, false)
-	await _frames(4)
-	var tour_b := Game.current_screen.find_child("PlayTour", true, false)
-	var drill_b := Game.current_screen.find_child("PlayDrills", true, false)
-	r.check(tour_b != null and drill_b != null and not (tour_b as Button).disabled, "S1: Settings has CAREER TOUR and GAMEPLAY TUTORIAL")
-	_press(tour_b)
-	await _frames(6)
-	var t := _tour()
-	r.check(Game.current_name == "hub" and t != null and t.step == 0 and t.box != null and t.box.visible, "S2: CAREER TOUR replays the tour from its first step, a career already seen")
-	_end_tour()
-	Game.goto("settings", {}, false)
-	await _frames(4)
-	_press(Game.current_screen.find_child("PlayDrills", true, false))
-	await _frames(6)
-	r.check(Game.current_name == "drill" and Game.current_screen.get("part") == 0 and not Game.current_screen.get("in_career"), "S3: GAMEPLAY TUTORIAL opens the drills from part 1")
-	Game.current_screen.call("_to_menu")
-	await _frames(6)
-	r.check(Game.current_name == "settings", "S4: the tutorial's way out comes back to Settings")
 
 func _ends_quietly() -> void:
 	await _fresh_hub(51)

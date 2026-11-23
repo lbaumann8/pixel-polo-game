@@ -18,7 +18,7 @@ func run(runner) -> void:
 	Game.test_mode = false
 	# a played-in device: two careers, unlocks, settings changed, purchases owned
 	Game.progress = Progression.fresh()
-	Game.progress.award(["five_wins"])
+	Game.progress.award(["tutorials"])
 	Game.save_progress()
 	for n in [1, 3]:
 		Game.career = Career.new_game("HURST", "A", "B", 50 + n)
@@ -26,7 +26,6 @@ func run(runner) -> void:
 		Game.save_career()
 	Game.settings.difficulty = "hard"
 	Game.settings.music = false
-	Game.settings.tutorials_done = ["shooting"]
 	Store.pro = true
 	Store.all_teams = true
 	Store.vault = 900
@@ -60,7 +59,7 @@ func run(runner) -> void:
 	r.check(left.is_empty(), "every career, backup, slot list and the Road to Glory profile deleted %s" % str(left))
 	r.check(not DevGate.is_open() and Game.current_name == "title", "after a reset the DEV screen asks for its code again")
 	r.check(Game.career == null and Game.slot == 0 and Game.setup == null and Game.progression().unlocked.size() == 5, "a fresh profile: the bottom five open")
-	r.check(Game.settings.difficulty == "normal" and Game.settings.music == true and (Game.settings.tutorials_done as Array).is_empty() and float(Game.settings.dyn_ai) == Difficulty.DYN_START, "settings back to their defaults")
+	r.check(Game.settings.difficulty == "normal" and Game.settings.music == true and float(Game.settings.dyn_ai) == Difficulty.DYN_START, "settings back to their defaults")
 	r.check(not Store.pro and not Store.all_teams and Store.caps_owned.is_empty() and Store.hold_owned, "PRO, ALL 30 TEAMS and caps gone")
 	r.check(Store.vault == 0, "purchased Polo Points removed: %d" % Store.vault)
 	r.check(Store.looks.level("scoreboard") == 1 and Store.looks.worn("scoreboard") == 1 and Store.looks.celebs.is_empty(), "visual upgrades removed")

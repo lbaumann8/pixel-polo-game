@@ -61,8 +61,8 @@ func _rewards() -> void:
 		got.append(D.game_xp(p, line, true))
 	r.check(D.base_game_xp(p, line, true) == base and got == [(base * 80 + 50) / 100, (base * 95 + 50) / 100, (base * 110 + 50) / 100, (base * 125 + 50) / 100],
 		"11: a game pays the same XP as before, year by year (%s)" % str(got))
-	r.check([D.BALANCED_TRAINING_XP, D.SPECIALIZED_BASE_XP, D.SPECIALIZED_WEAKNESS_MULTIPLIER, D.GOALKEEPER_SHOOTING_TRAINING_XP]
-		== [12, 8, 2, 5] and D.XP_MULT == [0.0, 0.75, 1.0, 1.5] and D.INJURY_RISK == [0.0, 0.01, 0.03, 0.08],
+	r.check([D.BALANCED_TRAINING_XP, D.SPECIALIZED_TRAINING_XP, D.GOALKEEPER_SHOOTING_TRAINING_XP]
+		== [10, 8, 5] and D.XP_MULT == [0.0, 0.75, 1.0, 1.5] and D.INJURY_RISK == [0.0, 0.04, 0.07, 0.15],
 		"9: training XP, intensities and injury risks as they were")
 
 # ------------------------------------------------------------------ 14: one threshold, one token

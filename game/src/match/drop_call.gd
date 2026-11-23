@@ -15,7 +15,7 @@ class_name DropCall
 ## no reason, however near the goal. It takes the defence a moment to see it and call it
 ## (reaction, a second or two at most: a centre with position is fed fast): sooner the more the
 ## centre has on its 2MD (his Strength against the 2MD's Strength and Defense; his Shooting a
-## little), and sooner again the more personal fouls the 2MD has (it wants to keep him from his
+## little), and sooner again the more exclusions the 2MD has committed (it wants to keep him from his
 ## third). Fouls aren't needed, and alone never call it. The centre losing his position before the call, it's off. Once in the
 ## drop it stays there (no flicking back and forth) until the centre's left his spot for a while,
 ## or the man-up changes everything; a new possession is PRESS again.
@@ -65,7 +65,7 @@ const OBS_PERIM_ZERO := 0.12   # (the same, for a perimeter spot)
 const SAVE_W := 0.6            # a shot the keeper had to save counts this much of a goal
 const DROP_ENTRY_USUAL := 0.3  # entries to the centre a drop possession: about a bot-played half's
 const DROP_GOALS_USUAL := 0.7  # goals a drop possession: the same
-const FOUL_HELP := [0.0, 0.6, 1.4]   # the 2MD's personal fouls: the centre's edge, as the defence fears it
+const FOUL_HELP := [0.0, 0.6, 1.4]   # the 2MD's exclusions committed: the centre's edge, as the defence fears it
 const NO_BENCH := 0.4          # ...two, and nobody on the bench to bring in for him
 const KEEP := Vector2(0.35, 1.2)     # the margin a new drop needs: a half full of chances .. a quiet one
 const DANGER_QUIET := 0.8      # goals + saves a possession at which the half counts as busy
@@ -168,6 +168,54 @@ static func scout(def_team: PoloTeam, att_team: PoloTeam, turned := true) -> int
 		return DefenseFormation.DEFAULT_DROP   # (a drill's stripped-down sides: nothing to scout)
 	return best(score(m, turned, center_edge(m.att.get("C"), m.def.get("C"))))
 
+# ------------------------------------------------------------------ the right drop for YOUR defence (secret)
+## Which drop suits your defence against this opponent: the one whose open men (EXPOSE, by
+## formation spot) are their worst shooters, with their best shooter covered. Each drop scores
+## the Shooting it leaves open against the attack's average (an open man below it: good; above
+## it: bad), plus a bonus for each share of their WORST shooter it leaves open and a penalty for
+## each share of their BEST shooter. Highest wins (ties: DefenseFormation.DROPS's order).
+## Running it gets your defenders SCOUT_BOOST (Attributes.scout_mult): shown nowhere.
+const SCOUT_BEST_K := 3.0       # each share of their best shooter left open costs this much...
+const SCOUT_WORST_K := 2.0      # ...and each share of their worst left open earns this much
+const SCOUT_BOOST := 1.15       # your defenders' Defense while in the right drop
+
+## Every drop's score, {F: score}. `m` from matchup(your team, theirs); `turned` false for yours.
+static func shooter_scores(m: Dictionary, turned := false) -> Dictionary:
+	var att: Dictionary = m.get("att", {})
+	var tags := ["1", "2", "3", "4", "5"]
+	var best_t := ""
+	var worst_t := ""
+	var avg := 0.0
+	for t in tags:
+		var s := _sho(att.get(t))
+		avg += s / tags.size()
+		if best_t == "" or s > _sho(att.get(best_t)):
+			best_t = t
+		if worst_t == "" or s < _sho(att.get(worst_t)):
+			worst_t = t
+	var out := {}
+	for f in DefenseFormation.DROPS:
+		var v := 0.0
+		for n in EXPOSE[f]:
+			var t := tag_of(n, turned)
+			var e := float(EXPOSE[f][n])
+			v += e * (avg - _sho(att.get(t)))
+			if t == best_t:
+				v -= SCOUT_BEST_K * e
+			if t == worst_t:
+				v += SCOUT_WORST_K * e
+		out[f] = snappedf(v, 0.001)
+	return out
+
+## The drop your defence should run against `att_team` (-1: nothing to scout).
+static func scouted_drop(def_team: PoloTeam, att_team: PoloTeam) -> int:
+	if def_team == null or att_team == null:
+		return -1
+	var m := matchup(def_team, att_team)
+	if m.att.size() < 6:
+		return -1
+	return best(shooter_scores(m, false))
+
 # ------------------------------------------------------------------ halftime
 ## A half's defensive log (MatchFlow keeps one for the computer's defence: their_log).
 static func new_log() -> Dictionary:
@@ -215,7 +263,7 @@ static func spot_damage(lg: Dictionary, t: String) -> float:
 		/ maxf(float(lg.poss), HALF_MIN_POSS)
 
 ## The halftime decision, from the first half's log and the matchup now (the subs and the ROLLED
-## in it). `cur` the drop it had; `pf` its 2MD's personal fouls; `bench` whether there's a defender
+## in it). `cur` the drop it had; `pf` its 2MD's exclusions committed; `bench` whether there's a defender
 ## on the bench to bring in for him. {drop, keep, scores, edge, margin, gain, reason}.
 static func halftime(cur: int, m: Dictionary, lg: Dictionary, pf: int, bench: bool, turned := true) -> Dictionary:
 	var poss := maxf(float(lg.poss), HALF_MIN_POSS)
@@ -310,6 +358,8 @@ static func fouls_of(p: Play, s: Swimmer) -> int:
 static func step(p: Play, dt: float) -> void:
 	if p.ai_drop < 0 or p.formation_locked or p.over:
 		return
+	if p.attack_short():
+		return   # (5 on 6: the spare man doubles the centre, DefenseFormation.short_spare; no drop)
 	if p.drop_pending >= 0:
 		if p.man_up > 0.0:
 			p.drop_pending = -1   # (the exclusion's changed everything)

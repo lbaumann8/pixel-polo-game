@@ -20,12 +20,17 @@ func run(runner) -> void:
 	Game.career = null
 
 func _prices() -> void:
-	r.check(VisualUpgrades.top("pregame") == 3 and VisualUpgrades.category_cost("pregame") == 375, "pregame: 125, 250 (Level 4 removed)")
-	# an older save that owned and wore the removed Level 4 (Starting 7): Level 3, everything below kept
+	r.check(VisualUpgrades.top("pregame") == 2 and VisualUpgrades.category_cost("pregame") == 175, "pregame: GAMEDAY free, PRIMETIME 175")
+	# an older save that owned and wore the removed Level 4 (Starting 7): PRIMETIME, Level 2, the new top
 	var old := VisualUpgrades.from_dict({"unlocked": {"pregame": 4, "crowd": 3}, "equipped": {"pregame": 4},
 		"bought": [{"txn": "x", "what": "pregame:4", "n": 500, "cur": Wallet.YELLOW}], "crowd_v": 1, "celeb_v": 1})
-	r.check(old.level("pregame") == 3 and old.worn("pregame") == 3 and int(old.unlocked.pregame) == 3 and int(old.equipped.pregame) == 3,
-		"a save with the old Level 4: owns and wears Level 3, the new top")
+	r.check(old.level("pregame") == 2 and old.worn("pregame") == 2 and int(old.unlocked.pregame) == 2 and int(old.equipped.pregame) == 2,
+		"a save with the old Level 4: owns and wears Level 2, the new top")
+	# the old three levels into the two: THE ENTRANCE and GAMEDAY -> 1, PRIMETIME -> 2 (once only)
+	var gd := VisualUpgrades.from_dict({"unlocked": {"pregame": 3}, "equipped": {"pregame": 2}, "crowd_v": 1, "celeb_v": 1})
+	r.check(gd.level("pregame") == 2 and gd.worn("pregame") == 1, "an old save owning PRIMETIME, wearing GAMEDAY: owns Level 2, wears Level 1")
+	var again := VisualUpgrades.from_dict(gd.to_dict())
+	r.check(again.level("pregame") == 2 and again.worn("pregame") == 1, "a converted save loads the same again")
 	r.check(old.level("crowd") == 3 and old.bought.size() == 1 and old.tier_block("pregame", null) == "MAX LEVEL UNLOCKED",
 		"other upgrades and the purchase record kept; nothing left to buy (MAXED OUT)")
 	r.check(VisualUpgrades.top("crowd") == 3 and VisualUpgrades.category_cost("crowd") == 375, "crowd: 125, 250")

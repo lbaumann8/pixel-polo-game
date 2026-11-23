@@ -1,5 +1,5 @@
 class_name TempoBench
-## Developer Mode's SHOT & TEMPO TEST (TempoLab) and the tests (tests/tempo_test.gd) measure
+## The tests (tests/tempo_test.gd) measure
 ## player quality in the pool here, with the game's own code: real shots through Play._shoot, real
 ## possessions of their attack through MatchFlow (OffenseAI deciding, Tempo timing it). Every
 ## team is made up on the spot: nothing touches a career, a save or a real player.
@@ -10,7 +10,7 @@ const SHOT_POWER := 0.8
 const AVERAGE := 75.0                      # the other side's players
 
 ## A club whose seven play to `rating`: a League roster moved up or down until its field players
-## average that, no traits (a PLAYMAKER or a CANNON would muddy the numbers).
+## average that.
 static func lab_team(rating: float, index: int = 1, seed_value: int = 0) -> PoloTeam:
 	var t := League.make_team(index, seed_value)
 	var field := t.starters().slice(1)
@@ -22,7 +22,6 @@ static func lab_team(rating: float, index: int = 1, seed_value: int = 0) -> Polo
 	for p in t.roster:
 		for k in KEYS + (["keeping"] if p.is_keeper() else []):
 			p.set(k, clampi(roundi(float(p.get(k)) + delta), 20, 99))
-		p.trait_id = ""
 	return t
 
 ## One shot by a man rated `shooter` (shooting) for a team rated `team_rating`, from `from` at

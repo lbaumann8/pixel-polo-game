@@ -501,6 +501,8 @@ static func _defend(p: Play, dt: float) -> void:
 			d.boost = 1.2
 			continue
 		var m := d.mark
+		if m != null and m.out and p.man_up <= 0.0 and p.attack_short():
+			m = _tagged(p, "C")   # 5 on 6: his man isn't there, so he's on the centre too (DefenseFormation.short_spare)
 		if d == beaten:
 			var act := CenterDefense.think(p, d, dt)
 			if act >= 0:
@@ -694,8 +696,8 @@ static func _center_seal(p: Play, c: Swimmer) -> Vector2:
 ## The centre and his guard wrestle for position all through a settled possession. Mostly his
 ## guard has it (HOLD): in front of him, in the lane from the ball, on the side he holds, the
 ## two of them shoving and shifting round each other, and an entry is his (Play.center_entry). Every
-## CENTER_WIN s (a few seconds sooner the stronger the centre is than his man, a WRESTLER's edge
-## too, never outside 5-10 s) the centre wins inside water: he turns and spins his man round
+## CENTER_WIN s (a few seconds sooner the stronger the centre is than his man,
+## never outside 5-10 s) the centre wins inside water: he turns and spins his man round
 ## behind him (SPIN) and seals him there for CENTER_OPEN s (SEALED): the entry is open from anywhere
 ## on the perimeter. Then his man swims round him back to the ball side (ROUND), and it starts
 ## again. Swinging the ball round still opens the other side for a beat (the side switch).
@@ -780,7 +782,7 @@ static func _center_battle(p: Play, dt: float) -> void:
 				p.cfight = Fight.HOLD
 				p.cfight_t = _win_time(p, c, g)
 
-## How long the guard holds him off this time: CENTER_WIN, a stronger centre (or a WRESTLER)
+## How long the guard holds him off this time: CENTER_WIN, a stronger centre
 ## winning it sooner, a stronger guard (Strength: holding him) and a better one (Defense: where he
 ## sets up, his keeper's organising in it) later. Attributes.CENTER_WIN_PER_POINT s a point.
 static func _win_time(p: Play, c: Swimmer, g: Swimmer) -> float:
@@ -788,16 +790,11 @@ static func _win_time(p: Play, c: Swimmer, g: Swimmer) -> float:
 
 ## The centre's edge in the 2 m battle, in seconds sooner he wins inside water: his Strength over
 ## his guard's, less half of the guard's effective Defense over 5 (TWO_MD_POSITIONING more at 2MD:
-## pos_def), and a WRESTLER either side.
+## pos_def).
 static func win_edge(p: Play, c: Swimmer, g: Swimmer) -> float:
 	var pts := Attributes.strength(c.player) - Attributes.strength(g.player) \
 		- 0.5 * pos_def(g) * (Attributes.eff_defense(g.player, p.comm()) - 5.0)
-	var edge := pts * Attributes.CENTER_WIN_PER_POINT
-	if Traits.has(c.player, "wrestler"):
-		edge += 0.6
-	if Traits.has(g.player, "wrestler"):
-		edge -= 0.6
-	return edge
+	return pts * Attributes.CENTER_WIN_PER_POINT
 
 ## How long the centre holds his man behind him once he's sealed him, as a share of CENTER_OPEN:
 ## a guard stronger (and better) than the centre fights back round sooner.

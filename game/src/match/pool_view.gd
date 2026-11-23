@@ -27,6 +27,32 @@ var cine := Transform2D.IDENTITY
 
 const WIDE_MARGIN := 2.0   # m of deck shown past each goal line in the wide view
 
+## THE TALL-SCREEN ZOOM (an iPad's 4:3, a resized iPad window): a screen taller than 16:9 would
+## show a third more pool than a phone, all of it smaller. The world layer is drawn `base` times
+## bigger instead, so it shows the same AREA of pool as a 16:9 phone (a little less along it, a
+## little more across) at a closer, bigger look; the HUD, stick and buttons are drawn as ever.
+## It's the first part of `cine` (taps come back through it); `width`/`height` are the camera's
+## screen in the world layer's own pixels (fit()).
+var base := 1.0
+const ZOOM_CAP := 1.2
+
+static func screen_zoom(page: Vector2) -> float:
+	if page.y <= 270.5:
+		return 1.0
+	# (at most ZOOM_CAP: a tall resized window keeps enough pool along its length to pass in)
+	return minf(ZOOM_CAP, floorf(sqrt((page.y - HUD_H) / (270.0 - HUD_H)) * 100.0) / 100.0)
+
+## Sizes the camera for a `page`-sized screen (its zoom: screen_zoom).
+func fit(page: Vector2) -> void:
+	base = screen_zoom(page)
+	width = page.x / base
+	height = HUD_H + (page.y - HUD_H) / base
+
+## The zoom's transform: the world layer's pixels to the screen's, scaled about the top of the
+## pool's part of the screen (the scoreboard strip stays where it is).
+func base_xform() -> Transform2D:
+	return Transform2D(0.0, Vector2(base, base), 0.0, Vector2(0.0, HUD_H * (1.0 - base)))
+
 func _mx(x: float) -> float:
 	return Geo.LENGTH - x if mirror else x
 
@@ -89,13 +115,15 @@ func attack_frame(p: Play) -> Vector2:
 		if not a.out:
 			lo = minf(lo, a.pos.y)
 			hi = maxf(hi, a.pos.y)
-	var half := visible_size().y * 0.5 / cine.get_scale().y - FRAME_MARGIN   # (pushed in: less fits)
+	var half := visible_size().y * 0.5 / (cine.get_scale().y / base) - FRAME_MARGIN   # (pushed in: less fits; the tall-screen zoom is in visible_size already)
 	if hi - lo <= half * 2.0:
 		f.y = (lo + hi) * 0.5
 	return Vector2(f.x, clampf(f.y, b.y - half, b.y + half))
 
 func to_screen(p: Vector2, z: float = 0.0) -> Vector2:
-	var jitter := Vector2(sin(shake * 37.0), cos(shake * 23.0)) * shake * 1.5
+	var jitter := Vector2.ZERO
+	if shake > 0.0 and not Game.reduce_motion():   # Reduce Motion: no screen jolts
+		jitter = Vector2(sin(shake * 37.0), cos(shake * 23.0)) * shake * 1.5
 	return Vector2(roundf((_mx(p.x) - cam.x) * sx()), roundf(HUD_H + (p.y - cam.y) * sy() - z * sz())) + jitter.round()
 
 ## A point on the actual screen (a tap) back into the world layer's coordinates.

@@ -54,21 +54,27 @@ static func font_of(name: String) -> Font:
 	return UI.font_caps
 
 ## y_mid = the vertical middle of the line. align 0/1/2 = left/center/right inside w.
-static func text(ci: CanvasItem, x: float, y_mid: float, s: String, size: int = 8, col: Color = UI.TEXT, font: String = "caps", align: int = 0, w: float = -1.0) -> void:
-	s = Loc.t(s)   # (the player's LANGUAGE)
+## raw: drawn as written in every LANGUAGE (an abbreviation whose catalog key means something
+## else, as OFF = offense beside the ON/OFF switches' OFF).
+static func text(ci: CanvasItem, x: float, y_mid: float, s: String, size: int = 8, col: Color = UI.TEXT, font: String = "caps", align: int = 0, w: float = -1.0, raw: bool = false) -> void:
+	if not raw:
+		s = Loc.t(s)   # (the player's LANGUAGE)
 	if UI.drawn_log != null:
 		UI.drawn_log.append(s)
 	var f := font_of(font)
+	var nominal := size
 	size = UI.fit_size(f, s, size, w)   # (a longer LANGUAGE in a set width: smaller, never past it)
 	var base := floorf(y_mid + (f.get_ascent(size) - f.get_descent(size)) * 0.5)
+	if UI.draw_probe != null:
+		UI.probe(ci, f, s, Vector2(floorf(x), base), align, w, size, nominal)
 	ci.draw_string(f, Vector2(floorf(x), base), s, align, w, size, col)
 
 static func text_w(s: String, size: int = 8, font: String = "caps") -> float:
 	s = Loc.t(s)
 	return font_of(font).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
-static func ctext(ci: CanvasItem, r: Rect2, s: String, size: int = 8, col: Color = UI.TEXT, font: String = "caps") -> void:
-	text(ci, r.position.x, r.position.y + r.size.y * 0.5, s, size, col, font, 1, r.size.x)
+static func ctext(ci: CanvasItem, r: Rect2, s: String, size: int = 8, col: Color = UI.TEXT, font: String = "caps", raw: bool = false) -> void:
+	text(ci, r.position.x, r.position.y + r.size.y * 0.5, s, size, col, font, 1, r.size.x, raw)
 
 static func rtext(ci: CanvasItem, x_right: float, y_mid: float, s: String, size: int = 8, col: Color = UI.TEXT, font: String = "caps") -> void:
 	text(ci, x_right - text_w(s, size, font), y_mid, s, size, col, font)

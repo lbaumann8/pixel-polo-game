@@ -2,7 +2,7 @@ extends BaseScreen
 ## THE DYNASTY HUB (the team card on the home screen; the old MORE): eight cards in two rows of
 ## four, filling the page. Row one, the program: PROGRAM (program.gd), LEAGUE NEWS (news.gd: scores, news & records),
 ## TROPHY CASE (trophy_room.gd in team mode: the program's championships), RECORD BOOK (records.gd). Row two, managing and the rest:
-## POLO POINTS SHOP, SETTINGS, VISUAL UPGRADES (visual_shop.gd), RECRUITING. Each card: a small pixel icon, its title,
+## SETTINGS, POLO POINTS SHOP (its title drawn with coins: "{coin}SHOP{coin}"), VISUAL UPGRADES (visual_shop.gd), RECRUITING. Each card: a small pixel icon, its title,
 ## a line about it and, in gold, where it stands now (your record, your credits...).
 
 const GAP := 6
@@ -13,8 +13,8 @@ const CARDS := [
 	["LEAGUE NEWS", "Scores, news & records", "paper", "news"],
 	["TROPHY CASE", "Your program's championships", "case", "team_trophies"],
 	["RECORD BOOK", "Records, awards & history", "trophy", "records"],
-	["POLO POINTS SHOP", "Polo Points & Polo +", "coin", "store"],
 	["SETTINGS", "Customize your game", "gear", "settings"],
+	["{coin}SHOP{coin}", "Polo Points & Polo +", "coin", "store"],
 	["VISUAL UPGRADES", "Celebrations, crowds & more", "screen", "visual_shop"],
 	["RECRUITING", "Build next year's roster", "player", "recruiting"],
 ]
@@ -96,7 +96,13 @@ func _card(card: Array) -> Control:
 			CreditCoin.draw(ci, Vector2(x, y + 8), 20)
 		else:
 			Deck.pat(ci, Vector2(x, y + 8), ICONS[icon], {"#": UI.INK, "o": UI.GOLD, "w": UI.TEXT}, 2.0)
-		Deck.shadow_text(ci, x, y + 42, Deck.fit(title, box.size.x - 14, 16, "big"), 16, UI.TEXT, "big")
+		if CreditCoin.has_tag(title):
+			# a title with coins in it ("{coin}SHOP{coin}"): the words shadowed, the coins hopping a little
+			var shown := Loc.t(title)
+			_coin_title(ci, x, y + 42, shown, 0, true)
+			_coin_title(ci, x, y + 42, shown, _coin_hop(), false)
+		else:
+			Deck.shadow_text(ci, x, y + 42, Deck.fit(title, box.size.x - 14, 16, "big"), 16, UI.TEXT, "big")
 		var lines := _wrap(sub.to_upper(), box.size.x - 14)
 		for li in lines.size():
 			Deck.text(ci, x, y + 57 + li * 10, lines[li], 8, UI.ACCENT)
@@ -110,9 +116,43 @@ func _card(card: Array) -> Control:
 		else:
 			Game.goto(screen))
 	b.name = "Card_" + screen
+	if CreditCoin.has_tag(title) and Juice.enabled():
+		# the coins hop: redraw the card a few times a second (not with REDUCE MOTION, nor in tests)
+		var tick := Timer.new()
+		tick.wait_time = 0.05
+		tick.autostart = true
+		tick.timeout.connect(b.queue_redraw)
+		b.add_child(tick)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return b
+
+const COIN_SPACE := 4   # the space either side of a coin in a title
+
+## How far (whole px, up) the title's coins hop right now: 0 to 2, a slow gentle bob.
+static func _coin_hop() -> int:
+	if not Juice.enabled():
+		return 0
+	return roundi(maxf(0.0, sin(Time.get_ticks_msec() / 1000.0 * 5.0)) * 2.0)
+
+## A title with coins ("{coin}SHOP{coin}") in the big font: the words, then a coin each side of
+## every word with COIN_SPACE between. `shadow` draws the words' drop shadow (no coins); else the
+## coins, lifted `hop` px.
+static func _coin_title(ci: CanvasItem, x: float, y_mid: float, t: String, hop: int, shadow: bool) -> void:
+	var col := Color(0.02, 0.06, 0.25, 0.7) if shadow else UI.TEXT
+	var o := Vector2(1, 1) if shadow else Vector2.ZERO
+	var h := CreditCoin.height(16)
+	var at := x + o.x
+	var parts := CreditCoin.norm(t).split(CreditCoin.TAG)
+	for i in parts.size():
+		if i > 0:
+			at += COIN_SPACE
+			if not shadow:
+				CreditCoin.draw(ci, Vector2(at, roundf(y_mid - h * 0.5) - hop), 16)
+			at += h + COIN_SPACE
+		if parts[i] != "":
+			Deck.text(ci, at, y_mid + o.y, parts[i], 16, col, "big")
+			at += Deck.text_w(parts[i], 16, "big")
 
 ## `t` in lines of at most `w` px (whole words; two lines at most, the last fitted).
 static func _wrap(t: String, w: float) -> Array:

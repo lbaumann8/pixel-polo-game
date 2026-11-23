@@ -127,11 +127,12 @@ func _build() -> void:
 func _vs() -> Vector2:
 	return size if size.x > 0 else get_viewport_rect().size
 
-## The panel: the window less a margin, at most 452 x 254, centred.
+## The panel: the window less a margin, at most 452 x 254, centred in the safe area (clear of
+## the notch / home indicator, whose edge is margin enough).
 func panel() -> Rect2:
-	var vs := _vs()
-	var sz := Vector2(minf(452.0, vs.x - 16.0), minf(254.0, vs.y - 12.0))
-	return Rect2(((vs - sz) * 0.5).floor(), sz)
+	var room := UI.inset_rect(_vs(), 8, 6, 8, 6)
+	var sz := Vector2(minf(452.0, room.size.x), minf(254.0, room.size.y))
+	return Rect2((room.position + (room.size - sz) * 0.5).floor(), sz)
 
 func _place() -> void:
 	var pr := panel()

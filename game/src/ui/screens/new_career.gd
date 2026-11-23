@@ -21,6 +21,7 @@ func _ready() -> void:
 	last = nm[1]
 	# the schools you can pick first, then the locked ones by the tier that opens them, each
 	# group strongest first (Progression.picker_groups); your first pick is the top card
+	LearnProgress.check_glory()   # (every tutorial already done: Tier 2 is open here too)
 	glory = Game.progression()
 	_regroup()
 	pick = String(groups[0].ids[0]) if not groups[0].ids.is_empty() else ""
@@ -160,7 +161,7 @@ func _build_later(todo: Array) -> void:
 ## Cards to a row: as many CARD_MIN_W cards as the page is wide (4 at the game's 480), never
 ## fewer than MIN_COLS.
 func columns() -> int:
-	var w := get_viewport_rect().size.x - 8.0 - safe_insets().x - safe_insets().z - 6.0   # (the page's margins, the scroll bar)
+	var w := page_width() - 6.0   # (the page's margins, the scroll bar)
 	return maxi(MIN_COLS, int((w + CARD_GAP) / (CARD_MIN_W + CARD_GAP)))
 
 ## The schools in the order their cards are shown (the groups, top to bottom, each row left to right).
@@ -251,13 +252,12 @@ func _pick(sid: String) -> void:
 			_tint_card(card, id)
 	_update_next()
 
-## How far you are toward a locked school ("" when there's nothing real to show): this season's
-## wins for Tier 2, when there's a career to count them in.
+## How far you are toward a locked school ("" when there's nothing real to show): tutorials
+## finished for Tier 2.
 func _progress_text(id: String) -> String:
-	if id != "five_wins":
+	if id != LearnProgress.GLORY_ID:
 		return ""
-	var w := glory.season_wins_now(Game.career, func(n): return Game.slot_exists(n))
-	return "" if w < 0 else "(%d/%d)" % [mini(w, Progression.SEASON_WINS), Progression.SEASON_WINS]
+	return "(%d/%d)" % [LearnProgress.count(), LearnProgress.total()]
 
 ## Above each group's cards, one small line: AVAILABLE TEAMS, or LOCKED — what opens them, with
 ## the lock.
@@ -412,6 +412,7 @@ func _star_row(tag: String, stars: float) -> Control:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.set_meta("stars", stars)
 	var l := UI.label(tag, 8, UI.DIM, "caps")
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # (OFF and DEF as written in every LANGUAGE: the catalog's OFF is the switch's)
 	l.custom_minimum_size.x = 16
 	h.add_child(l)
 	var bar := UI.canvas(int(Deck.star_bar_w()), 9, func(ci):
@@ -570,10 +571,7 @@ func _start() -> void:
 		_render()
 		return
 	Game.history.clear()
-	if Game.career.tutorial == Career.TUTORIAL_PENDING:
-		Game.goto("drill", {"career": true}, false)   # the first dynasty: the tutorial first, it hands on to the hub
-	else:
-		Game.goto("hub", {}, false)
+	Game.goto("hub", {}, false)   # (no forced tutorial: LEARN WP is on the title screen for anyone)
 
 static func _cap(s: String) -> String:
 	return s.substr(0, 1).to_upper() + s.substr(1)

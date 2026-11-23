@@ -99,17 +99,10 @@ func run(runner) -> void:
 	var stories: Node = Game.current_screen.find_child("Stories", true, false)
 	r.check(stories != null and stories.get_child_count() == maxi(1, NewsScr.program_news(c).size()), "11: YOUR PROGRAM still lists your program's news")
 	NewsScr.tab = "LEAGUE"
-	# facilities
-	Game.goto("facilities")
-	await _frames(3)
-	r.check(["Group_AQUATICS", "Group_TRAINING", "Group_STAFF"].all(func(n): return Game.current_screen.find_child(n, true, false) != null)
-		and (Game.current_screen.find_child("HomePool", true, false) as Label).text == Colleges.venue_name(c.school).to_upper(), "12: AQUATICS (your home pool), TRAINING, STAFF")
+	# (the Team Facilities screen was removed 2026-11-22; Career's upgrades still work)
 	var cost := c.facility_cost("weights")
 	var before := c.fac("weights")
 	c.credits = cost
-	Game.current_screen.selected = "fac:weights"
-	Game.current_screen._render()
-	await _frames(1)
 	c.upgrade_facility("weights")
 	r.check(c.fac("weights") == before + 1 and c.credits == 0, "12: the upgrades still work as they did")
 	c.credits = credits
@@ -179,7 +172,7 @@ static func shots(runner, out: String) -> void:
 	for q in c.upgrades_due():
 		Development.ai_spend(q)
 	var star: PoloPlayer = c.team().starters()[1]
-	for s in [["more", {}], ["program", {}], ["news", {}], ["facilities", {}], ["records", {}], ["howto", {}], ["player", {"id": star.id}]]:
+	for s in [["more", {}], ["program", {}], ["news", {}], ["records", {}], ["howto", {}], ["player", {"id": star.id}]]:
 		Game.goto(String(s[0]), s[1])
 		await runner.get_tree().create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw

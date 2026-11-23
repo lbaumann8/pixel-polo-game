@@ -6,9 +6,10 @@ extends Node
 ##   * AdMob on Android / iOS   - the Poing Studios "godot-admob-plugin" (Godot 4.5+), when it's
 ##                                installed AND this platform has a production unit id below.
 ##                                Debug builds always use Google's official test units.
-##   * Test ads in the editor   - TEST AD & SPIN: no network, nothing real, the outcome chosen by
-##                                Developer Mode (test_next). Never in an exported game.
-##   * none                     - everywhere else: the wheel says ads aren't available.
+##   * Test ads in the editor   - no network, nothing real, the outcome chosen by test_next (the
+##                                ads tests only). Never in an exported game. They never pay a spin.
+##   * none                     - everywhere else.
+## Without a real network (spins_need_ad() false) LUCKY SPIN is free: same 2 spins, same timer.
 ##
 ## ONE SESSION AT A TIME. show_rewarded() opens a session with its own id. The reward is paid
 ## (reward_earned) only when the ad network reports the reward EARNED, once per session, whatever
@@ -33,7 +34,7 @@ var server_verified := false               # true only once rewards come from a 
 var _backend = null
 var _session := ""                         # the open session's id ("" none)
 var _rewarded := {}                        # session id -> true: paid (never twice)
-## TEST AD & SPIN (editor): what the next test ad does: "reward", "cancel" (closed early),
+## The editor's test ads: what the next one does: "reward", "cancel" (closed early),
 ## "fail" (failed to show), "none" (no ad loaded).
 var test_next := "reward"
 
@@ -60,6 +61,11 @@ static func _admob_installed() -> bool:
 
 func is_test() -> bool:
 	return backend_name == "test"
+
+## Does a LUCKY SPIN need a rewarded ad first? Only with a real ad network (AdMob); otherwise the
+## wheel spins for free on the same allowance and timer (Store.free_spin).
+func spins_need_ad() -> bool:
+	return backend_name == "admob"
 
 ## Is an ad ready to show right now?
 func ad_ready() -> bool:

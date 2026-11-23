@@ -118,7 +118,7 @@ static func block_reach(b, from: Vector2, along: float, speed: float, late: floa
 	return {"reach": reach, "react": react, "arrive": arrive, "set": is_set, "dfn": dfn}
 
 ## The shot's pace, m/s, fixed at the release: the pull (`power`), the shooter's own pace rating
-## (`pace`: Attributes.shot_pace, his SHOOTING; Tempo), his trait (`mods`) and any contact on him (0..1).
+## (`pace`: Attributes.shot_pace, his SHOOTING; Tempo), any multipliers (`mods`) and any contact on him (0..1).
 ## The shooter's share of a shot's spread (his wrist error), from his shooting rating `skill`
 ## (0-100) read up to `top` (100; a DEV Recruit's Attributes.rating_top): 1.35 at 0 .. 0.75 at 100,
 ## on at the same slope past it (0.63 at 120). Always above zero: never a shot that can't miss.
@@ -157,7 +157,7 @@ static func arm_contact(from: Vector2, dir: Vector2, speed: float, arm: Dictiona
 ## from: shooter position; aim_y: where on the goal line he aims; power 0..1 (drag
 ## length); pressure_d: metres to the nearest defender; blockers: field defenders, either
 ## blocker() dictionaries or bare positions (average ratings).
-## `mods`: the shooter's trait (Traits.shot_mods): speed, spread and full_spread multipliers.
+## `mods`: Play.shot_mods: speed, spread and full_spread multipliers.
 ## `ctx`: how the shot came about. catch_t: seconds since he caught a pass (absent: he didn't);
 ## home_keeper: the keeper is the home team's (he dives HOME_DIVE times faster); exact: a shot you
 ## aimed yourself (no spread); contact (CONTACT_SLOW). The keeper (KeeperAI): iq, his decision
@@ -234,7 +234,7 @@ static func resolve(from: Vector2, aim_y: float, power: float, skill: float, pre
 	var k_leg := float(ctx.get("leg_k", k))
 	var lunge := float(ctx.get("lunge", 1.0))
 	var body := KeeperDive.body(k_leg, float(ctx.get("leg", 1.0)), lunge,
-		float(ctx.get("window", Attributes.WINDOW_AT_5)), bool(ctx.get("wall", false)), bool(ctx.get("home_keeper", false)))
+		float(ctx.get("window", Attributes.WINDOW_AT_5)), bool(ctx.get("home_keeper", false)))
 	if not ctx.has("dive_side"):
 		body["rise"] = KeeperAI.RISE   # (a drill's forced dive keeps the dive its lesson was made with)
 	body["quick"] = float(body.quick) * float(ctx.get("gk_dive", 1.0))   # (the CPU keeper's difficulty: HARD dives quicker)
@@ -356,7 +356,10 @@ static func resolve(from: Vector2, aim_y: float, power: float, skill: float, pre
 	# down in the water): only a ball at his body (KeeperDuel.BODY_R). Diving: inside the reach of
 	# that dive, that side; the far side of a dive is only his trailing body; a panic only what it
 	# claws back (never past its wall).
-	var c := _contact(from, cross_y, speed, dive, go, redive, redive_go, keeper_y)
+	# (no keeper in the water at all, a drill's empty goal: nothing to stop it)
+	var c := {"at": -1.0, "point": Vector2.ZERO, "t": 0.0, "phase": KeeperDive.Phase.READY}
+	if not bool(ctx.get("no_keeper", false)):
+		c = _contact(from, cross_y, speed, dive, go, redive, redive_go, keeper_y)
 	var at := float(c.at)
 	if at >= 0.0:
 		hands = c.point

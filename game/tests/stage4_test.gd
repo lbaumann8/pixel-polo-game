@@ -56,28 +56,23 @@ func _pregame() -> void:
 	var one := PregameIntro.new(a, b, true)
 	one.calm = false
 	one.set_level(1)
-	r.check(is_zero_approx(one.lead()) and is_equal_approx(one.length(), PregameIntro.TOTAL), "Level 1: the plain glass doors, the same timeline")
-	r.check(not bool(one._look().logos) and not bool(one._look().sign) and is_zero_approx(float(one._look().spill)), "Level 1: no logos, no sign, no light spilling in")
+	r.check(is_zero_approx(one.lead()) and is_equal_approx(one.length(), PregameIntro.TOTAL), "Level 1: GAMEDAY ENTRANCE, the doors' own timeline")
+	r.check(one._look() == PregameIntro.LOOK_GAMEDAY and bool(one._look().logos) and one._look().wall == PregameIntro.WALL, "Level 1: the navy hall and logo doors")
 	var two := PregameIntro.new(a, b, true)
 	two.calm = false
 	two.set_level(2)
-	r.check(is_zero_approx(two.lead()) and is_equal_approx(two.length(), PregameIntro.TOTAL), "Level 2: the old Level 1's entrance, as long")
-	r.check(two._look() == PregameIntro.LOOK_GAMEDAY and bool(two._look().logos) and two._look().wall == PregameIntro.WALL, "Level 2: the old Level 1's hall and logo doors, exactly")
+	r.check(is_equal_approx(two.lead(), PregameIntro.HALL_TIME) and is_equal_approx(two.length(), PregameIntro.HALL_TIME + PregameIntro.TOTAL), "Level 2: the corridor first, then the doors")
+	two.t = 0.5
+	r.check(two.stage() == "HALLWAY" and two.dolly() < 1.0 and is_zero_approx(two.open_amount()), "Level 2: walking the dark corridor, the doors still shut")
+	r.check(two._look().glass == one._look().glass and bool(two._look().logos), "Level 2: Level 1's own doors at its end")
+	two.t = two.lead() + PregameIntro.DOLLY_END
+	r.check(two.bloom() > 0.0 and two.through(), "Level 2: the bright pool's flash coming through")
 	var three := PregameIntro.new(a, b, true)
 	three.calm = false
 	three.set_level(3)
-	r.check(is_equal_approx(three.lead(), PregameIntro.HALL_TIME) and is_equal_approx(three.length(), PregameIntro.HALL_TIME + PregameIntro.TOTAL), "Level 3: the corridor first, then the doors")
-	three.t = 0.5
-	r.check(three.stage() == "HALLWAY" and three.dolly() < 1.0 and is_zero_approx(three.open_amount()), "Level 3: walking the dark corridor, the doors still shut")
-	r.check(three._look().glass == two._look().glass and bool(three._look().logos), "Level 3: Level 2's own doors at its end")
-	three.t = three.lead() + PregameIntro.DOLLY_END
-	r.check(three.bloom() > 0.0 and three.through(), "Level 3: the bright pool's flash coming through")
-	var four := PregameIntro.new(a, b, true)
-	four.calm = false
-	four.set_level(4)
-	r.check(four.level == 3 and is_equal_approx(four.length(), PregameIntro.HALL_TIME + PregameIntro.TOTAL), "the old Level 4 (Starting 7, removed) plays Level 3's entrance")
-	four.t = four.length() - 0.5
-	r.check(four.matchup() > 0.0 and four.stage() == "MATCHUP", "Level 3 ends on the matchup")
+	r.check(three.level == 2 and is_equal_approx(three.length(), PregameIntro.HALL_TIME + PregameIntro.TOTAL), "a level past the top plays Level 2's entrance")
+	three.t = three.length() - 0.5
+	r.check(three.matchup() > 0.0 and three.stage() == "MATCHUP", "Level 2 ends on the matchup")
 
 func _cfg(extra: Dictionary) -> Dictionary:
 	var d := {"us": League.make_team(2, 1), "them": League.make_team(3, 1), "seed": 77, "minutes": 2.0, "autoplay": true, "intro": false}
@@ -108,8 +103,8 @@ func _in_a_match() -> void:
 			seed_won = sd
 			break
 	r.check(seed_won >= 0, "found a seed your side wins")
-	Store.looks.unlocked = {"broadcast": 3, "pregame": 3}
-	Store.looks.equipped = {"broadcast": 3, "pregame": 3}
+	Store.looks.unlocked = {"broadcast": 3, "pregame": 2}
+	Store.looks.equipped = {"broadcast": 3, "pregame": 2}
 	Game.match_cfg = _cfg({"victory": true, "title": "nat", "seed": seed_won})   # (old keys: ignored now)
 	Game.goto("match", Game.match_cfg)
 	await _frames(2)
@@ -146,7 +141,7 @@ func _in_a_match() -> void:
 			continue
 		for i in VisualUpgrades.top(String(c.id)) - 1:
 			all = all and Store.buy_tier(String(c.id)) == ""
-	r.check(total == 1725 and all and Store.vault == 0, "every category can be bought in full: %d Polo Points (no Instant Replay or Starting 7)" % total)
+	r.check(total == 1525 and all and Store.vault == 0, "every category can be bought in full: %d Polo Points (no Instant Replay or Starting 7)" % total)
 	Store.reset_for_tests()
 	Game.goto("title")
 	await _frames(1)
@@ -158,13 +153,13 @@ func _lab() -> void:
 	var lab = Game.current_screen
 	lab.cat_i = VisualUpgrades.CATS.map(func(cd): return String(cd.id)).find("pregame")
 	lab._labels()
-	lab.lv = 3
+	lab.lv = 2
 	lab.game_i = 3
-	r.check(lab.preview() and lab.cine is PregameIntro and lab.cine.level == 3, "PREGAME preview at Level 3, the top")
+	r.check(lab.preview() and lab.cine is PregameIntro and lab.cine.level == 2, "PREGAME preview at Level 2, the top")
 	lab.test_skip()
 	r.check(lab.cine == null, "skip")
 	lab.preview()
-	r.check(lab.compare() and lab.queue == [2, 3], "COMPARE LEVELS: Pregame's three")
+	r.check(lab.compare() and lab.queue == [2], "COMPARE LEVELS: Pregame's two")
 	lab.reset_preview()
 	lab.cat_i = VisualUpgrades.CATS.map(func(cd): return String(cd.id)).find("broadcast")
 	lab._labels()

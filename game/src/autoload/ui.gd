@@ -66,6 +66,55 @@ func _ready() -> void:
 	font_caps.fallbacks = [font_body, font_system]
 	font_big.fallbacks = [font_body, font_system]
 	theme = _build_theme()
+	# (debug builds: SIM_SAFE="l,t,r,b" in window pixels pretends a phone's safe area, so any
+	# screenshot harness can be run as on an iPhone with a notch / home indicator)
+	var sim := OS.get_environment("SIM_SAFE")
+	if OS.is_debug_build() and sim.count(",") == 3:
+		var v := sim.split_floats(",")
+		sim_insets = Vector4(v[0], v[1], v[2], v[3])
+
+# ------------------------------------------------------------------ SAFE AREA (every device)
+## The game is laid out on a 480 x 270 page that grows to the window's shape (stretch "expand":
+## an iPad's 4:3 is 480 x 360, a 19.5:9 iPhone 585 x 270), so the page is never smaller than
+## that. What the device itself takes away (a notch or the Dynamic Island at the sides, the home
+## indicator at the bottom, rounded corners) comes back from the system as its safe area.
+
+## Tests and the device survey: a pretend safe area, in window pixels (left, top, right, bottom);
+## x < 0 = the real device's. (Desktop and web have none.)
+var sim_insets := Vector4(-1, -1, -1, -1)
+
+## The safe area's insets in the page's own pixels (`page`: the viewport's size): left, top,
+## right, bottom. Zero off mobile (unless a test pretends otherwise).
+func safe_insets(page: Vector2) -> Vector4:
+	var win := Vector2(DisplayServer.window_get_size())
+	if win.x <= 0.0 or win.y <= 0.0:
+		return Vector4.ZERO
+	var px := Vector4.ZERO   # in window pixels
+	if sim_insets.x >= 0.0:
+		px = sim_insets
+	elif OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		if safe.size.x <= 0 or safe.size.y <= 0:
+			return Vector4.ZERO
+		px = Vector4(safe.position.x, safe.position.y, win.x - safe.end.x, win.y - safe.end.y)
+	else:
+		return Vector4.ZERO
+	var sx := page.x / win.x
+	var sy := page.y / win.y
+	return Vector4(maxf(0.0, ceilf(px.x * sx)), maxf(0.0, ceilf(px.y * sy)), maxf(0.0, ceilf(px.z * sx)), maxf(0.0, ceilf(px.w * sy)))
+
+## The part of the page nothing important may leave (the safe area, in page pixels).
+func safe_rect(page: Vector2) -> Rect2:
+	var i := safe_insets(page)
+	return Rect2(i.x, i.y, page.x - i.x - i.z, page.y - i.y - i.w)
+
+## The page less a margin on each side (left, top, right, bottom), each the design's or the safe
+## area's, whichever is more: a full-screen show's panel, clear of the notch and home indicator.
+func inset_rect(page: Vector2, l: float, t: float, r: float, b: float) -> Rect2:
+	var i := safe_insets(page)
+	var lt := Vector2(maxf(l, i.x), maxf(t, i.y))
+	var rb := Vector2(maxf(r, i.z), maxf(b, i.w))
+	return Rect2(lt, page - lt - rb)
 
 func _load_font(path: String) -> FontFile:
 	var f: FontFile
@@ -517,6 +566,22 @@ class DrawBox extends Control:
 # ------------------------------------------------------------------ drawing
 ## Tests set it to an Array to collect every string drawn on a canvas (UI.text, Deck.text).
 var drawn_log = null
+## Tests (learn_fit) set it to an Array to get where each canvas string lands: its screen rect,
+## the Control that drew it, and the size it was drawn at against the size asked for.
+var draw_probe = null
+
+func probe(ci: CanvasItem, f: Font, s: String, at: Vector2, align: int, w: float, size: int, nominal: int) -> void:
+	var sw := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var left := at.x
+	if w > 0.0:
+		if align == HORIZONTAL_ALIGNMENT_CENTER:
+			left = at.x + (w - sw) * 0.5
+		elif align == HORIZONTAL_ALIGNMENT_RIGHT:
+			left = at.x + w - sw
+	var r := Rect2(left, at.y - f.get_ascent(size), sw, f.get_ascent(size) + f.get_descent(size))
+	draw_probe.append({"s": s, "rect": ci.get_global_transform() * r,
+		"owner": (ci as Control).get_global_rect() if ci is Control else Rect2(),
+		"ci": ci, "name": String(ci.name), "size": size, "nominal": nominal, "vp": ci.get_viewport_rect()})
 
 func text(ci: CanvasItem, pos: Vector2, s: String, size: int = 8, color: Color = TEXT, font: String = "body", align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	s = Loc.t(s)   # (the player's LANGUAGE, as a Label would be)
@@ -527,7 +592,10 @@ func text(ci: CanvasItem, pos: Vector2, s: String, size: int = 8, color: Color =
 		f = font_big
 	elif font == "caps":
 		f = font_caps
-	ci.draw_string(f, pos, s, align, width, fit_size(f, s, size, width), color)
+	var fs := fit_size(f, s, size, width)
+	if draw_probe != null:
+		probe(ci, f, s, pos, align, width, fs, size)
+	ci.draw_string(f, pos, s, align, width, fs, color)
 
 ## Text drawn into a set width that a longer LANGUAGE would overrun: drawn smaller until it fits
 ## (never under 5 px). English is drawn as it always was.

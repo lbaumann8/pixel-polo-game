@@ -643,6 +643,14 @@ func _screens() -> void:
 	var rich: Array = Game.overlay.find_children("CreditText", "RichTextLabel", true, false)
 	r.check(not rich.is_empty() and String(rich[0].get_meta("text")).contains(CreditCoin.tag(Recruiting.refresh_cost(c))), "coin 12: the confirmation shows the amount and the coin")
 	_clear_overlay()
+	# a paid refresh: the header's balance drops at once, not on the next screen
+	Wallet.grant_yellow(c, Recruiting.refresh_cost(c) + 5, "TEST")
+	var chip: Button = Game.current_screen.find_child("YellowChip", true, false)
+	var was := Wallet.yellow(c)
+	if Recruiting.refresh(c) == "":
+		Game.current_screen._render()
+		await _frames(1)
+	r.check(chip != null and Wallet.yellow(c) < was and chip.text == str(Wallet.yellow(c)), "coin 13: a refresh moves the header's balance at once (%s)" % (chip.text if chip else "-"))
 	r.check(CreditCoin.tag(35) == "35{coin}" and CreditCoin.tag(8, true) == "+8{coin}" and CreditCoin.norm("+8{COIN}") == "+8{coin}", "coin 3: number first")
 	Game.goto("recruiting", {"tab": "INCOMING"})
 	await _frames(3)

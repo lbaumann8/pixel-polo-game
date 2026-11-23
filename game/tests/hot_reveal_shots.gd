@@ -1,7 +1,5 @@
 extends RefCounted
-## Screenshot tour of the postgame HOT star reveal: the Developer Mode preview frozen through a
-## first red star (in, warming, red, pulse, hold) and a second (ON FIRE!), then a real career
-## game's summary on its reveal. Needs a window:
+## Screenshot tour of the postgame HOT star reveal: a real career game's summary on its reveal. Needs a window:
 ##   godot --path game -- --test hot_reveal_png <dir>
 
 static func run(runner: Node, out: String) -> void:
@@ -10,25 +8,6 @@ static func run(runner: Node, out: String) -> void:
 	Store.reset_for_tests()
 	var c := Career.new_game("CULA", "Shot", "Coach", 4)
 	Game.career = c
-	Game.goto("hot_lab")
-	await tree.create_timer(0.3).timeout
-	var lab = Game.current_screen
-	for test in [["first", "hr_first"], ["second", "hr_second"]]:
-		lab.play(test[0])
-		var rv: HotReveal = lab.reveal
-		rv.set_process(false)
-		var e: Dictionary = rv.plan[0]
-		var at := float(e.steps[0].at)
-		var times := [["in", float(e.start) + 0.12], ["warm", at + 0.1], ["flash", at + 0.22], ["red", at + 0.36],
-			["pulse", at + StarFx.HEAT_TIME + 0.05], ["hold", float(e.out) - 0.05], ["out", float(e.out) + 0.1]]
-		for tm in times:
-			rv.t = tm[1]
-			rv.layout()
-			await _shot(runner, out, "%s_%s" % [test[1], tm[0]])
-		rv.set_process(true)
-		rv.skip()
-	lab.play("none")
-	await _shot(runner, out, "hr_none")
 	# a real game: one man heats up
 	var st := MatchState.new()
 	st.score = [6, 3]

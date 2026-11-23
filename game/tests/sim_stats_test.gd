@@ -34,11 +34,6 @@ static func measure(runner, n: int) -> Dictionary:
 				MatchFlow.Phase.DEFENSE:
 					f.auto_defense(0.5)
 					f.defense_done()
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 		var st: MatchState = f.state

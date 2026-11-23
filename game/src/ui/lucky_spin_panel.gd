@@ -1,27 +1,22 @@
 class_name LuckySpinPanel
 extends Control
 ## THE LUCKY SPIN PANEL (the shop's LUCKY SPIN card opens it over the shop): the wheel, WATCH AD &
-## SPIN, the allowance (SPINS AVAILABLE: 2/2, or NEXT SPINS IN: 05:59:59), the odds, what a spin
-## pays, and the win. The spin is decided and paid by Store before the wheel moves
+## SPIN (or SPIN THE WHEEL, free, where there's no real ad network: Ads.spins_need_ad), the
+## allowance (SPINS AVAILABLE: 2/2, or NEXT SPINS IN: 05:59:59: the real 6-hour timer, always), the
+## odds, what a spin pays, and the win. The spin is decided and paid by Store before the wheel moves
 ## (Store.spin_claimed); this only shows it. A result paid while the panel was shut (the app closed
 ## mid-spin, say) is shown when it opens (LuckySpin.pending).
-##
-## In the editor's test store the button is TEST AD & SPIN, with a Developer row: what the test ad
-## does (reward / closed early / failed / none loaded), the slice to land on, +1 HOUR on the test
-## clock, and the test wallet. Test spins have their own allowance and wallet: never the real ones.
 
 const W := 452
-const ODDS := [[5, "8 OF 11"], [10, "2 OF 11"], [15, "1 OF 11"]]
+const ODDS := [[5, "9 OF 12"], [10, "2 OF 12"], [15, "1 OF 12"]]
 const EXPLAIN := "Watch a short ad to spin the wheel. Every spin wins Polo Points, and they go into the wallet every dynasty shares. 2 spins every 6 hours."
+const EXPLAIN_FREE := "Spin the wheel for free. Every spin wins Polo Points, and they go into the wallet every dynasty shares. 2 spins every 6 hours."
 
-var test := false
+var need_ad := true              # a rewarded ad before each spin (a real ad network), or free
 var wheel: LuckyWheel
 var _status: Label
 var _btn: Button
 var _note: Label
-var _wallet: Label
-var _ad_btn: Button
-var _force_btn: Button
 var _result := {}
 var _waiting := false           # an ad is up: the button waits
 var _blink_t := -1.0
@@ -36,7 +31,7 @@ static func open() -> LuckySpinPanel:
 	return p
 
 func _ready() -> void:
-	test = Store.spin_testing()
+	need_ad = Ads.spins_need_ad()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -84,12 +79,12 @@ func _ready() -> void:
 	_status.name = "SpinStatus"
 	v.add_child(_status)
 	v.add_child(_odds())
-	var ex := UI.label(EXPLAIN, 8, UI.DIM)
+	var ex := UI.label(EXPLAIN if need_ad else EXPLAIN_FREE, 8, UI.DIM)
 	ex.name = "SpinExplain"
 	ex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ex.custom_minimum_size = Vector2(200, 0)
 	v.add_child(ex)
-	_btn = Deck.button("TEST AD & SPIN" if test else "WATCH AD & SPIN", _spin, "primary", 0, 22)
+	_btn = Deck.button(_spin_label(), _spin, "primary", 0, 22)
 	_btn.name = "SpinButton"
 	v.add_child(_btn)
 	_note = UI.label("", 8, UI.WARN)
@@ -97,8 +92,6 @@ func _ready() -> void:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.custom_minimum_size = Vector2(200, 0)
 	v.add_child(_note)
-	if test:
-		v.add_child(_dev_row())
 	# the celebration's layer (confetti), over everything
 	_fx = UI.canvas(0, 0, _draw_fx)
 	_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -108,7 +101,7 @@ func _ready() -> void:
 	Ads.availability_changed.connect(_refresh)
 	Sfx.play("card")
 	_refresh()
-	var st := Store.spin_state(test)
+	var st := Store.spin_state()
 	if not st.pending.is_empty():   # paid while the wheel wasn't watching: show it now
 		_result = st.pending.duplicate()
 		wheel.show_at(int(_result.seg))
@@ -122,7 +115,7 @@ func _exit_tree() -> void:
 func close() -> void:
 	Sfx.play("back")
 	if not _result.is_empty():
-		Store.spin_shown(test)   # (paid already: closing mid-spin loses nothing)
+		Store.spin_shown()   # (paid already: closing mid-spin loses nothing)
 	queue_free()
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -151,40 +144,8 @@ func _odds() -> Control:
 		g.add_child(UI.label("%.1f%%" % (LuckySpin.probability(pp) * 100.0), 8, UI.GOLD if pp == 15 else UI.DIM, "caps"))
 	return g
 
-## TEST AD & SPIN's Developer row (editor only).
-func _dev_row() -> Control:
-	var box := UI.vbox(2)
-	box.name = "SpinDev"
-	var r := UI.hbox(3)
-	box.add_child(r)
-	_ad_btn = Deck.button("", func():
-		var order := ["reward", "cancel", "fail", "none"]
-		Ads.test_next = order[(order.find(Ads.test_next) + 1) % order.size()]
-		_refresh(), "ghost", 0, 16)
-	_ad_btn.name = "DevAd"
-	r.add_child(_ad_btn)
-	_force_btn = Deck.button("", func():
-		Store.spin_test_force = _next_force(Store.spin_test_force)
-		_refresh(), "ghost", 0, 16)
-	_force_btn.name = "DevForce"
-	r.add_child(_force_btn)
-	var hr := Deck.button("+1 HOUR", func():
-		Store.spin_test_skip += 3600
-		_refresh(), "ghost", 0, 16)
-	hr.name = "DevHour"
-	r.add_child(hr)
-	for b in [_ad_btn, _force_btn, hr]:
-		b.add_theme_font_size_override("font_size", 8)
-	_wallet = UI.label("", 8, UI.WARN, "caps")
-	_wallet.name = "DevWallet"
-	box.add_child(_wallet)
-	return box
-
-## RANDOM -> a 5 -> a 10 -> the 15 -> RANDOM (the first slice of each).
-static func _next_force(f: int) -> int:
-	var cur := -1 if f < 0 else int(LuckySpin.SEGMENTS[f])
-	var nxt := {-1: 5, 5: 10, 10: 15, 15: -1}[cur] as int
-	return -1 if nxt < 0 else LuckySpin.SEGMENTS.find(nxt)
+func _spin_label() -> String:
+	return "WATCH AD & SPIN" if need_ad else "SPIN THE WHEEL"
 
 func _process(delta: float) -> void:
 	_tick += delta
@@ -209,34 +170,30 @@ func _refresh() -> void:
 	if not is_instance_valid(_btn):
 		return
 	_refresh_status()
-	if test:
-		_ad_btn.text = "AD: %s" % {"reward": "REWARD", "cancel": "CLOSED EARLY", "fail": "FAILS", "none": "NO AD"}[Ads.test_next]
-		_force_btn.text = "WIN: %s" % ("RANDOM" if Store.spin_test_force < 0 else "%d PP" % int(LuckySpin.SEGMENTS[Store.spin_test_force]))
-		_wallet.text = "TEST WALLET: %d PP  (NOT YOUR REAL POLO POINTS)" % Store.spin_test_bank.balance
 
 func _refresh_status() -> void:
-	var st := Store.spin_state(test)
-	var now := Store.spin_now(test)
+	var st := Store.spin_state()
+	var now := Store.spin_now()
 	var n := st.available(now)
 	_status.text = st.status_text(now)
 	_status.add_theme_color_override("font_color", UI.GOOD if n > 0 else UI.DIM)
-	var busy := wheel.spinning() or _waiting or Ads.busy()
-	var ok := n > 0 and Ads.ad_ready() and not busy
+	var busy := wheel.spinning() or _waiting or (need_ad and Ads.busy())
+	var ok := n > 0 and (Ads.ad_ready() or not need_ad) and not busy
 	_btn.disabled = not ok
-	if _waiting or Ads.busy():
+	if need_ad and (_waiting or Ads.busy()):
 		_btn.text = "AD PLAYING..."
 	elif wheel.spinning():
 		_btn.text = "SPINNING..."
 	elif n <= 0:
 		_btn.text = "COME BACK SOON"
-	elif not Ads.ad_ready():
+	elif need_ad and not Ads.ad_ready():
 		_btn.text = "NO AD AVAILABLE"
 	else:
-		_btn.text = "TEST AD & SPIN" if test else "WATCH AD & SPIN"
-	if n > 0 and not Ads.ad_ready() and not busy and _note.text == "":
+		_btn.text = _spin_label()
+	if need_ad and n > 0 and not Ads.ad_ready() and not busy and _note.text == "":
 		_note.text = "Ads aren't available on this device right now." if Ads.backend_name == "none" else "No ad is ready yet. Try again in a minute."
 		_note.set_meta("auto", true)
-	elif _note.get_meta("auto", false) and (Ads.ad_ready() or n <= 0):
+	elif _note.get_meta("auto", false) and (Ads.ad_ready() or n <= 0 or not need_ad):
 		_note.text = ""
 		_note.set_meta("auto", false)
 
@@ -246,7 +203,10 @@ func _spin() -> void:
 	_clear_result()
 	_note.text = ""
 	_note.set_meta("auto", false)
-	if Store.spin_state(test).available(Store.spin_now(test)) <= 0:
+	if Store.spin_state().available(Store.spin_now()) <= 0:
+		return
+	if not need_ad:
+		Store.free_spin()   # (paid at once; spin_claimed turns the wheel: _claimed)
 		return
 	if not Ads.show_rewarded():
 		_note.text = "No ad is ready yet. Try again in a minute."
@@ -255,14 +215,12 @@ func _spin() -> void:
 	_waiting = true
 	_refresh()
 
-## Store paid a spin (from this panel's ad, or one that finished while it was opening).
+## Store paid a spin (a free one, this panel's ad, or one that finished while it was opening).
 func _claimed(res: Dictionary) -> void:
-	if bool(res.get("test", false)) != test:
-		return
 	_waiting = false
 	_clear_result()
 	_result = res
-	wheel.spin_to(int(res.seg), bool(Game.settings.get("reduce_motion", false)))
+	wheel.spin_to(int(res.seg), Game.reduce_motion())
 	_refresh()
 
 func _ad_done(ok: bool, message: String) -> void:
@@ -294,7 +252,7 @@ func _landed(seg: int) -> void:
 		Sfx.play("levelup")
 	else:
 		Sfx.play("coins")
-	Store.spin_shown(test)
+	Store.spin_shown()
 	_result = {}
 	_refresh()
 
@@ -332,7 +290,7 @@ func _show_banner(pp: int) -> void:
 
 ## The jackpot's confetti: gold, white and cyan pixels from above the wheel.
 func _burst() -> void:
-	if bool(Game.settings.get("reduce_motion", false)):
+	if Game.reduce_motion():
 		return
 	var c := wheel.get_global_rect().get_center() - get_global_rect().position
 	var cols := [UI.GOLD, Color.WHITE, LuckyWheel.C10, Color("fff2a8")]

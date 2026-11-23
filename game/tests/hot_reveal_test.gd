@@ -1,9 +1,9 @@
 extends RefCounted
-## The postgame HOT star reveal (HotReveal) and its Developer Mode preview: who shows (only a
+## The postgame HOT star reveal (HotReveal): who shows (only a
 ## player whose form went up in that game), the timings (in, heat, pulse, hold, out; a second
 ## red star longer; several players one after another), the summary's flow (FINAL, the reveal
 ## only if someone heated up, then the round; no PLAYER FORM table), that playing it changes no
-## player, form or save, and that the preview works with no career.
+## player, form or save.
 ##   godot --headless --path game -- --test hot_reveal
 
 const N := PlayerForm.NORMAL
@@ -25,8 +25,6 @@ func run(runner) -> void:
 	await _drawing()
 	await _summary_heats()
 	await _summary_quiet()
-	await _lab()
-	await _settings()
 	Game.test_mode = test_was
 
 func _row(p, before: String, after: String) -> Dictionary:
@@ -242,62 +240,6 @@ func _summary_quiet() -> void:
 	await tree.process_frame
 	r.check(Game.current_name == "player_development", "...straight on to PLAYER DEVELOPMENT")
 	Game.career = null
-	Game.goto("title")
-	await tree.process_frame
-
-func _lab() -> void:
-	var tree: SceneTree = r.get_tree()
-	Game.career = null
-	Game.goto("hot_lab")
-	await tree.process_frame
-	var lab = Game.current_screen
-	r.check(Game.current_name == "hot_lab" and lab.reveal != null, "the preview opens with no career")
-	var expect := {"first": [[N, H]], "second": [[H, V]], "two": [[N, H], [H, V]], "none": [], "double": [[N, V]]}
-	for test in expect:
-		lab.play(test)
-		var items: Array = lab.reveal.items
-		var got: Array = items.map(func(it): return [it.from, it.to])
-		r.check(JSON.stringify(got) == JSON.stringify(expect[test]), "TEST %s: %s" % [test, str(got)])
-		r.check(lab.reveal.running == (not items.is_empty()) and lab.reveal.motion, "...%s" % ("plays, with motion" if not items.is_empty() else "skipped"))
-	lab.play("none")
-	r.check(lab.status.begins_with("NOBODY") and not lab.reveal.running, "NO HOT STARS: the reveal is skipped")
-	lab.play("second")
-	lab.reveal.skip()
-	r.check(not lab.reveal.running, "a tap skips it")
-	lab.play(lab.last)
-	r.check(lab.reveal.running and lab.reveal.items[0].to == V, "REPLAY plays the last test again")
-	r.check(Game.career == null, "no career made")
-	# with a career loaded: it wears your caps and changes nothing
-	var c := Career.new_game("CULA", "A", "B", 12)
-	Game.career = c
-	var saved := JSON.stringify(c.to_dict())
-	Game.goto("hot_lab")
-	await tree.process_frame
-	lab = Game.current_screen
-	r.check(lab.team == c.team() and lab.seven.all(func(p): return c.team().find_id(p.id) == null), "with a career: your caps, made-up players")
-	for test in expect:
-		lab.play(test)
-		lab.reveal.t = 1.0
-		lab.reveal.layout()
-		await _frames()
-	r.check(JSON.stringify(c.to_dict()) == saved, "...and the career is exactly as it was")
-	Game.career = null
-	Game.goto("title")
-	await tree.process_frame
-
-func _settings() -> void:
-	var tree: SceneTree = r.get_tree()
-	var dev_was: bool = Game.settings.get("dev_mode", false)
-	Game.settings.dev_mode = false
-	Game.goto("settings")
-	await tree.process_frame
-	r.check(not _has_button(Game.current_screen, "HOT STAR REVEAL"), "Developer Mode off: no reveal preview")
-	Game.settings.dev_mode = true
-	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
-	Game.goto("dev_settings", {}, false)
-	await tree.process_frame
-	r.check(_has_button(Game.current_screen, "HOT STAR REVEAL"), "Developer Mode on: HOT STAR REVEAL")
-	Game.settings.dev_mode = dev_was
 	Game.goto("title")
 	await tree.process_frame
 

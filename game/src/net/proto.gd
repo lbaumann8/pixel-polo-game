@@ -36,7 +36,7 @@ static func pack_play(seq: int, clock: float, play: Play) -> PackedByteArray:
 	b.put_u16(seq & 0xffff)
 	b.put_float(clock)
 	b.put_float(play.shot_clock)
-	b.put_u8(clampi(int(ceilf(play.man_up)), 0, 255))
+	b.put_u8(0 if play.perm_on() else clampi(int(ceilf(play.man_up)), 0, 255))   # (playing short: no man-up clock)
 	b.put_u8(1 if play.over else 0)
 	b.put_16(_cm(play.ball.pos.x))
 	b.put_16(_cm(play.ball.pos.y))

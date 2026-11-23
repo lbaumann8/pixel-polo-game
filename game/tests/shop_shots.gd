@@ -59,6 +59,10 @@ static func run(runner, dir: String) -> void:
 			await runner.get_tree().process_frame
 		var d = Game.current_screen
 		d.select(VisualUpgrades.top(id))
+		if id == "pregame":   # (the pool behind the entrance, before it plays: game-sized players)
+			for i in 30:
+				await runner.get_tree().process_frame
+			await _snap(runner, dir, "D_pregame_idle")
 		d.play_level()
 		for i in 150:
 			d._process(1.0 / 30.0)

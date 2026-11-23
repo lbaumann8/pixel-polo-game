@@ -123,9 +123,11 @@ func _label(text: String, size: int, col: Color, font: String) -> Label:
 	stage.add_child(l)
 	return l
 
-## Top of the block: the whole show is ~222 px tall, centred in the window.
+## Top of the block: the whole show is ~222 px tall, centred in the window's safe area (clear
+## of the home indicator).
 func _top() -> float:
-	return floorf(maxf(0.0, (_vs().y - 228.0) * 0.5))
+	var safe := UI.safe_rect(_vs())
+	return floorf(safe.position.y + maxf(0.0, (safe.size.y - 228.0) * 0.5))
 
 func _vs() -> Vector2:
 	return size if size.x > 0 else get_viewport_rect().size

@@ -1,7 +1,7 @@
 extends RefCounted
 ## The Pregame Aquatic Center Cinematic: PregameIntro before a match you play, the match held
 ## (no clock, no shot clock, no possession) until it hands over once, skip at any moment, the
-## right logos on the right doors, the designation, Reduce Motion, PREGAME CINEMATIC TESTING.
+## right logos on the right doors, the designation, Reduce Motion.
 ##   godot --headless --path game -- --test pregame
 ## Screenshots (needs a window): --test pregame_png <dir>
 
@@ -14,7 +14,6 @@ func run(runner) -> void:
 	_timeline()
 	await _in_a_match()
 	await _skip()
-	await _lab()
 	_sources()
 	Game.career = null
 
@@ -132,52 +131,10 @@ func _skip() -> void:
 	Game.goto("title")
 	await _frames(1)
 
-func _lab() -> void:
-	var c := Career.new_game("GWU", "C", "L", 990)
-	c.queue.clear()
-	Game.career = c
-	var before := JSON.stringify(c.to_dict())
-	Game.settings.dev_mode = true
-	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
-	Game.goto("dev_settings")
-	await _frames(3)
-	r.check(Game.current_screen.find_child("CinemaLab", true, false) != null and Game.current_screen.find_child("HotStarLab", true, false) != null
-		and Game.current_screen.find_child("CoinLab", true, false) != null, "36: PREGAME CINEMATIC TESTING with every other tool")
-	Game.goto("cinema_lab")
-	await _frames(3)
-	var lab = Game.current_screen
-	r.check(lab.teams.size() == 30 and lab.home() == c.team(), "37: all 30 schools, yours at home first")
-	lab._pick(false, 3)
-	lab._pick(true, 1)
-	r.check(lab.home() != lab.away(), "37: home and away picked (never the same)")
-	for i in 3:
-		lab.type_i = i
-		lab.still(4.2, "FINAL")
-		r.check(lab.intro.label == PregameIntro.label_for({"kind": ["reg", "conf_qf", "nat_sf"][i]}) or lab.intro.label == lab.TYPES[i], "38-40: %s" % lab.TYPES[i])
-	lab.play(0.4, 1.7)
-	for i in 30:
-		lab._process(0.1)
-	r.check(lab.intro.hold >= 0.0 and is_equal_approx(lab.intro.t, 1.7) and lab.intro.open_amount() > 0.99, "41: DOORS plays the opening and holds")
-	lab.play(2.4, 3.9)
-	for i in 20:
-		lab._process(0.1)
-	r.check(is_equal_approx(lab.intro.reveal(), 1.0), "42: REVEAL")
-	lab.test_skip()
-	lab._do_skip()
-	r.check(lab.handovers == 1 and lab.intro.skipped, "43: TEST SKIP: one hand-over")
-	for st in lab.STILLS:
-		lab.still(lab.at(float(st[1])), String(st[0]))
-	r.check(lab.intro.stage() == "MATCHUP", "20: the stage stills")
-	Game.settings.dev_mode = false
-	Game.goto("title")
-	await _frames(1)
-	r.check(JSON.stringify(c.to_dict()) == before, "44: the career untouched")
-	Game.career = null
-
 func _sources() -> void:
 	var m := FileAccess.get_file_as_string("res://src/ui/screens/matchup.gd")
 	r.check(m.contains("\"stage\": PregameIntro.label_for(c.cur())"), "12: a career game carries its designation")
 	var sim := FileAccess.get_file_as_string("res://src/core/career.gd") + FileAccess.get_file_as_string("res://src/core/game_sim.gd")
 	r.check(not sim.contains("PregameIntro"), "26: simulated games never touch it")
-	var drill := FileAccess.get_file_as_string("res://src/tutorial/drill_screen.gd")
-	r.check(not drill.contains("super.setup"), "the tutorial has its own setup (no entrance)")
+	var drill := FileAccess.get_file_as_string("res://src/tutorial/lesson_screen.gd")
+	r.check(not drill.contains("super.setup"), "LEARN WP's lessons have their own setup (no entrance)")

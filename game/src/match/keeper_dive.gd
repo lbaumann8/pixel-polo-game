@@ -101,15 +101,15 @@ func _init(p_side: int, p_base_y: float, p_lunge: float, p_arm: float, p_quick: 
 ## `legs` Attributes.leg_reach); how quick it is, LUNGE SPEED's (`lunge_mult`, Attributes.lunge_mult)
 ## and the home pool's; how long he stays up (`window`, Attributes.dive_window). Every keeper in
 ## the game dives with this: yours (KeeperDuel) and the AI's (ShotModel), at every difficulty.
-static func body(leg_k: float, legs: float, lunge_mult: float, p_window: float, wall := false, home := false) -> Dictionary:
+static func body(leg_k: float, legs: float, lunge_mult: float, p_window: float, home := false) -> Dictionary:
 	return {"lunge": lerpf(KeeperDuel.LUNGE.x, KeeperDuel.LUNGE.y, leg_k) * legs,
-		"arm": (lerpf(KeeperDuel.ARM.x, KeeperDuel.ARM.y, leg_k) + (KeeperDuel.WALL_REACH if wall else 0.0)) * legs,
+		"arm": (lerpf(KeeperDuel.ARM.x, KeeperDuel.ARM.y, leg_k)) * legs,
 		"quick": (ShotModel.HOME_DIVE if home else 1.0) / maxf(lunge_mult, 0.01), "window": p_window, "push": legs}
 
-## The same for `keeper` (his attributes, his form, a WALL's reach).
+## The same for `keeper` (his attributes, his form).
 static func body_of(keeper: PoloPlayer, home := false) -> Dictionary:
 	return body(Attributes.keeper_skill(keeper, "leg"), Attributes.leg_reach(keeper), Attributes.lunge_mult(keeper),
-		Attributes.dive_window(keeper), keeper != null and Traits.has(keeper, "wall"), home)
+		Attributes.dive_window(keeper), home)
 
 ## A dive `side` from `base_y` with body `b` (body()), against a shot `reach_k` high.
 static func from_body(b: Dictionary, p_side: int, p_base_y: float, p_reach_k: float = 1.0) -> KeeperDive:

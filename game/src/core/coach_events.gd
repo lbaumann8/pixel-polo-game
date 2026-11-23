@@ -30,7 +30,6 @@ extends RefCounted
 const CHANCE := 0.6           # a game is followed by an event this often (when one fits)
 const LOG_MAX := 12           # games remembered (Career.event_log), for no-repeats and cooldowns
 const RESULTS_MAX := 40       # settled consequences kept (the newest)
-const WAIT_GAMES := 3         # THE BACKUP BREAKOUT's challenge waits this many games for him to play
 
 ## How often each kind of event comes, when one of its kind fits (the spec's targets).
 const CATEGORY_WEIGHT := {"dev": 45.0, "challenge": 30.0, "money": 20.0, "discipline": 5.0}
@@ -50,13 +49,6 @@ const EVENTS := [
 		"choices": [
 			{"label": "PRAISE HIM", "text": "Recognize him in front of the team."},
 			{"label": "CHALLENGE HIM", "text": "Make him prove it again."}]},
-	{"id": "backup_breakout", "cat": "dev", "weight": 1.0, "cooldown": 4, "headline": "THE BACKUP BREAKOUT", "subject": "player",
-		"stories": [
-			"{name} came off the bench and made an impact: {line}. He's hungry to prove he can do it again. Do you reward him, or set another challenge?",
-			"When the call came, {name} was ready, with {line} off the bench. Backups who seize their minutes earn more of them. Reward the breakout, or make him do it again?"],
-		"choices": [
-			{"label": "REWARD HIM", "text": "Recognize what he did with his minutes."},
-			{"label": "PROVE IT AGAIN", "text": "One good game is not enough."}]},
 	{"id": "captains_speech", "cat": "dev", "weight": 1.0, "cooldown": 4, "headline": "THE CAPTAIN'S SPEECH", "subject": "player",
 		"stories": [
 			"After the {score} win, {name} gave the team a strong message. As its most experienced {cls}, his words carry weight. Now everyone needs to back it up. Reward his leadership, or challenge the whole team?",
@@ -133,9 +125,9 @@ const EVENTS := [
 ]
 
 ## XP and credits, all in one place (against a level-up of 450+ XP and a game's 30-80). The
-## HIGH STAKES update doubled the XP (THE BACKUP BREAKOUT's set at +40 / +150); credits stay
+## HIGH STAKES update doubled the XP; credits stay
 ## modest. PROVE ME WRONG's (pmw_safe, PMW_WIN, PMW_LOSS) are as they were.
-const XP := {"star_praise": 80, "backup_reward": 40, "backup_ok": 150, "leader": 90, "team_win": 30, "keeper": 50,
+const XP := {"star_praise": 80, "leader": 90, "team_win": 30, "keeper": 50,
 	"rough_encourage": 60, "rough_ok": 160, "def_star": 90, "rivalry_calm": 40, "learn": 60, "private": 40, "recovery": 30,
 	"cost_ok": 120, "pmw_safe": 25}
 const COINS := {"ripple_now": 20, "ripple_cost": 15, "ripple_win": 50, "private": 15, "recovery": 15}
@@ -150,7 +142,7 @@ const PMW_WIN := 1.5
 const PMW_LOSS := 0.75
 ## A risky choice that fails: this multiplier on his positive game XP (the team's, for THE
 ## CAPTAIN'S SPEECH), when he played. Events not here have no failure penalty.
-const FAIL_MULT := {"star_in_making": 0.75, "backup_breakout": 0.5, "captains_speech": 0.75, "keeper_confidence": 0.5,
+const FAIL_MULT := {"star_in_making": 0.75, "captains_speech": 0.75, "keeper_confidence": 0.5,
 	"rough_night": 0.5, "defensive_masterclass": 0.75, "big_rivalry": 0.5, "learning_experience": 0.75, "cost_of_victory": 0.75}
 ## ...and 10 points of his HOT STAR PROGRESS too; making the challenge earns him the same 10
 ## (HOT.loss both ways: the risk and the reward always equal).
@@ -170,7 +162,6 @@ const SPECIAL_TEXT := ""   # (its gold SPECIAL CHALLENGE mark says it)
 ## cooldown.
 const ELIGIBILITY := {
 	"star_in_making": ["FIELD PLAYER OR GOALKEEPER, FRESHMAN OR SOPHOMORE", "A young player's big game: 3+ goals, or 2+ goals in 4+ goals and assists; a young keeper's 12+ saves at 60%+. Needs a next game."],
-	"backup_breakout": ["SUBSTITUTE (NOT IN THE LINEUP'S SEVEN), FIELD OR KEEPER", "A sub who made it count: 2+ goals and assists, or a goal and 2+ steals and blocks; a keeper's 6+ saves. Needs a saved lineup and a next game."],
 	"captains_speech": ["THE TEAM LEADER (NO NAMED CAPTAIN)", "A win by 3+ that the team leader played in. The leader: the senior (else the oldest class) with the most career games."],
 	"keeper_confidence": ["GOALKEEPER", "The keeper's 10+ saves at 60%+, and a next game."],
 	"rough_night": ["FIELD PLAYER OR GOALKEEPER", "A field player's 4+ shots and no goal, or a keeper under 40% with 9+ goals against. Needs a next game."],
@@ -178,7 +169,7 @@ const ELIGIBILITY := {
 	"recruiting_ripple": ["THE TEAM (NO PLAYER)", "A win by 5+, or a third straight win or more, and a next game."],
 	"practice_discipline": ["FIELD STARTER (NEVER THE KEEPER)", "The practice week, not the game: a field starter whose suspension still leaves a legal seven with a keeper, and a next game."],
 	"big_rivalry": ["THE TEAM LEADER", "The next opponent is big: a playoff game, a top-two team in your conference, or a top-20 ranked team."],
-	"learning_experience": ["ANY PLAYER IN A SLUMP", "A loss, and a player who played with more BAD grades than GOOD in his recent games. Needs a next game."],
+	"learning_experience": ["ANY PLAYER IN A SLUMP", "A loss, and a player who played with more BAD games than GOOD in his recent games. Needs a next game."],
 	"cost_of_victory": ["THE THREE WHO WORKED HARDEST (FIELD OR KEEPER)", "A win by 1 or 2 (a shootout too): the three with the most work get the recovery, the first of them free the challenge. Needs a next game."],
 	"prove_me_wrong": ["A BACKUP WHO CAN LEGALLY START", "A bench player (not suspended or injured) who can legally start in his natural place, and nothing else riding on the next game for anyone."],
 }
@@ -290,7 +281,6 @@ static func _allowed(c: Career, id: String, cooldown: int) -> bool:
 static func when(id: String, c: Career, rv: Dictionary) -> Dictionary:
 	match id:
 		"star_in_making": return _when_star(c, rv)
-		"backup_breakout": return _when_backup(c, rv)
 		"captains_speech": return _when_speech(c, rv)
 		"keeper_confidence": return _when_keeper(c, rv)
 		"rough_night": return _when_rough(c, rv)
@@ -340,32 +330,6 @@ static func _when_star(c: Career, rv: Dictionary) -> Dictionary:
 				v = int(pl.sv) * 0.4
 		elif int(pl.g) >= 3 or (int(pl.g) >= 2 and int(pl.g) + int(pl.a) >= 4):
 			v = int(pl.g) * 2.0 + int(pl.a) + (1.0 if int(pl.year) == 1 else 0.0)
-		if v > best_v:
-			best = pl
-			best_v = v
-	if best.is_empty():
-		return {}
-	return {"pid": int(best.pid), "vars": _vars(c, best, rv)}
-
-## Someone who came in for the lineup's seven (a sub, or a man starting in another's place) and
-## made it count: 2+ goals and assists, or a goal and 2+ steals and blocks; a keeper's 6+ saves.
-static func _when_backup(c: Career, rv: Dictionary) -> Dictionary:
-	if not _next_game(c) or not c.team().has_lineup():
-		return {}
-	var seven: Array = c.team().lineup.slice(0, PoloTeam.STARTERS)
-	var best := {}
-	var best_v := 0.0
-	for pl in rv.players:
-		if int(pl.pid) in seven or _ok(c, int(pl.pid)) == null or not _free(c, int(pl.pid)):
-			continue
-		var v := 0.0
-		if pl.gk:
-			v = float(pl.sv) if int(pl.sv) >= 6 else 0.0
-		else:
-			var ga := int(pl.g) + int(pl.a)
-			var d := _real(rv, pl, "st") + _real(rv, pl, "bl")
-			if ga >= 2 or (int(pl.g) >= 1 and d >= 2):
-				v = ga * 2.0 + d
 		if v > best_v:
 			best = pl
 			best_v = v
@@ -538,7 +502,7 @@ static func _when_learning(c: Career, rv: Dictionary) -> Dictionary:
 	var p := c.team().find_id(int(pick.pid))
 	var vars := _vars(c, pick, rv)
 	var bad := p.form.filter(func(x): return int(x) == PlayerForm.BAD).size()
-	vars["form"] = "%d BAD grade%s in his last %d games" % [bad, "" if bad == 1 else "s", p.form.size()]
+	vars["form"] = "%d BAD game%s in his last %d games" % [bad, "" if bad == 1 else "s", p.form.size()]
 	return {"pid": p.id, "vars": vars}
 
 ## A win by one or two (a shootout too); the three who did the most (heavy) for recovery, the
@@ -678,11 +642,6 @@ static func stakes(c: Career, ev: Dictionary, i: int) -> Array:
 	match [id, i]:
 		["star_in_making", 0]:
 			out = [["+%d XP TO %s%s" % [XP.star_praise, who, tag], "good"], ["+%d%% HOT STAR PROGRESS" % _pp(HOT.star_praise), "good"]]
-		["backup_breakout", 0]:
-			out = [["+%d XP TO %s%s" % [XP.backup_reward, who, tag], "good"]]
-		["backup_breakout", 1]:
-			out = [["%s: 2 GOALS NEXT GAME HE PLAYS" % who, "info"], ["SUCCESS: +%d XP" % XP.backup_ok, "good"],
-				["FAILURE: %s GAME XP" % mx(FAIL_MULT.backup_breakout), "bad"], ["(WAITS UP TO %d GAMES FOR HIM TO PLAY)" % WAIT_GAMES, "info"]]
 		["captains_speech", 0]:
 			out = [["+%d XP TO %s%s (TEAM LEADER)" % [XP.leader, who, tag], "good"]]
 		["captains_speech", 1]:
@@ -694,7 +653,7 @@ static func stakes(c: Career, ev: Dictionary, i: int) -> Array:
 			var p := c.team().find_id(int(ev.get("pid", 0)))
 			var bad := 0 if p == null else mini(COLD_RECOVERY, p.form.filter(func(x): return int(x) == PlayerForm.BAD).size())
 			out = [["+%d XP TO %s%s" % [XP.rough_encourage, who, tag], "good"],
-				["DOUBLE COLD RECOVERY: LAST %d BAD GRADE%s FORGIVEN" % [bad, "" if bad == 1 else "S"] if bad > 0 else "(NO BAD GRADE TO FORGIVE)", "good" if bad > 0 else "info"]]
+				["DOUBLE COLD RECOVERY: LAST %d BAD GAME%s FORGIVEN" % [bad, "" if bad == 1 else "S"] if bad > 0 else "(NO BAD GAME TO FORGIVE)", "good" if bad > 0 else "info"]]
 		["rough_night", 1]:
 			out = _chal_text(c, ev, "+%d XP" % XP.rough_ok)
 		["defensive_masterclass", 0]:
@@ -702,7 +661,7 @@ static func stakes(c: Career, ev: Dictionary, i: int) -> Array:
 		["recruiting_ripple", 0]:
 			out = [["+%d{coin} NOW" % COINS.ripple_now, "good"]]
 		["recruiting_ripple", 1]:
-			out = [["-%d{coin} NOW" % COINS.ripple_cost, "bad"], ["WIN NEXT GAME: +%d{coin}" % COINS.ripple_win, "good"],
+			out = [["INITIAL INVESTMENT: -%d{coin}" % COINS.ripple_cost, "bad"], ["WIN NEXT GAME: +%d{coin}" % COINS.ripple_win, "good"],
 				["LOSE: THE %d{coin} IS GONE" % COINS.ripple_cost, "bad"]]
 		["practice_discipline", 0]:
 			out = [["-%d{coin} NOW" % COINS.private, "bad"], ["+%d XP TO %s%s" % [XP.private, who, tag], "good"], ["%s STAYS AVAILABLE" % who, "info"]]
@@ -726,7 +685,7 @@ static func stakes(c: Career, ev: Dictionary, i: int) -> Array:
 			out = [["LOSE & %s %s: 2X GAME XP" % [who, ch.label], "good"], ["LOSE, TARGET MISSED: %s GAME XP" % mx(FAIL_MULT.learning_experience), "bad"],
 				["WIN: NORMAL GAME XP", "info"]]
 		["cost_of_victory", 0]:
-			out = [["-%d{coin} NOW" % COINS.recovery, "bad"], ["+%d XP EACH TO %s" % [XP.recovery, ", ".join((ev.get("heavy", []) as Array).map(func(id): return _name(c, int(id)) + _maxed_tag(c, int(id))))], "good"]]
+			out = [["INITIAL INVESTMENT: -%d{coin}" % COINS.recovery, "bad"], ["+%d XP EACH TO %s" % [XP.recovery, ", ".join((ev.get("heavy", []) as Array).map(func(id): return _name(c, int(id)) + _maxed_tag(c, int(id))))], "good"]]
 		["cost_of_victory", 1]:
 			out = _chal_text(c, ev, "+%d XP" % XP.cost_ok)
 		["prove_me_wrong", 0]:
@@ -739,6 +698,91 @@ static func stakes(c: Career, ev: Dictionary, i: int) -> Array:
 			if i == 1:   # the multiplier challenges: star, keeper, defense
 				out = _chal_text(c, ev, "%s GAME XP" % mx(float(challenge(c, ev).mult)))
 	return out
+
+## What a choice will do as a picture (ChallengeArt), not words: stakes()'s same numbers.
+## {"goal": the target in a few words ("" none), "stat"/"n": its bar ("" stat: a win, n 1),
+##  "rows": [[text, "up" | "down" | "even" | "note", hot], ...]} (hot: HOT star progress, drawn
+## as the burning star after the text's + or -).
+static func stakes_art(c: Career, ev: Dictionary, i: int) -> Dictionary:
+	var pid := int(ev.get("pid", 0))
+	var who := _name(c, pid)
+	var tag := _maxed_tag(c, pid)
+	var id := String(ev.id)
+	var goal := ""
+	var stat := ""
+	var n := 1
+	var rows: Array = []
+	var xp := func(v: int) -> Array: return ["+%d XP%s" % [v, tag], "up", false]
+	var ch := challenge(c, ev) if i == 1 else {}
+	var chal := func(win_prefix: String) -> String:   # (the target's words; stat and n read from ch below)
+		return "%s%s %d %s" % [win_prefix, who, int(ch.n), String(ChallengeShow.UNITS.get(String(ch.stat), ["", ""])[1])]
+	match [id, i]:
+		["star_in_making", 0], ["keeper_confidence", 0]:
+			rows = [xp.call(XP.star_praise if id == "star_in_making" else XP.keeper),
+				["+%d%% HOT STAR PROGRESS" % _pp(HOT.star_praise if id == "star_in_making" else HOT.keeper), "up", false]]
+		["captains_speech", 0]: rows = [xp.call(XP.leader)]
+		["defensive_masterclass", 0]: rows = [xp.call(XP.def_star)]
+		["learning_experience", 0]: rows = [xp.call(XP.learn)]
+		["big_rivalry", 0]: rows = [xp.call(XP.rivalry_calm)]
+		["prove_me_wrong", 0]: rows = [xp.call(XP.pmw_safe), ["NO WAGER", "note", false]]
+		["rough_night", 0]:
+			var p := c.team().find_id(pid)
+			var bad := 0 if p == null else mini(COLD_RECOVERY, p.form.filter(func(x): return int(x) == PlayerForm.BAD).size())
+			rows = [xp.call(XP.rough_encourage)]
+			if bad > 0:
+				rows.append(["%d BAD GAME%s FORGIVEN" % [bad, "" if bad == 1 else "S"], "up", false])
+		["captains_speech", 1]:
+			goal = "WIN THE GAME"
+			rows = [["+%d XP EACH" % XP.team_win, "up", false], ["%s XP" % mx(FAIL_MULT.captains_speech), "down", false]]
+		["recruiting_ripple", 0]: rows = [["+%d{coin}" % COINS.ripple_now, "up", false]]
+		["recruiting_ripple", 1]:
+			goal = "WIN THE GAME"
+			rows = [["+%d{coin}" % COINS.ripple_win, "up", false], ["INITIAL INVESTMENT: -%d{coin}" % COINS.ripple_cost, "down", false]]
+		["practice_discipline", 0]:
+			rows = [xp.call(XP.private), ["-%d{coin} NOW" % COINS.private, "down", false]]
+		["practice_discipline", 1]:
+			var p := c.team().find_id(pid)
+			var rep := suspension_ok(c.team(), p) if p != null else null
+			goal = "%s STARTS" % (rep.short_name().to_upper() if rep != null else "A REPLACEMENT")
+			rows = [["2X XP", "up", false], ["%s OUT" % who, "down", false]]
+		["big_rivalry", 1]:
+			if is_special(ev):
+				goal = chal.call("WIN + ")
+				stat = String(ch.stat)
+				n = int(ch.n)
+				rows = [["3X XP", "up", false], ["WIN: NORMAL XP", "even", false], ["LOSE: %s XP" % mx(FAIL_MULT.big_rivalry), "down", false]]
+			else:
+				goal = "WIN THE GAME"
+				rows = [["%s 2X XP" % who, "up", false], ["%s %s XP" % [who, mx(FAIL_MULT.big_rivalry)], "down", false]]
+		["learning_experience", 1]:
+			goal = chal.call("LOSE + ")
+			stat = String(ch.stat)
+			n = int(ch.n)
+			rows = [["2X XP", "up", false], ["%s XP" % mx(FAIL_MULT.learning_experience), "down", false], ["WIN: NORMAL XP", "even", false]]
+		["cost_of_victory", 0]:
+			rows = [["+%d XP EACH" % XP.recovery, "up", false], ["INITIAL INVESTMENT: -%d{coin}" % COINS.recovery, "down", false]]
+		["prove_me_wrong", 1]:
+			goal = "WIN WITH %s" % who
+			rows = [["TEAM 1.5X, %s 2X" % who, "up", false], ["TEAM 0.75X", "down", false], ["%s XP BAR RESET" % who, "down", false]]
+		_:
+			if i == 1:   # the target challenges: star, keeper, rough night, defense, cost
+				goal = chal.call("")
+				stat = String(ch.stat)
+				n = int(ch.n)
+				var hit := "%s XP" % mx(float(ch.mult))
+				match id:
+					"rough_night": hit = "+%d XP" % XP.rough_ok
+					"cost_of_victory": hit = "+%d XP" % XP.cost_ok
+				rows = [[hit, "up", false]]
+				if id in FAIL_HOT:
+					rows.append(["+%d%% HOT STAR PROGRESS" % _pp(HOT.loss), "up", false])
+				rows.append(["%s XP" % mx(float(FAIL_MULT[id])) if FAIL_MULT.has(id) else "NO BONUS", "down", false])
+				if id in FAIL_HOT:
+					rows.append(["-%d%% HOT STAR PROGRESS" % _pp(HOT.loss), "down", false])
+	# split: the rewards are what making the target pays and every setback what missing it costs
+	# (not RECRUITING RIPPLE's cost or PRACTICE DISCIPLINE's suspension: those happen either way)
+	var split := goal != "" and not id in ["recruiting_ripple", "practice_discipline"]
+	return {"goal": goal, "stat": stat, "n": n, "rows": rows, "split": split}
 
 ## Percentage points of the HOT STAR bar `amount` (parts of a GOOD grade) is.
 static func _pp(amount: float) -> int:
@@ -784,8 +828,6 @@ static func challenge(c: Career, ev: Dictionary) -> Dictionary:
 				out = {"stat": "sv", "n": 16, "label": "16 SAVES"} if gk else {"stat": "ga", "n": 5, "label": "5 GOALS + ASSISTS"}
 		"rough_night", "cost_of_victory", "learning_experience":
 			out = {"stat": "sv", "n": 8, "label": "8 SAVES"} if gk else {"stat": "ga", "n": 2, "label": "2 GOALS + ASSISTS"}
-		"backup_breakout":
-			out = {"stat": "g", "n": 2, "label": "2 GOALS"}
 	if not out.is_empty():
 		out["mult"] = MULT_3X if sp else MULT_2X
 	return out
@@ -836,8 +878,6 @@ static func apply(c: Career, ev: Dictionary, i: int) -> Array:
 		["star_in_making", 0]:
 			out.append_array(_xp_now(c, [p], XP.star_praise))
 			out.append(_hot(p, HOT.star_praise))
-		["backup_breakout", 0]:
-			out.append_array(_xp_now(c, [p], XP.backup_reward))
 		["captains_speech", 0], ["big_rivalry", 0]:
 			out.append_array(_xp_now(c, [p], XP.leader if id == "captains_speech" else XP.rivalry_calm))
 		["captains_speech", 1]:
@@ -892,11 +932,10 @@ static func apply(c: Career, ev: Dictionary, i: int) -> Array:
 		["prove_me_wrong", 1]:
 			out.append_array(_promote(c, ev, head))
 		_:
-			# the challenges: star 1, backup 1, keeper 1, rough 1, defense 1, cost 1
+			# the challenges: star 1, keeper 1, rough 1, defense 1, cost 1
 			var ch := challenge(c, ev)
 			var ok := {}
 			match id:
-				"backup_breakout": ok = {"xp": XP.backup_ok}
 				"rough_night": ok = {"xp": XP.rough_ok}
 				"cost_of_victory": ok = {"xp": XP.cost_ok}
 				_: ok = {"mult": float(ch.mult)}
@@ -904,8 +943,7 @@ static func apply(c: Career, ev: Dictionary, i: int) -> Array:
 			var e := {"k": "chal", "stat": ch.stat, "n": int(ch.n), "label": "%s %s" % [_name(c, pid), ch.label],
 				"reward": (("+%d XP" % int(ok.xp)) if ok.has("xp") else "%s GAME XP" % mx(float(ok.mult)))
 					+ (", +%d%% HOT STAR" % _pp(HOT.loss) if hot else "")
-					+ (" / MISS: %s" % mx(fail) if fail > 0.0 else "") + (", -%d%% HOT STAR" % _pp(HOT.loss) if hot else ""),
-				"wait": id == "backup_breakout"}
+					+ (" / MISS: %s" % mx(fail) if fail > 0.0 else "") + (", -%d%% HOT STAR" % _pp(HOT.loss) if hot else "")}
 			if fail > 0.0:
 				e["fail_mult"] = fail
 			if hot:
@@ -1093,8 +1131,8 @@ static func _forgive(p: PoloPlayer, n: int = 1) -> Array:
 			p.form[k] = 0
 			done += 1
 	if done == 0:
-		return ["(%s HAD NO BAD GRADE TO FORGIVE)" % p.short_name().to_upper(), "info"]
-	return ["COLD RECOVERY: %s'S LAST %s FORGIVEN" % [p.short_name().to_upper(), "BAD GRADE" if done == 1 else "%d BAD GRADES" % done], "good"]
+		return ["(%s HAD NO BAD GAME TO FORGIVE)" % p.short_name().to_upper(), "info"]
+	return ["COLD RECOVERY: %s'S LAST %s FORGIVEN" % [p.short_name().to_upper(), "BAD GAME" if done == 1 else "%d BAD GAMES" % done], "good"]
 
 ## A failed challenge's -`amount` of HOT STAR PROGRESS: only what he has (his run of grades and
 ## any boost, never below none), so the bar drops but a grade earned in the water stays his.
@@ -1149,7 +1187,7 @@ static func cool(p: PoloPlayer) -> bool:
 ## won or lost, a promoted backup's bar reset on a loss, the suspensions served, the lineup put back.
 ## Each consequence once: it's removed from Career.coach_pending and its result saved
 ## (Career.coach_results). Returns Development.award_game's.
-static func award_game(c: Career, t: PoloTeam, lines: Dictionary, won: bool) -> Dictionary:
+static func award_game(c: Career, t: PoloTeam, lines: Dictionary, won: bool, focus: String = "") -> Dictionary:
 	var settled: Array = []   # [e, outcome ("ok" | "fail" | "even" | "void"), note]
 	var keep: Array = []
 	var mults := {}
@@ -1160,10 +1198,6 @@ static func award_game(c: Career, t: PoloTeam, lines: Dictionary, won: bool) -> 
 		match String(e.k):
 			"chal":
 				if not played:
-					if bool(e.get("wait", false)) and int(e.games) + 1 < WAIT_GAMES and t.find_id(pid) != null:
-						e.games = int(e.games) + 1
-						keep.append(e)
-						continue
 					settled.append([e, "fail", "%s DIDN'T PLAY" % _name(c, pid)])
 					continue
 				var have := _stat(lines[pid], String(e.stat))
@@ -1235,7 +1269,7 @@ static func award_game(c: Career, t: PoloTeam, lines: Dictionary, won: bool) -> 
 		var ms: Array = cands[id]
 		var ups: Array = ms.filter(func(m): return m > 1.0)
 		mults[id] = ups.max() if not ups.is_empty() else ms.min()
-	var got := Development.award_game(t, lines, won, mults)
+	var got := Development.award_game(t, lines, won, mults, focus)
 	# then what's paid after the game's XP
 	for s in settled:
 		var e: Dictionary = s[0]
@@ -1383,6 +1417,20 @@ static func popups(c: Career) -> Array:
 
 static func is_stat_result(r: Dictionary) -> bool:
 	return r.has("stat") and r.has("have") and String(r.get("k", "")) in ["chal", "learn", "result"] and String(r.get("outcome", "")) in ["ok", "fail", "even"]
+
+## A live match's line so far for one of ours (side 0), as award_game will read it at the end
+## (MatchState.box: steals include the keeper's claims, saves are the keeper's): {g, a, sv, st, bl}.
+static func live_line(st: MatchState, us: PoloTeam, pid: int) -> Dictionary:
+	var n := func(list: Array) -> int: return list.filter(func(p): return p != null and int(p.id) == pid).size()
+	var kp := us.keeper()
+	return {"g": n.call(st.goal_by[0]), "a": n.call(st.assist_by[0]), "st": n.call(st.steal_by[0]) + n.call(st.keeper_steal_by[0]),
+		"bl": n.call(st.block_by[0]), "sv": int(st.saves[0]) if kp != null and kp.id == pid else 0}
+
+## Where a pending challenge stands mid-match: {have, n} for a stat target ({} without one).
+static func live_progress(st: MatchState, us: PoloTeam, e: Dictionary) -> Dictionary:
+	if not e.has("stat"):
+		return {}
+	return {"have": _stat(live_line(st, us, int(e.get("pid", -1))), String(e.stat)), "n": int(e.n)}
 
 static func _stat(line: Dictionary, stat: String) -> int:
 	match stat:

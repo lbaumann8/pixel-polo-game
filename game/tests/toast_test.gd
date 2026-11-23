@@ -32,4 +32,21 @@ static func shots(runner, out: String) -> void:
 	await snap.call("t5_coin_detail.png")
 	await tree.create_timer(2.2).timeout
 	Game.set_detail(false)
+	# a burst (week-end awards + a reward, fired together): one on screen at a time, in turn
+	var live := func() -> int:
+		var n := 0
+		for c in Game.overlay.get_children():
+			if String(c.name).begins_with("Toast") and not c.is_queued_for_deletion():
+				n += 1
+		return n
+	Game.toast("WEEK 1 CONFERENCE AWARDS ANNOUNCED", UI.GOLD)
+	Game.toast("+25 {coin} EARNED", UI.GOLD)
+	Game.toast("+25 {coin} EARNED", UI.GOLD)   # a duplicate: dropped
+	var most := 0
+	for i in 40:   # ~4 s: both play out
+		await tree.create_timer(0.1).timeout
+		most = maxi(most, live.call())
+		if i == 3:
+			await snap.call("t6_burst.png")
+	print("  %s burst: at most %d toast on screen" % ["PASS" if most == 1 else "FAIL", most])
 	print("  toast shots")

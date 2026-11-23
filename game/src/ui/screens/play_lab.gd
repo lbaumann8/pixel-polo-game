@@ -1,5 +1,5 @@
 extends BaseScreen
-## Developer Mode's labs in the water (SPECIAL GOAL EFFECTS: fx_lab, DEFENSIVE TESTING: defense_lab):
+## Developer Mode's labs in the water (HOT STAR TESTING, the store's upgrade previews, ...):
 ## a real possession (Play) between two made-up teams, run and drawn the way the match screen runs
 ## and draws one, with the real BarHit and GoalShow over it. Nothing is ever counted: the teams are
 ## made here (League.make_team), the show reads a scratch MatchState nobody adds to, and no career,
@@ -60,7 +60,7 @@ func new_play(kind: int = Play.Kind.HALF_COURT, seed_v: int = 7) -> Play:
 	view.snap_to(view.attack_frame(play))
 	return play
 
-## The lab's back to waiting for the next test (fx_lab, defense_lab say what that looks like).
+## The lab's back to waiting for the next test.
 func settled() -> void:
 	pass
 

@@ -62,11 +62,12 @@ var keeper: Swimmer = null       # the keeper it went past
 var top := -1.0                  # px: where the text block sits (place: always TEXT_TOP), once it's drawn
 var hop_boost := 1.0             # how big the scorer's bounces are (a celebration's: Celebrations)
 var pre := 0.0                   # s held back before it starts (a BAR-IN! / BAR-DOWN! first: BarHit.PRE)
+var drill := false               # a tutorial lesson: no goals-today line, no TAKES THE LEAD!
 
 ## What a goal for `side` means, from the score before it's counted: {kind, late}.
 ## "winner" only when the rules end the game on it: in play, a goal at the final buzzer (a shot
-## in the air at 0:00 still counts) that leaves the scorer ahead; in a shootout, the penalty
-## that settles it (`decides`, MatchFlow.their_penalty_wins). "tie": it levels the game; "lead":
+## in the air at 0:00 still counts) that leaves the scorer ahead; in a shootout, the kick
+## that settles it, either side's (`decides`, MatchFlow.kick_wins). "tie": it levels the game; "lead":
 ## it breaks a tie. `late`: in the last LATE_CLOCK of the 4th with a goal in it either way.
 static func classify(st: MatchState, p_side: int, decides: bool = false) -> Dictionary:
 	if st.in_shootout:
@@ -99,8 +100,11 @@ func start(p_side: int, who: PoloPlayer, st: MatchState, p_team: String, col: Co
 	var c := classify(st, side, decides)
 	kind = String(c.kind)
 	late = bool(c.late)
-	goals_today = 0 if shootout or who == null else (st.goal_by[side] as Array).count(who) + 1
-	celebrate = SHOOTOUT_CELEBRATE if shootout else CELEBRATE + (LATE_EXTRA if late else 0.0) \
+	goals_today = 0 if shootout or drill or who == null else (st.goal_by[side] as Array).count(who) + 1
+	if drill and kind == "lead":
+		kind = ""
+	# (a shootout kick: a quick one, bar the kick that wins it, which gets a game winner's)
+	celebrate = SHOOTOUT_CELEBRATE if shootout and kind != "winner" else CELEBRATE + (LATE_EXTRA if late else 0.0) \
 		+ (WINNER_EXTRA if kind == "winner" else 0.0)
 	stage = Stage.DETECTED
 
@@ -214,9 +218,9 @@ func _animate(dt: float) -> void:
 
 ## How many times the scorer bounces.
 func hops() -> int:
-	if shootout:
-		return 1
-	return 3 if kind == "winner" else 2
+	if kind == "winner":
+		return 3
+	return 1 if shootout else 2
 
 ## 0..1, how far up a bounce is `c` seconds into the celebration (`n` bounces, then still).
 static func hop_at(c: float, n: int) -> float:

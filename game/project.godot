@@ -11,7 +11,6 @@ config_version=5
 [application]
 
 config/name="Retro Polo"
-config/name.ios="Pixel Polo"
 config/description="Pixel Polo: Water Polo Dynasty. Retro-style college water polo: run the program, play every attack."
 config/version="0.1.0"
 run/main_scene="res://src/main.tscn"
@@ -20,6 +19,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.058, 0.094, 0.188, 1)
 boot_splash/show_image=false
 config/icon="res://icon.png"
+config/name.ios="Pixel Polo"
 
 [audio]
 

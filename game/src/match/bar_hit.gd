@@ -375,8 +375,8 @@ func draw(ci: CanvasItem, size: Vector2, v: PoolView) -> void:
 	var w := _width(text, fs)
 	var cap := roundf(fs * 0.55)
 	var at: Vector3 = ball.bar.at
-	var top := v.to_screen(Vector2(at.x, Geo.GOAL_Y - Geo.GOAL_HALF), BAR_Z)
-	var cx := clampf(v.to_screen(Vector2(at.x, at.y), at.z).x, w * 0.5 + 12.0, size.x - w * 0.5 - 12.0) + shake_x(t)
+	var top := v.cine * v.to_screen(Vector2(at.x, Geo.GOAL_Y - Geo.GOAL_HALF), BAR_Z)   # (through the world's zoom)
+	var cx := clampf((v.cine * v.to_screen(Vector2(at.x, at.y), at.z)).x, w * 0.5 + 12.0, size.x - w * 0.5 - 12.0) + shake_x(t)
 	var cy := clampf(top.y - cap - 18.0, PoolView.HUD_H + cap + 14.0, size.y - cap - 20.0)   # (its spikes clear of the bar)
 	spikes(ci, Vector2(roundf(cx), roundf(cy)), w * 0.5 + 10.0, cap + 10.0, a)
 	lettering(ci, Vector2(cx, cy), text, fs, a)

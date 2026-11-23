@@ -1,12 +1,12 @@
 class_name LuckySpin
 extends RefCounted
-## LUCKY SPIN (the Polo Points Economy update): watch a rewarded ad, spin an 11-segment wheel,
+## LUCKY SPIN (the Polo Points Economy update): watch a rewarded ad, spin a 12-segment wheel,
 ## win Polo Points. This is the rules and the state only. The ad is Ads, the coins go into
 ## Store.bank, the wheel is LuckySpinPanel.
 ##
-##   THE WHEEL       SEGMENTS: 11 equal slices, 8 x 5 PP, 2 x 10 PP, 1 x 15 PP. pick() draws one
-##                   SLICE uniformly (1 in 11 each), so the odds are exactly what the wheel shows
-##                   (5 PP 8/11, 10 PP 2/11, 15 PP 1/11). Expected value 75/11, about 6.82 PP.
+##   THE WHEEL       SEGMENTS: 12 equal slices, 9 x 5 PP, 2 x 10 PP, 1 x 15 PP. pick() draws one
+##                   SLICE uniformly (1 in 12 each), so the odds are exactly what the wheel shows
+##                   (5 PP 9/12, 10 PP 2/12, 15 PP 1/12). Expected value 80/12, about 6.67 PP.
 ##   THE ALLOWANCE   PER_WINDOW (2) spins. The first spin taken from a full allowance starts the
 ##                   COOLDOWN (6 real hours, `refill_at`). When that time comes, both spins are back
 ##                   together. Spins never stack above 2. Dynasty weeks, seasons, saves, reloads and
@@ -20,7 +20,7 @@ extends RefCounted
 ## refilling early or from pushing refill_at out, but a device clock set FORWARD can't be caught
 ## from the device alone. Production needs the server's time and claim ledger (docs/SPEC.md, 4b).
 
-const SEGMENTS := [5, 10, 5, 5, 5, 15, 5, 5, 10, 5, 5]   # clockwise from the top; 8 / 2 / 1
+const SEGMENTS := [5, 10, 5, 5, 5, 15, 5, 5, 10, 5, 5, 5]   # clockwise from the top; 9 / 2 / 1
 const PER_WINDOW := 2
 const COOLDOWN := 6 * 3600          # seconds
 const CLAIMS_MAX := 200

@@ -19,7 +19,6 @@ func run(runner) -> void:
 	_triggers()
 	_accuracy()
 	_special_and_conditions()
-	_waiting()
 	await _screen()
 	await _dev_preview()
 	Game.career = null
@@ -220,25 +219,6 @@ func _special_and_conditions() -> void:
 	_choose(c, "learning_experience", p, 1)
 	_game(c, [1, 2, 3, 4, 5, 6], 2)
 	r.check(CoachEvents.popups(c).is_empty() and String(c.coach_results.back().outcome) == "even", "21: THE LEARNING EXPERIENCE won: normal XP, no popup")
-
-# ------------------------------------------------------------------ 35, 13
-func _waiting() -> void:
-	var c := _fresh(831)
-	var t := c.team()
-	var sub: PoloPlayer = t.roster.filter(func(q): return not q in t.starters())[0]
-	_choose(c, "backup_breakout", sub, 1)
-	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	r.check(c.coach_pending.size() == 1 and CoachEvents.popups(c).is_empty(), "35/Part 13: he didn't get in: still waiting, no FAILED")
-	var guard := 0
-	while not c.coach_pending.is_empty() and guard < 6:
-		guard += 1
-		while not c.has_game() and guard < 6:
-			guard += 1
-			c.end_week()
-		if c.has_game():
-			_game(c, [1, 2, 3, 4, 5, 6], 2)
-	var res: Array = c.coach_results.filter(func(x): return String(x.event) == "backup_breakout")
-	r.check(not res.is_empty() and String(res[0].outcome) == "fail" and not CoachEvents.is_stat_result(res[0]), "Part 13: expired without a game in the water: settled by the old rule, no popup")
 
 # ------------------------------------------------------------------ 22-30
 func _screen() -> void:

@@ -97,7 +97,6 @@ static func make(rng: RandomNumberGenerator, pos: int, stars: float, used: Dicti
 	p.star_base = snappedf(p.overall(), 0.0001)
 	p.stars_locked = p.stars
 	CollegeGen.roll_lefty(rng, p)
-	p.trait_id = Traits.best_for(p)
 	CollegeGen.give_home(p, rng)
 	return p
 

@@ -24,7 +24,7 @@ static func run(runner: Node, out: String) -> void:
 	await tree.create_timer(0.4).timeout
 	await _shot(runner, out, "c_recruiting_scouted")
 	for q in c.upgrades_due(): Development.ai_spend(q)   # (or the hub opens the upgrade instead)
-	for s in ["hub", "more", "roster", "training", "facilities", "recruiting", "schedule", "top20", "store", "visual_shop", "records"]:
+	for s in ["hub", "more", "roster", "training", "recruiting", "schedule", "top20", "store", "visual_shop", "records"]:
 		Game.goto(s)
 		await tree.create_timer(0.4).timeout
 		await _shot(runner, out, "c_%s" % s)

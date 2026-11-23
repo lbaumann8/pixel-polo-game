@@ -73,9 +73,8 @@ func _tag() -> void:
 		r.check(int(tt.red) == PlayerForm.red_stars(hot.form_state()) and gold == 5 and red == heat,
 			"%s: %d gold + %d red, as on his roster card" % [hot.form_state(), gold, red])
 		r.check(is_equal_approx(hot.stars, five.stars) and is_equal_approx(hot.pot_stars, five.pot_stars), "...his CURRENT and POTENTIAL untouched")
-	five.trait_id = "wall"
 	var tw := Hud.tag_parts(five)
-	r.check(not tw.has("trait") and float(tw.pos_x) >= float(tw.stars_x) + Deck.star_bar_w_for(five.stars, five.stars) + 4.0, "no trait; the position follows, clear of the stars")
+	r.check(not tw.has("trait") and float(tw.pos_x) >= float(tw.stars_x) + Deck.star_bar_w_for(five.stars, five.stars) + 4.0, "the position follows, clear of the stars")
 	# (the Roster Restoration stars are 9 px: the tag is its name, the star bar and the position, no more)
 	var parts_w := UI.text_width(String(tw.text), 8, "caps") + Deck.star_bar_w_for(five.stars, five.stars) + 16.0 + UI.text_width(String(tw.pos), 8, "caps") + 4.0
 	r.check(float(tw.size.x) <= parts_w + 2.0 and float(tw.size.y) == 12.0, "compact: name, stars and position only (%.0f px vs %.0f)" % [float(tw.size.x), parts_w])

@@ -42,11 +42,6 @@ func run_png(runner, dir: String) -> void:
 		Game.goto("player_development", {"t": at, "freeze": true}, false)
 		await _frames(6)
 		await _shot(dir, "dev_t%02d" % int(at * 10.0))
-	# scrolled to the bottom (the keepers)
-	var scr = Game.current_screen
-	scr._scroll_by(10000.0)
-	await _frames(3)
-	await _shot(dir, "dev_scrolled")
 	# the real thing, playing, then skipped
 	Game.goto("player_development", {"t": 0.0}, false)
 	await tree.create_timer(1.9).timeout

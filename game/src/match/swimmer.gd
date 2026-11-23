@@ -62,6 +62,7 @@ var zlane := -1             # defender, man-down: his lane in the zone (ManDownZ
 var zreach := 0.0           # ...art only: his arm up in the lane, out on the ball's man (0 .. ManDownZone.ARM_UP)
 var zreach_on: Swimmer = null   # ...the man it's up against
 var zside := 1.0            # ...and which side of him (as block_side)
+var zblock := false         # ...he's the flat in the wing's shooting lane, his block up for real (ManDownZone.arm_zone)
 # a goal's celebration, for the art only (GoalShow sets them; the play never reads them)
 var cheer := 0.0            # 1: a fist up out of the water
 var cheer_style := ""       # ...or this pose (Celebrations: art only, nothing else reads it)
@@ -72,7 +73,7 @@ func _init(p: PoloPlayer, s: int, is_keeper: bool = false) -> void:
 	player = p
 	side = s
 	keeper = is_keeper
-	top_speed = lerpf(1.7, 2.5, p.speed / 100.0) + (Sprint.JET_BONUS if Traits.has(p, "jet") else 0.0)
+	top_speed = lerpf(1.7, 2.5, p.speed / 100.0)
 	if keeper:
 		tag = "GK"
 

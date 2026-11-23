@@ -115,7 +115,6 @@ static func make_player(rng: RandomNumberGenerator, pos: int, quality: float, ye
 	var room: float = [0.0, rng.randf_range(6, 20), rng.randf_range(4, 15), rng.randf_range(2, 10), rng.randf_range(0, 5)][clampi(year, 1, 4)]
 	p.pot = minf(97.0, p.overall() + room)
 	PlayerForm.rate_new(p)
-	p.trait_id = Traits.best_for(p)
 	return p
 
 ## ------------------------------------------------------------------ the initial roster
@@ -229,7 +228,6 @@ static func make_starter(rng: RandomNumberGenerator, pos: int, stars: float, yea
 	grow_ceilings(rng, p, p.dev, float(YEAR_ROOM[y]))
 	p.star_base = snappedf(p.overall(), 0.0001)
 	p.stars_locked = p.stars
-	p.trait_id = Traits.best_for(p)
 	return p
 
 ## Puts the seven's attributes right if their stars ever don't add up to `want` (a rating
@@ -452,7 +450,6 @@ static func hold_bench(t: PoloTeam, made: Array) -> void:
 			p.stars_locked = p.stars
 			p.xp_level = Development.initial_level(p)
 			p.xp_start = p.xp_level
-			p.trait_id = Traits.best_for(p)
 
 ## The stars a sub may have at most: the weakest of `seven` (LINEUP_SPOTS order) in a place he
 ## may play (PoloTeam.fits: a 2MD is held under the posts, never a wing he couldn't replace);
@@ -476,7 +473,6 @@ static func _hold_below(p: PoloPlayer, starters: Array) -> void:
 		for key in p.key_ratings():
 			p.attrs[key] = maxf(0.0, p.attr(key) - 0.25)
 		Attributes.sync(p)
-	p.trait_id = Traits.best_for(p)
 
 ## `n` on the roster hold the scholarships (a new program, or an old save's roster): the
 ## upperclassmen first, then the best, so one comes free every year as they graduate (with
@@ -549,7 +545,6 @@ static func make_prospect(rng: RandomNumberGenerator, stars: float, dev: String,
 	p.star_base = snappedf(p.overall(), 0.0001)
 	p.stars_locked = p.stars
 	roll_lefty(rng, p)
-	p.trait_id = Traits.best_for(p)
 	give_home(p, rng)
 	return p
 

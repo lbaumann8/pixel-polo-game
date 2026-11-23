@@ -5,7 +5,7 @@ extends "res://src/ui/screens/play_lab.gd"
 ## Atmosphere level, for any of the 30 home schools.
 ##   CATEGORY         the five; a category whose effects aren't built yet says so
 ## SCOREBOARD: the board at the level picked over the stage (a late, close game), the goal going
-## up on it; the full tool is SCOREBOARD VISUAL PREVIEW (scoreboard_lab.gd).
+## up on it.
 ##   LEVEL 1 .. 4     the level to preview
 ##   PREVIEW SELECTED plays it    COMPARE LEVELS every level in turn, the same goal
 ##   GOAL: PLAIN / BAR-DOWN       the goal shown
@@ -120,6 +120,8 @@ func _labels() -> void:
 			b.text = "LEVEL %d" % (n if cat_id() == "goal" else n + 1)   # (Goal Celebrations count from 0)
 			UI.style_button(b, "primary" if n + 1 == lv else "normal")
 	status = "%s LEVEL %d: %s" % [cat_btn.text, lv - 1 if cat_id() == "goal" else lv, String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])]
+	if cat_id() == "pregame":   # (its levels go by their names alone)
+		status = String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])
 
 func settled() -> void:
 	if goal_run:
@@ -186,10 +188,17 @@ func _play_cine(l: int) -> void:
 	var ev := PoolView.new()
 	ev.width = maxf(stage_cv.size.x, 120.0)
 	ev.height = maxf(stage_cv.size.y, 80.0)
+	# (the stage is smaller than a match's screen: zoomed out to show the same stretch of pool, so
+	# the players are the size they look in a game, not blown up to fill a smaller window)
+	ev.zoom_to = stage_zoom()
 	ev.snap_to(Sprint.new(us, them, 0.0).focus())
 	it.end_view = ev
 	cine = it
-	status = "LEVEL %d: %s" % [l, String(VisualUpgrades.CATS[cat_i].tiers[l - 1][0])]
+	status = String(VisualUpgrades.CATS[cat_i].tiers[l - 1][0])   # (PREGAME: by name alone)
+
+## The stage's camera zoom that shows as much pool as a match's 480-wide screen does.
+func stage_zoom() -> float:
+	return clampf(maxf(stage_cv.size.x, 120.0) / 480.0, 0.4, 1.0)
 
 ## Your dynasty's team at home and its rival (VisualUpgrades.preview_rival_id), as copies: their
 ## real names, colours, logos and players, nothing a preview does reaching the save. Read fresh
@@ -300,6 +309,9 @@ func _process(dt: float) -> void:
 		view.width = maxf(stage_cv.size.x, 120.0)
 		view.height = maxf(stage_cv.size.y, 80.0)
 		view.snap_to(focus())
+	if cat_id() == "pregame":   # (the pool behind the entrance: a game's stretch of it, players game-sized)
+		view.zoom_to = stage_zoom()
+		view.zoom = view.zoom_to
 	if bc != null:
 		bc.step(dt)
 	if cine != null:

@@ -83,12 +83,12 @@ func _access() -> void:
 	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
 	Game.goto("dev_settings")
 	await _frames()
-	r.check(_find("CoachLab") != null and _find("RecordLab") != null and _find("ResetGame") != null, "1: Developer Mode on: COACHING EVENTS beside the other developer tools (they're all still there)")
+	r.check(_find("CoachLab") != null and _find("CoinLab") != null and _find("ResetGame") != null, "1: Developer Mode on: COACHING EVENTS beside the other developer tools (they're all still there)")
 	_press("CoachLab")
 	await _frames()
 	r.check(Game.current_name == "coach_lab" and _find("Tab_EVENTS") != null and _find("Tab_ACTIVE") != null and _find("Tab_HISTORY") != null and _find("Tab_GENERATION") != null,
 		"1: it opens: EVENTS, ACTIVE CHALLENGES, HISTORY, GENERATION")
-	r.check(_find("EventList").get_child_count() == 12, "1: with no career loaded it still lists every event (mock data)")
+	r.check(_find("EventList").get_child_count() == 11, "1: with no career loaded it still lists every event (mock data)")
 	Game.current_screen.on_back()
 	await _frames()
 	r.check(Game.current_name == "dev_settings", "1: Back returns to the DEV screen")
@@ -96,11 +96,11 @@ func _access() -> void:
 # ------------------------------------------------------------------ 2-5
 func _list_and_details(c: Career) -> void:
 	await _lab(c)
-	var names := ["A STAR IN THE MAKING", "THE BACKUP BREAKOUT", "THE CAPTAIN'S SPEECH", "A GOALKEEPER'S CONFIDENCE", "A ROUGH NIGHT", "DEFENSIVE MASTERCLASS",
+	var names := ["A STAR IN THE MAKING", "THE CAPTAIN'S SPEECH", "A GOALKEEPER'S CONFIDENCE", "A ROUGH NIGHT", "DEFENSIVE MASTERCLASS",
 		"RECRUITING RIPPLE", "PRACTICE DISCIPLINE", "THE BIG RIVALRY", "THE LEARNING EXPERIENCE", "THE COST OF VICTORY", "PROVE ME WRONG"]
 	var list: Node = _find("EventList")
 	var listed := _texts(list)
-	r.check(list.get_child_count() == 12 and names.all(func(n): return listed.contains(n)), "2: all 12 events listed, in the system's order")
+	r.check(list.get_child_count() == 11 and names.all(func(n): return listed.contains(n)), "2: all 11 events listed, in the system's order")
 	r.check(CoachEvents.EVENTS.all(func(e): return list.find_child("Event_" + String(e.id), true, false) != null), "2: from CoachEvents.EVENTS itself (no second list)")
 	var bad: Array = []
 	for e in CoachEvents.EVENTS:
@@ -134,9 +134,9 @@ func _list_and_details(c: Career) -> void:
 	r.check(t.contains("+80 XP") and t.contains("+20% HOT STAR PROGRESS") and t.contains("3 GOALS + ASSISTS") and t.contains("SUCCESS: 2X GAME XP")
 		and t.contains("FAILURE: 0.75X GAME XP") and t.contains("FAILURE: -10% HOT STAR PROGRESS") and t.contains("5 GOALS") and t.contains("SUCCESS: 3X GAME XP")
 		and t.contains("SPECIAL APPEARANCE PROBABILITY: 5%"), "3/15: A STAR IN THE MAKING: +80 XP, +20% HOT; 3 G+A for 2X, 0.75X and -10% HOT; special 5 GOALS for 3X, 5%")
-	var expect := {"backup_breakout": ["+40 XP", "SUCCESS: +150 XP"], "rough_night": ["+60 XP", "DOUBLE COLD RECOVERY", "SUCCESS: +160 XP"],
-		"recruiting_ripple": ["+20{coin} NOW", "-15{coin} NOW", "WIN NEXT GAME: +50{coin}"], "practice_discipline": ["-15{coin} NOW", "+40 XP", "MISSES THE NEXT GAME"],
-		"cost_of_victory": ["-15{coin} NOW", "+30 XP EACH", "SUCCESS: +120 XP"]}
+	var expect := {"rough_night": ["+60 XP", "DOUBLE COLD RECOVERY", "SUCCESS: +160 XP"],
+		"recruiting_ripple": ["+20{coin} NOW", "INITIAL INVESTMENT: -15{coin}", "WIN NEXT GAME: +50{coin}"], "practice_discipline": ["-15{coin} NOW", "+40 XP", "MISSES THE NEXT GAME"],
+		"cost_of_victory": ["INITIAL INVESTMENT: -15{coin}", "+30 XP EACH", "SUCCESS: +120 XP"]}
 	var wrong: Array = []
 	for id in expect:
 		L.pick_pid = fp.id
@@ -203,8 +203,6 @@ func _players(c: Career) -> void:
 	r.check(not keepers.is_empty() and keepers.all(func(p): return p.is_keeper()), "11: A GOALKEEPER'S CONFIDENCE lists keepers only (%d)" % keepers.size())
 	var field: PoloPlayer = t.starters()[2]
 	r.check(L.build_event(c, "keeper_confidence", field.id, false, true).has("error"), "11: a field player can't be made its keeper")
-	var subs: Array = L.candidates(c, "backup_breakout")
-	r.check(not subs.is_empty() and subs.all(func(p): return not p in t.starters()), "12: THE BACKUP BREAKOUT lists substitutes only (%d)" % subs.size())
 	var pmw: Array = L.candidates(c, "prove_me_wrong")
 	r.check(pmw.all(func(p): return not p in t.starters() and not CoachEvents.promotion(t, p).is_empty()), "12: PROVE ME WRONG lists backups who can legally start")
 	var lead: Array = L.candidates(c, "captains_speech")

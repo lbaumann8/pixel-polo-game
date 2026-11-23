@@ -11,9 +11,10 @@ class_name Development
 ## every one after it dearer (Long-Term Player Development: a four-year process, not one season).
 ## Tokens and XP are his alone. Credits play no part in any of it.
 ##
-## Training (training_xp) gives XP, never attributes: BALANCED a flat amount, a specialised focus
-## more to players weaker in the attribute it works (SPECIALIZED_BASE + (10 - attribute) x 2),
-## times the intensity's multiplier. Every completed week of training can injure (INJURY_RISK by
+## Training (training_xp) gives XP, never attributes: a flat amount for the week (BALANCED, or a
+## specialised focus), times the intensity's multiplier. The focus's real payoff is in games: it
+## multiplies the game XP of the stats it covers (GAME_FOCUS_FIELD / GAME_FOCUS_KEEPER), in the
+## week after it was trained (Career.game_focus). Every completed week of training can injure (INJURY_RISK by
 ## intensity). An injury is a temporary penalty on some of his attributes (INJURIES): he still
 ## plays, at MAX(0, attribute - penalty) wherever the game reads that attribute (eff_value), and
 ## his stars, ceilings, XP, tokens and the team's overall never see it. RECOVERY week heals it.
@@ -69,16 +70,15 @@ const FIELD_XP := {"g": GOAL_XP, "a": ASSIST_XP, "st": STEAL_XP, "bl": BLOCK_XP,
 	"pd": DRAWN_PENALTY_XP, "to": TURNOVER_XP, "ex": EXCLUSION_COMMITTED_XP}
 const KEEPER_XP := {"sv": GOALKEEPER_SAVE_XP, "st": STEAL_XP, "a": ASSIST_XP, "g": GOAL_XP, "ga": GOAL_CONCEDED_XP}
 
-const BALANCED_TRAINING_XP := 12
-const SPECIALIZED_BASE_XP := 8
-const SPECIALIZED_WEAKNESS_MULTIPLIER := 2
+const BALANCED_TRAINING_XP := 10
+const SPECIALIZED_TRAINING_XP := 8
 const GOALKEEPER_SHOOTING_TRAINING_XP := 5
 const LIGHT_XP_MULTIPLIER := 0.75
 const NORMAL_XP_MULTIPLIER := 1.00
 const HARD_XP_MULTIPLIER := 1.50
-const LIGHT_INJURY_RISK := 0.01
-const NORMAL_INJURY_RISK := 0.03
-const HARD_INJURY_RISK := 0.08
+const LIGHT_INJURY_RISK := 0.04
+const NORMAL_INJURY_RISK := 0.07
+const HARD_INJURY_RISK := 0.15
 const MINOR_INJURY_CHANCE := 0.75
 const MODERATE_INJURY_CHANCE := 0.25
 ## An event card's "+N rating" (Career.apply_effects) is now N x this much XP.
@@ -87,11 +87,27 @@ const CARD_XP_PER_POINT := 15
 ## Intensity 1 LIGHT, 2 NORMAL, 3 HARD (Career.training.intensity).
 const XP_MULT := [0.0, LIGHT_XP_MULTIPLIER, NORMAL_XP_MULTIPLIER, HARD_XP_MULTIPLIER]
 const INJURY_RISK := [0.0, LIGHT_INJURY_RISK, NORMAL_INJURY_RISK, HARD_INJURY_RISK]
-## The attribute each specialised focus works: [field player's, keeper's]. "" for a keeper is the
-## small flat amount (GOALKEEPER_SHOOTING_TRAINING_XP): keepers have no Shooting. Swimming and
-## Defense both work a field player's Defense, on purpose.
-const FOCUS_ATTR := {"shooting": ["sho", ""], "passing": ["pas", "com"], "swimming": ["dfn", "lun"],
-	"strength": ["str", "leg"], "defense": ["dfn", "blk"]}
+## A focus's game bonus: the game XP stats it covers are multiplied by its factor, in the week
+## after it was trained. "*" = every positive part of a game's XP (participation and a win too).
+## Field players (stat keys as in FIELD_XP) and keepers (KEEPER_XP). Only positive XP is boosted.
+## Keeper Strength has no covered stat yet (keepers take no exclusions; blocks aren't in KEEPER_XP),
+## so it boosts all of a keeper's game XP a little, like Balanced.
+const GAME_FOCUS_FIELD := {
+	"balanced": [["*"], 1.08],
+	"shooting": [["g"], 1.17],
+	"passing": [["a"], 1.40],
+	"swimming": [["st", "ed"], 1.65],
+	"strength": [["ed", "pd"], 1.75],
+	"defense": [["st", "bl"], 1.50],
+}
+const GAME_FOCUS_KEEPER := {
+	"balanced": [["*"], 1.08],
+	"shooting": [["*"], 1.08],
+	"passing": [["a", "st"], 1.40],
+	"swimming": [["sv"], 1.15],
+	"strength": [["*"], 1.08],
+	"defense": [["sv"], 1.15],
+}
 
 # ------------------------------------------------------------------ injuries
 ## type -> severity -> {attribute: penalty}. Keepers only ever get "head" (KEEPER_HEAD).
@@ -212,13 +228,37 @@ static func pending(p: PoloPlayer) -> int:
 
 # ------------------------------------------------------------------ game XP
 ## One game's XP from his stat line (keys as in FIELD_XP / KEEPER_XP; anything else is ignored):
-## the base (every stat, +PARTICIPATION_XP for playing, +WIN_BONUS_XP for a win), then
-## MAX(0, ROUND(base x his class multiplier)). No cap.
-static func game_xp(p: PoloPlayer, line: Dictionary, won: bool) -> int:
+## the base (every stat, +PARTICIPATION_XP for playing, +WIN_BONUS_XP for a win), plus his
+## training focus's bonus (`focus`: "" for none), then MAX(0, ROUND(that x his class multiplier)).
+## No cap.
+static func game_xp(p: PoloPlayer, line: Dictionary, won: bool, focus: String = "") -> int:
 	var base := base_game_xp(p, line, won)
 	if base <= 0:
 		return GAME_XP_MIN
-	return (base * class_pct(p) + 50) / 100
+	var boosted := float(base) + focus_extra(p, line, won, focus)
+	return floori(boosted * float(class_pct(p)) / 100.0 + 0.5)
+
+## The extra base XP his training focus adds to this game (0.0 for "" or a focus with no rule for him).
+static func focus_extra(p: PoloPlayer, line: Dictionary, won: bool, focus: String) -> float:
+	if focus == "" or focus == "recovery":
+		return 0.0
+	var table: Dictionary = GAME_FOCUS_KEEPER if p.is_keeper() else GAME_FOCUS_FIELD
+	if not table.has(focus):
+		return 0.0
+	var keys: Array = table[focus][0]
+	var factor: float = float(table[focus][1]) - 1.0
+	var xp_table: Dictionary = KEEPER_XP if p.is_keeper() else FIELD_XP
+	var covered := 0.0
+	if keys.has("*"):
+		covered = float(PARTICIPATION_XP + (WIN_BONUS_XP if won else 0))
+		for k in xp_table:
+			var v := int(xp_table[k]) * clampi(int(line.get(k, 0)), 0, 10000)
+			if v > 0:
+				covered += v
+	else:
+		for k in keys:
+			covered += maxi(0, int(xp_table.get(k, 0)) * clampi(int(line.get(k, 0)), 0, 10000))
+	return covered * factor
 
 ## The base before his class multiplier (may be negative).
 static func base_game_xp(p: PoloPlayer, line: Dictionary, won: bool) -> int:
@@ -236,13 +276,13 @@ static func class_pct(p: PoloPlayer) -> int:
 ## Returns {id: {"xp": n, "tokens": n}}.
 ## `mults` ({id: m}): a coaching decision's one multiplier on a player's positive game XP
 ## (CoachEvents.award_game: never two at once); then each also has "base" (before it) and "mult".
-static func award_game(t: PoloTeam, lines: Dictionary, won: bool, mults: Dictionary = {}) -> Dictionary:
+static func award_game(t: PoloTeam, lines: Dictionary, won: bool, mults: Dictionary = {}, focus: String = "") -> Dictionary:
 	var out := {}
 	for id in lines:
 		var p := t.find_id(int(id))
 		if p == null:
 			continue
-		var base := game_xp(p, lines[id], won)
+		var base := game_xp(p, lines[id], won, focus)
 		var xp := base
 		var m := float(mults.get(p.id, 1.0))
 		if base > 0 and not is_equal_approx(m, 1.0):
@@ -278,18 +318,17 @@ static func lines_of(played: Array, lists: Dictionary, keeper: PoloPlayer, saves
 	return out
 
 # ------------------------------------------------------------------ training
-## One week's base XP (before intensity) for `focus`. RECOVERY gives none.
+## One week's base XP (before intensity) for `focus`: flat. RECOVERY gives none; BALANCED is the
+## larger amount; a specialised focus the smaller one (keepers' Shooting, which they lack, a token 5).
+## A focus's real pay is its game bonus (GAME_FOCUS_*), not this.
 static func training_base(p: PoloPlayer, focus: String) -> int:
 	if focus == "recovery":
 		return 0
-	if not FOCUS_ATTR.has(focus):
+	if not GAME_FOCUS_FIELD.has(focus) or focus == "balanced":
 		return BALANCED_TRAINING_XP
-	var key: String = FOCUS_ATTR[focus][1 if p.is_keeper() else 0]
-	if key == "":
+	if p.is_keeper() and focus == "shooting":
 		return GOALKEEPER_SHOOTING_TRAINING_XP
-	# his permanent attribute (never the injured one, never his form), whole points
-	var a := clampi(floori(Attributes.value(p, key) + Attributes.PRECISION), 0, int(Attributes.MAX))
-	return SPECIALIZED_BASE_XP + (int(Attributes.MAX) - a) * SPECIALIZED_WEAKNESS_MULTIPLIER
+	return SPECIALIZED_TRAINING_XP
 
 ## A week's XP: ROUND(base x the intensity's multiplier) (x `extra`, an event's training bonus).
 static func training_xp(p: PoloPlayer, focus: String, intensity: int, extra: float = 1.0) -> int:

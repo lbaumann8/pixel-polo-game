@@ -18,7 +18,6 @@ func run(runner) -> void:
 	_no_potential()
 	_season()
 	await _screens()
-	await _lab()
 
 # ------------------------------------------------------------------ the dice
 func _odds() -> void:
@@ -319,48 +318,6 @@ func _screens() -> void:
 	r.check(Game.current_screen.find_child("WalkOnLabel", true, false) == null, "U12: a recruited player's doesn't")
 	Game.career = null
 
-# ------------------------------------------------------------------ Developer Tools: WALK-ON TESTING
-func _lab() -> void:
-	var was: bool = bool(Game.settings.get("dev_mode", false))
-	Game.settings["dev_mode"] = true
-	Game.career = null
-	Game.goto("walkon_lab")
-	await _frames(3)
-	var lab = Game.current_screen
-	r.check(Game.current_name == "walkon_lab", "L1: WALK-ON TESTING opens (%s)" % Game.current_name)
-	var ex: Array = lab.examples
-	r.check(ex.size() == 6, "L2: six examples")
-	r.check(ex.slice(0, 5).map(func(p): return (p as PoloPlayer).stars) == lab.EX_STARS and (ex[5] as PoloPlayer).is_keeper(), "L3: one at each rating, and a keeper")
-	r.check(ex.all(func(p: PoloPlayer): return p.walk_on and p.attrs == p.attr_pot), "L4: real walk-ons: no potential")
-	r.check(lab.find_child("Examples", true, false).get_child_count() == 6 and lab.find_child("Odds", true, false) != null, "L5: the examples and the odds on screen")
-	var n := 0
-	for k in lab.odds:
-		n += int(lab.odds[k])
-	r.check(n == lab.ROLLS and lab.odds.keys().all(func(k): return float(k) <= WalkOns.MAX_STARS), "L6: %d rolls, none above 2.5" % n)
-	var first: PoloPlayer = ex[0]
-	lab.find_child("RerollWalkOns", true, false).pressed.emit()
-	await _frames(2)
-	r.check(lab.examples[0] != first, "L7: REROLL makes a new set")
-	for _i in 3:
-		lab.find_child("SizeUp", true, false).pressed.emit()
-	r.check(lab.size_n == 7 and lab.size_l.text == "CLASS SIZE: 7", "L8: CLASS SIZE + (%d)" % lab.size_n)
-	for _i in 20:
-		lab.find_child("SizeUp", true, false).pressed.emit()
-	r.check(lab.size_n == Career.ROSTER_MAX + Career.BENCH_MAX, "L9: never past the roster's places")
-	for _i in 20:
-		lab.find_child("SizeDown", true, false).pressed.emit()
-	r.check(lab.size_n == 1, "L10: never below one")
-	lab.size_n = 6
-	lab.find_child("PreviewWalkOnPopup", true, false).pressed.emit()
-	await _frames(2)
-	var show: WalkOnShow = Game.overlay.find_child("WalkOnShow", true, false)
-	r.check(show != null and show.preview and show.players.size() == 6 and show.count_l.text == WalkOnShow.count_text(6), "L11: PREVIEW POPUP shows a class of six")
-	if show != null:
-		show.view.pressed.emit()
-		await _frames(2)
-		r.check(not is_instance_valid(show) or show.is_queued_for_deletion(), "L12: VIEW NEW WALK-ONS closes the preview")
-		r.check(Game.current_name == "walkon_lab" and Game.career == null, "L13: and nothing else happens: no career, still in the lab")
-	Game.settings["dev_mode"] = was
 
 ## The show's frames, the roster with them lit, a walk-on's page.
 static func shots(runner, dir: String) -> void:
@@ -401,20 +358,5 @@ static func shots(runner, dir: String) -> void:
 	for _i in 6:
 		await runner.get_tree().process_frame
 	runner.get_viewport().get_texture().get_image().save_png(dir + "/walkons_player.png")
-	# Developer Tools' WALK-ON TESTING, and its popup preview
-	Game.settings["dev_mode"] = true
-	Game.goto("walkon_lab")
-	for _i in 6:
-		await runner.get_tree().process_frame
-	runner.get_viewport().get_texture().get_image().save_png(dir + "/walkons_lab.png")
-	var lab = Game.current_screen
-	lab.size_n = 10
-	lab._preview()
-	var ps: WalkOnShow = Game.overlay.find_child("WalkOnShow", true, false)
-	ps.t = 3.0
-	for _i in 3:
-		await runner.get_tree().process_frame
-	runner.get_viewport().get_texture().get_image().save_png(dir + "/walkons_lab_popup10.png")
-	ps.queue_free()
 	Game.career = null
 	print("shots in ", dir)

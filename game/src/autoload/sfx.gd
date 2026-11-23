@@ -34,6 +34,8 @@ const SFX_NAMES := [
 	"goal", "score_tick",
 	# in off the frame (BarHit)
 	"clang", "bang",
+	# SCOUT OPPONENT's garage door (ScoutReveal), timed to its motion
+	"garage_drop", "garage_slam", "garage_open", "garage_stop",
 ]
 ## Track name -> file name (without .wav).
 const MUSIC_FILES := {
@@ -83,6 +85,7 @@ var _crowd_level := 0.0
 var _rng := RandomNumberGenerator.new()
 var _watchdog_t := 0.0
 var _music_pos: Array[float] = [0.0, 0.0]      # last known playback position per music player
+var _fades: Dictionary = {}                    # pool player -> the Tween fading it out (stop())
 
 
 func _init() -> void:
@@ -155,10 +158,33 @@ func play(sound_name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:
 	if sound_name in JITTER_SOUNDS:
 		pitch *= _rng.randf_range(1.0 - PITCH_JITTER, 1.0 + PITCH_JITTER)
 	var p := _next_player()
+	_cancel_fade(p)
 	p.stream = stream
 	p.pitch_scale = clampf(pitch, 0.05, 8.0)
 	p.volume_db = vol_db
 	p.play()
+
+
+## Fades out (over [param fade] seconds, 0 = at once) every voice playing [param sound_name],
+## e.g. a long mechanical sound whose animation was skipped. Unknown names do nothing.
+func stop(sound_name: String, fade: float = 0.06) -> void:
+	if not _ready_done:
+		return
+	var stream: AudioStream = _streams.get(sound_name)
+	if stream == null:
+		return
+	for p in _pool:
+		if not p.playing or p.stream != stream or _fades.has(p):
+			continue
+		if fade <= 0.0:
+			p.stop()
+			continue
+		var tw := create_tween()
+		tw.tween_property(p, "volume_db", -60.0, fade)
+		tw.tween_callback(func() -> void:
+			_fades.erase(p)
+			p.stop())
+		_fades[p] = tw
 
 
 ## Crossfades to a music track: "menu", "race", "victory", "anthem" or "dream";
@@ -265,6 +291,13 @@ func _frame_count(wav: AudioStreamWAV) -> int:
 		_:
 			# Compressed import (IMA-ADPCM / QOA): derive the frame count from the length.
 			return roundi(wav.get_length() * wav.mix_rate)
+
+
+func _cancel_fade(p: AudioStreamPlayer) -> void:
+	var tw: Tween = _fades.get(p)
+	if tw != null:
+		tw.kill()
+		_fades.erase(p)
 
 
 func _next_player() -> AudioStreamPlayer:

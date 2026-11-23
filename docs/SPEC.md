@@ -114,8 +114,8 @@ This is a straight port of Retro Swim's store, with water polo names.
 
 - **What it is:** an optional wheel in the Polo Points Shop. You watch one rewarded ad to get one spin,
   and every spin wins Polo Points into the shared wallet. Ads never interrupt play.
-- **The wheel:** 11 equal slices: eight 5 PP (72.73%), two 10 PP (18.18%), one 15 PP (9.09%).
-  Expected value 6.82 PP a spin. The slice is drawn uniformly, 1 in 11 (`LuckySpin.pick`), and decided
+- **The wheel:** 12 equal slices: nine 5 PP (75%), two 10 PP (16.67%), one 15 PP (8.33%).
+  Expected value 6.67 PP a spin. The slice is drawn uniformly, 1 in 12 (`LuckySpin.pick`), and decided
   and credited before the wheel moves. The wheel only shows the result.
 - **The allowance:** 2 spins, one per account (in `user://store.cfg`, never in a dynasty save). The
   first spin taken from a full allowance starts a 6-hour clock, and when it runs out both spins come

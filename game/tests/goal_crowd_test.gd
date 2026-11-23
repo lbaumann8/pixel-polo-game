@@ -34,12 +34,12 @@ func _levels() -> void:
 	var p1 := _fx(VisualUpgrades.CONFETTI).parts()
 	var p2 := _fx(VisualUpgrades.WATER).parts()
 	var p3 := _fx(VisualUpgrades.FIREWORKS).parts()
-	var total := func(p: Dictionary) -> int: return int(p.confetti) + int(p.drops) + int(p.sparks) + int(p.rockets) + int(p.poppers) + int(p.ripples)
+	var total := func(p: Dictionary) -> int: return int(p.confetti) + int(p.drops) + int(p.flames) + int(p.burners) + int(p.poppers) + int(p.ripples)
 	r.check(total.call(p0) == 0 and not bool(p0.shake) and not _fx(VisualUpgrades.CLASSIC).active(), "Level 0 CLASSIC adds nothing: the GOAL! show alone")
-	r.check(int(p1.poppers) == 2 and int(p1.confetti) > 0 and int(p1.drops) + int(p1.rockets) + int(p1.sparks) == 0, "Level 1: two poppers of confetti, nothing else")
-	r.check(int(p2.cannons) == 2 and int(p2.drops) > int(p1.confetti) and int(p2.ripples) > 0 and bool(p2.shake) and int(p2.confetti) + int(p2.rockets) == 0, "Level 2: a water cannon on each back post (more than the confetti), ripples, a jolt; nothing else")
-	r.check(int(p3.rockets) == 2 and int(p3.shells) > 0 and int(p3.sparks) > int(p2.drops) and int(p3.confetti) + int(p3.drops) + int(p3.cannons) == 0, "Level 3: two big rockets, smaller ones after, the most sparks of all; nothing else")
-	r.check(int(p3.sparks) >= 4 * 108, "Level 3: about four times the sparks it had (108): %d" % int(p3.sparks))
+	r.check(int(p1.poppers) == 2 and int(p1.confetti) > 0 and int(p1.drops) + int(p1.burners) + int(p1.flames) == 0, "Level 1: two poppers of confetti, nothing else")
+	r.check(int(p2.cannons) == 2 and int(p2.drops) > int(p1.confetti) and int(p2.ripples) > 0 and bool(p2.shake) and int(p2.confetti) + int(p2.burners) == 0, "Level 2: a water cannon on each back post (more than the confetti), ripples, a jolt; nothing else")
+	r.check(int(p3.burners) == 2 and int(p3.blasts) >= 3 and int(p3.flames) > int(p2.drops) and int(p3.confetti) + int(p3.drops) + int(p3.cannons) == 0, "Level 3: a flame cannon on each back post, blast after blast, the most of all; nothing else (%d flames)" % int(p3.flames))
+	r.check(int(_fx(VisualUpgrades.FIREWORKS, true).parts().flames) < int(p3.flames) and not bool(_fx(VisualUpgrades.FIREWORKS, true).parts().shake), "Level 3, Reduce Motion: fewer flames, no jolt")
 	# the water cannons: symmetrical, fanning apart, inside their 1.5 s; the fireworks inside 2 s
 	var vw := PoolView.new()
 	vw.width = 480
@@ -52,7 +52,8 @@ func _levels() -> void:
 		"Level 2: the two jets mirror each other")
 	r.check(l0.y < (gw.far_w as Vector2).y and l1.y > (gw.near_w as Vector2).y and signf(l0.x - (gw.far_w as Vector2).x) == float(gw.out), "Level 2: they arc apart (not into the goal's middle) and out over the pool")
 	r.check(GoalFx.JET_LIFE <= 1.5 and GoalFx.jet_power(0.05) > GoalFx.jet_power(0.3), "Level 2: 1.5 s, a strong first burst")
-	r.check(GoalFx.rocket_burst(1) <= 0.35 and GoalFx.shell_burst(GoalFx.SHELL_AT.size() - 1) < 1.2 and GoalFx.FW_LIFE <= 2.0, "Level 3: big bursts by 0.35 s, the smaller ones by 1.2 s, all gone by 2 s")
+	r.check(float(GoalFx.BLASTS[0][0]) == 0.0 and GoalFx.fire_end() <= GoalFx.FIRE_LIFE and GoalFx.FIRE_LIFE <= 2.0, "Level 3: the fire lights with the goal, all out by 2 s")
+	r.check(GoalFx._flame_rise(gw, 0) >= GoalFx.FLAME_RISE_MIN * float(gw.s) and (gw.far as Vector2).y - GoalFx.FLAME_NOZZLE - GoalFx._flame_rise(gw, 0) >= PoolView.HUD_H and (gw.near as Vector2).y - GoalFx.FLAME_NOZZLE - GoalFx._flame_rise(gw, 1) >= PoolView.HUD_H, "Level 3: the columns stay under the scoreboard")
 	var c := _fx(VisualUpgrades.WATER, true).parts()
 	r.check(not bool(c.shake) and int(c.drops) < int(p2.drops) and int(c.drops) > 0, "Reduce Motion: no jolt, less spray, the celebration still there")
 	var words := []
@@ -90,7 +91,7 @@ func _levels() -> void:
 	car.credits = 160
 	var lk := VisualUpgrades.new()
 	var vault := CoinVault.new()
-	r.check(lk.buy_celeb(VisualUpgrades.FIREWORKS, car, vault) == "" and car.credits == 10, "GOALPOST FIREWORKS first, straight from CLASSIC: 150")
+	r.check(lk.buy_celeb(VisualUpgrades.FIREWORKS, car, vault) == "" and car.credits == 10, "GOALPOST FIRE BLAST first, straight from CLASSIC: 150")
 	r.check(lk.owns_celeb(VisualUpgrades.FIREWORKS) and not lk.owns_celeb(VisualUpgrades.CONFETTI) and not lk.owns_celeb(VisualUpgrades.WATER), "...and nothing below it comes with it")
 	r.check(lk.worn_celeb() == VisualUpgrades.FIREWORKS, "buying equips it")
 	r.check(lk.celeb_block(VisualUpgrades.CONFETTI, car, vault) == "NOT ENOUGH POLO POINTS" and lk.celeb_block(VisualUpgrades.FIREWORKS, car, vault) == "ALREADY OWNED", "short of coins says so; owned can't be bought twice")
@@ -296,7 +297,7 @@ func _lab() -> void:
 	while lab.goal_fx.show == null and guard < 600:
 		guard += 1
 		lab._process(1.0 / 30.0)
-	r.check(lab.goal_fx.level == VisualUpgrades.FIREWORKS and lab.goal_show.active(), "the goal show runs with GOALPOST FIREWORKS over it")
+	r.check(lab.goal_fx.level == VisualUpgrades.FIREWORKS and lab.goal_show.active(), "the goal show runs with GOALPOST FIRE BLAST over it")
 	lab.reset_preview()
 	lab.cat_i = 1   # (CROWD ATMOSPHERE)
 	lab._labels()
@@ -309,35 +310,6 @@ func _lab() -> void:
 	lab.crowd_btn.pressed.emit()
 	r.check(lab.us.c1 != was, "HOME: the next school's colours")
 	r.check(Store.looks.celebs.is_empty() and Store.looks.level("crowd") == 1, "previews own nothing")
-	await _celeb_lab()
 	Game.settings.dev_mode = false
 	Game.goto("title")
 	await _frames(1)
-
-## GOAL CELEBRATION PREVIEW (Developer Mode): each one, at both goals, nothing owned or saved.
-func _celeb_lab() -> void:
-	Game.goto("celeb_lab")
-	await _frames(3)
-	var lab = Game.current_screen
-	var saved := Store.looks.to_dict()
-	for n in 4:
-		for e in 3:
-			lab.sel = n
-			lab.end_i = e
-			lab.preview()
-			lab._process(0.5)
-			var ok: bool = lab.goal_show.active() and lab.goal_fx.level == n and lab.goal_fx.active() == (n != VisualUpgrades.CLASSIC)
-			ok = ok and is_equal_approx(lab.goal_show.mouth.x, 0.0 if e == 1 else Geo.GOAL_X) and lab.view.mirror == (e == 2)
-			r.check(ok, "PREVIEW %s at the %s goal, no goal scored" % [lab.NAMES[n], lab.ENDS[e]])
-	var guard := 0
-	while lab.goal_show.active() and guard < 400:
-		guard += 1
-		lab._process(1.0 / 30.0)
-	r.check(not lab.goal_show.active() and not lab.goal_fx.active(), "...and it all clears away when the show's done")
-	lab.sel = VisualUpgrades.WATER
-	lab.toggle_equip()
-	r.check(GoalFx.equipped() == VisualUpgrades.WATER and Store.looks.worn_celeb() == VisualUpgrades.CLASSIC, "TEMP EQUIP: a match plays it, the real equipped one untouched")
-	lab.toggle_equip()
-	r.check(GoalFx.dev_equip == -1 and GoalFx.equipped() == Store.looks.worn_celeb(), "...and off again")
-	r.check(Store.looks.to_dict() == saved and Store.looks.celebs.is_empty(), "previews buy, equip and save nothing")
-	GoalFx.dev_equip = -1

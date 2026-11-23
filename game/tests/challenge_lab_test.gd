@@ -64,8 +64,8 @@ func _tab() -> void:
 	await _frames()
 	var list: Node = _find("AnimList")
 	var ids: Array = list.get_children().map(func(b): return String(b.name).trim_prefix("Anim_"))
-	r.check(ids == ["star_in_making", "backup_breakout", "keeper_confidence", "rough_night", "defensive_masterclass", "big_rivalry", "learning_experience", "cost_of_victory"],
-		"2: the eight with a statistical objective %s" % str(ids))
+	r.check(ids == ["star_in_making", "keeper_confidence", "rough_night", "defensive_masterclass", "big_rivalry", "learning_experience", "cost_of_victory"],
+		"2: the seven with a statistical objective %s" % str(ids))
 	r.check(not ids.has("captains_speech") and not ids.has("recruiting_ripple") and not ids.has("practice_discipline") and not ids.has("prove_me_wrong") and _texts(list).contains("THE BIG RIVALRY - SPECIAL"),
 		"3/31: none without one (PROVE ME WRONG untouched); THE BIG RIVALRY as its special version only")
 	_press("Anim_rough_night")
@@ -100,9 +100,6 @@ func _values(c: Career) -> void:
 	var s: Dictionary = L.preview_custom("star_in_making", other.id, true, {"g": 6}, true, -1)
 	r.check(ChallengeShow.title_of(s.res) == "LEGENDARY CHALLENGE COMPLETE!" and ChallengeShow.consequence(s.res)[1] == "3X GAME XP" and ChallengeShow.progress_text(s.res) == "6 / 5 GOALS",
 		"14/15: special chosen directly: 6 / 5 GOALS, LEGENDARY, 3X")
-	var bk: Array = L.candidates(c, "backup_breakout").filter(func(q): return not Development.is_maxed(q) and q.tokens < Development.boxes_left(q))
-	var bb: Dictionary = L.preview_custom("backup_breakout", bk[0].id, false, {"g": 2}, true, -1)
-	r.check(not bk.is_empty() and ChallengeShow.consequence(bb.res)[1] == "+150 XP", "17: THE BACKUP BREAKOUT made: +150 XP (%s)" % str(ChallengeShow.consequence(bb.res)))
 	# 8: the result conditions
 	var lead := CoachEvents.leader(c)
 	var lw: Dictionary = L.preview_custom("big_rivalry", lead.id, true, L.case_vals(String(CoachEvents.challenge(c, {"id": "big_rivalry", "pid": lead.id, "special": true}).stat), 16 if lead.is_keeper() else 5, true), true, -1)

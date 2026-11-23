@@ -51,14 +51,13 @@ func _scouting() -> void:
 	var rep: Control = _node("ScoutReport")
 	r.check(_node("ScoutPool") == null and rep != null, "S1-2: HOME POOL's box is gone, the SCOUTING REPORT is there")
 	var meta := String(rep.get_meta("text", "")) if rep != null else ""
-	r.check(not meta.contains("HOME POOL") and meta.contains("OFFENSE") and meta.contains("DEFENSE"), "S2-3: OFFENSE and DEFENSE, no pool")
+	r.check(not meta.contains("HOME POOL") and meta.contains("RECOMMENDED DROP") and not meta.contains("OFFENSE"), "S2-3: the recommended drop, no star ratings, no pool")
 	var src := FileAccess.get_file_as_string("res://src/ui/screens/roster.gd")
 	r.check(not src.contains("\"HOME POOL\""), "S1: HOME POOL isn't drawn anywhere on the scouting screen")
 	if rep != null:
-		r.check(is_equal_approx(float(rep.get_meta("off")), PoloTeam.rating_stars(opp.offense_display()))
-			and is_equal_approx(float(rep.get_meta("def")), PoloTeam.rating_stars(opp.defense_display())),
-			"S6-7: the stars are the scouted team's real OFFENSE / DEFENSE through rating_stars")
-		r.check(src.contains("Deck.star_bar(ci, bx, top + 10, off if i == 0 else dfn, float(Deck.STAR_PLACES))"), "S4: drawn with the game's own five-place star bar")
+		r.check(int(rep.get_meta("drop", -9)) == DropCall.scouted_drop(c.team(), opp) and int(rep.get_meta("drop")) in DefenseFormation.DROPS,
+			"S6-7: the recommended drop is DropCall.scouted_drop's for this opponent")
+		r.check(not src.contains("Deck.star_bar(ci, bx"), "S4: no star bars in the report")
 		# where HOME POOL was, clear of the team box and every card
 		var y := ROSTER.LABEL_H + 2.0 * (ROSTER.CARD.y + ROSTER.ROW_GAP)
 		r.check(rep.position.is_equal_approx(Vector2(2.0 * (ROSTER.CARD.x + ROSTER.GAP), y)) and rep.size.is_equal_approx(ROSTER.CARD),
@@ -373,7 +372,7 @@ func _dev_lab() -> void:
 	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
 	Game.goto("dev_settings")
 	await _frames(3)
-	var names := ["FormLab", "TempoLab", "AttrLab", "HotLab", "FxLab", "DefenseLab", "RecordLab", "CoachLab", "HotStarLab"]
+	var names := ["CoachLab", "HotStarLab", "CoinLab", "DevLab", "ReviewLab", "ElimLab"]
 	var all := names.all(func(n): return _node(n) != null)
 	r.check(all, "D38/48: HOT STAR TESTING with every other developer tool")
 	var real: PoloPlayer = c.team().starters()[3]

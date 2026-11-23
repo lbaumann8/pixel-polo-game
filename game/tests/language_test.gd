@@ -220,9 +220,7 @@ func _settings_button() -> void:
 	var head := b.find_child("Heading", true, false) as Label
 	var cur := b.find_child("Current", true, false) as Label
 	r.check(head != null and head.text == "LANGUAGE" and cur != null and cur.text == "English (US)", "LANGUAGE, the language now under it (English (US))")
-	var t := _find("Tutorials") as Control
-	r.check(t != null and absf(t.global_position.y - b.global_position.y) < 1.0 and b.global_position.x > t.global_position.x, "beside TUTORIALS on the bottom row")
-	r.check(_inside(b) and _inside(t), "both inside the screen")
+	r.check(_inside(b), "inside the screen")
 	var all_in := true
 	for n in Game.current_screen.find_children("*", "Control", true, false):
 		if (n as Control).is_visible_in_tree() and (n is Button or n is Label or n is PanelContainer) and not _inside(n):
@@ -287,7 +285,7 @@ func _switching() -> void:
 	Game.goto("settings")
 	await _frames(4)
 	var en_pos := {}
-	for n in ["Gameplay", "Audio", "Language", "Tutorials", "DevButton"]:
+	for n in ["Gameplay", "Audio", "Language", "DevButton"]:
 		en_pos[n] = (_find(n) as Control).global_position
 	Loc.set_language("ar")
 	Game.goto("settings")
@@ -298,8 +296,8 @@ func _switching() -> void:
 	r.check(g.global_position.x < a.global_position.x and (_find("DevButton") as Control).global_position.x > 400,
 		"Arabic: GAMEPLAY left, AUDIO right, DEV top right, as in English")
 	var same := true
-	for n in ["Gameplay", "Audio", "Tutorials"]:
-		if absf((_find(n) as Control).global_position.x - en_pos[n].x) > 0.5:
+	for n in ["Gameplay", "Audio"]:
+		if absf((_find(n) as Control).global_position.x - en_pos[n].x) > 2.0:   # (a pixel of text-width give, never mirrored)
 			same = false
 	r.check(same, "Arabic: the panels where they are in English")
 	r.check(tr_of(g.find_child("Heading", true, false)) == "اللعب", "Arabic text")
@@ -417,7 +415,7 @@ static func shots(runner, out: String, which: String = "") -> void:
 ## `out` (JSON: screen -> strings), with a count. What's left to put through Loc.
 const PLAYER_SCREENS := ["title", "settings", "language", "careers", "new_career", "howto", "quick_match",
 	"multiplayer", "hub", "more", "roster", "recruiting", "schedule", "training", "conference", "top20",
-	"news", "program", "coaching", "facilities", "records", "awards", "trophy_room", "store", "visual_shop",
+	"news", "program", "coaching", "records", "awards", "trophy_room", "store", "visual_shop",
 	"matchup", "scout", "roster_set"]
 
 static func missing(runner, out: String) -> void:
@@ -459,7 +457,10 @@ static func missing(runner, out: String) -> void:
 	f.close()
 	print("  %d distinct untranslated strings across %d screens -> %s" % [all.size(), PLAYER_SCREENS.size(), out])
 	Loc.apply("en-US", false)
+	# (the player's own settings back, on disk too: a screen visited mid-survey may have saved them
+	# with the language being checked)
 	Game.settings = kept
+	Game.save_settings()
 	Loc.apply(Loc.startup_language(), false)
 	Game.career = null
 
@@ -523,7 +524,10 @@ static func fit_survey(runner, which: String, out: String = "") -> void:
 		print("  FIT: " + p)
 	print("  fit survey: %d problem(s) in %d language(s) x %d screens" % [problems.size(), ids.size(), PLAYER_SCREENS.size()])
 	Loc.apply("en-US", false)
+	# (the player's own settings back, on disk too: a screen visited mid-survey may have saved them
+	# with the language being checked)
 	Game.settings = kept
+	Game.save_settings()
 	Loc.apply(Loc.startup_language(), false)
 	Game.career = null
 

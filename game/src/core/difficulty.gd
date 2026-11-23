@@ -92,6 +92,7 @@ const CPU := {
 	"gk_dive": Vector3(1.0, 1.15, 1.25),      # its keeper's dive (push off and rise to full stretch): this much quicker
 	"gk_wing_early": Vector3(1.0, 0.8, 0.7),  # ...and on a wing's shot ("1", "5") early in the shot clock, his delays this much again
 	"arm_delay": Vector3(1.0, 0.65, 0.5),     # its pressing defenders' delay before the arm starts up
+	"pass_tempo": Vector3(1.0, 0.6, 0.4),     # its man on the ball: his look, his think and his pass wind-up take this share of the time
 }
 
 ## Your catch-and-shoot bonus window against the CPU at EASY, MEDIUM, HARD: its full-bonus window
@@ -126,6 +127,10 @@ static func cpu_keeper_wing(l: float, early: float) -> float:
 ## The CPU defenders' arm-raise-delay multiplier at level `l`.
 static func cpu_arm_delay(l: float) -> float:
 	return _line(CPU.arm_delay, l)
+
+## The CPU ball carrier's timing multiplier at level `l` (lower: he moves it on sooner).
+static func cpu_pass_tempo(l: float) -> float:
+	return _line(CPU.pass_tempo, l)
 
 ## Measurement only (--test ai_balance N nocpu): the CPU's timing and pace as first tuned (EASY's).
 static var cpu_neutral := false

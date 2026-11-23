@@ -189,33 +189,41 @@ func _upgrades() -> void:
 # ------------------------------------------------------------------ training
 func _training() -> void:
 	var f := _field(5.0)
-	# 18: balanced
-	r.check([1, 2, 3].map(func(i): return Development.training_xp(f, "balanced", i)) == [9, 12, 18], "18/21: balanced 12 x 0.75 / 1 / 1.5 = 9 / 12 / 18")
-	# 19/21: specialised, the spec's Shooting 4
+	# 18: balanced: a flat 10 a week at 0.75 / 1 / 1.5
+	r.check([1, 2, 3].map(func(i): return Development.training_xp(f, "balanced", i)) == [8, 10, 15], "18/21: balanced 10 x 0.75 / 1 / 1.5 = 8 / 10 / 15 (rounded)")
+	# 19: specialised foci are a flat 8, whatever the attribute (their pay is the game bonus now)
 	var s4 := _p({"pas": 5, "sho": 4, "str": 5, "dfn": 5})
-	r.check([1, 2, 3].map(func(i): return Development.training_xp(s4, "shooting", i)) == [15, 20, 30], "19/21: Shooting 4: 15 / 20 / 30")
-	var table := [[0, 28], [2, 24], [4, 20], [5, 18], [6, 16], [8, 12], [10, 8]]
-	var wrong := []
-	for row in table:
+	r.check([1, 2, 3].map(func(i): return Development.training_xp(s4, "shooting", i)) == [6, 8, 12], "19/21: Shooting: flat 8 x 0.75 / 1 / 1.5 = 6 / 8 / 12")
+	var flat := []
+	for row in [[0.0], [2.0], [5.0], [10.0]]:
 		var q := _p({"pas": 5, "sho": float(row[0]), "str": 5, "dfn": 5})
-		if Development.training_base(q, "shooting") != int(row[1]):
-			wrong.append(row)
-	r.check(wrong.is_empty(), "19: 8 + (10 - attribute) x 2 for every row of the table (wrong: %s)" % [wrong])
-	var weak := _p({"pas": 3, "sho": 5, "str": 5, "dfn": 5})
-	var strong := _p({"pas": 9, "sho": 5, "str": 5, "dfn": 5})
-	r.check(Development.training_xp(weak, "passing", 2) > Development.training_xp(strong, "passing", 2), "19: weaker Passing earns more from Passing training")
-	r.check(Development.training_xp(_p({"pas": 5, "sho": 5, "str": 5, "dfn": 3}), "swimming", 2) == 22 and Development.training_xp(_p({"pas": 5, "sho": 5, "str": 3, "dfn": 5}), "strength", 2) == 22,
-		"19: Swimming works field Defense, Strength works Strength")
+		flat.append(Development.training_base(q, "shooting"))
+	r.check(flat == [8, 8, 8, 8], "19: a specialised focus's training base is flat, not by attribute (%s)" % [flat])
 	# specialised training never touches attributes
 	var before := s4.attrs.duplicate()
 	var t := PoloTeam.new()
 	t.roster = [s4]
 	Development.train_team(t, "shooting", 3, _rng(), 1)
 	r.check(s4.attrs == before, "training never changes an attribute directly")
-	# 20: keepers
+	# 20: keepers: specialised foci flat 8, Shooting (which they lack) a token 5
 	var gk := _p({"com": 2, "lun": 4, "blk": 6, "leg": 8}, true)
 	var ks := ["passing", "swimming", "defense", "strength", "shooting"].map(func(fo): return Development.training_base(gk, fo))
-	r.check(ks == [24, 20, 16, 12, Development.GOALKEEPER_SHOOTING_TRAINING_XP], "20: keeper: Passing->Communication, Swimming->Lunge, Defense->Blocking, Strength->Leg, Shooting 5 (%s)" % [ks])
+	r.check(ks == [8, 8, 8, 8, Development.GOALKEEPER_SHOOTING_TRAINING_XP], "20: keeper: specialised foci flat 8, Shooting 5 (%s)" % [ks])
+	# 23: the game bonus: a focus multiplies the stats it covers (positive XP only), not the others
+	var sho := _field(5.0)
+	var g2 := {"g": 2}
+	r.check(Development.game_xp(sho, g2, false) == Development.game_xp(sho, g2, false, "") and Development.game_xp(sho, g2, false, "recovery") == Development.game_xp(sho, g2, false),
+		"23: no focus, and RECOVERY, give no game bonus")
+	var base_g := Development.base_game_xp(sho, g2, false)
+	r.check(is_equal_approx(Development.focus_extra(sho, g2, false, "shooting"), 40.0 * 0.17), "23: Shooting +17% on goals (40 XP of them)")
+	r.check(is_equal_approx(Development.focus_extra(sho, {"a": 3}, false, "shooting"), 0.0), "23: Shooting boosts goals only, not assists")
+	r.check(is_equal_approx(Development.focus_extra(sho, {"a": 3}, false, "passing"), 45.0 * 0.40), "23: Passing +40% on assists")
+	r.check(is_equal_approx(Development.focus_extra(sho, {"ed": 2, "st": 1}, true, "strength"), 20.0 * 0.75), "23: Strength +75% on drawn exclusions, not steals")
+	r.check(is_equal_approx(Development.focus_extra(sho, {"st": 1, "bl": 1, "to": 3}, false, "defense"), 28.0 * 0.50), "23: Defense +50% on steals and blocks, never turnovers")
+	r.check(is_equal_approx(Development.focus_extra(sho, {"g": 1}, true, "balanced"), (8 + 8 + 20) * 0.08), "23: Balanced +8% on all positive XP (participation and win too)")
+	r.check(Development.game_xp(sho, g2, false, "shooting") == roundi((base_g + 40.0 * 0.17) * float(Development.class_pct(sho)) / 100.0), "23: the focus bonus comes before the class multiplier, rounded once")
+	var gk2 := _p({"com": 2, "lun": 4, "blk": 6, "leg": 8}, true)
+	r.check(is_equal_approx(Development.focus_extra(gk2, {"sv": 10}, false, "swimming"), 100.0 * 0.15), "23: keeper Swimming +15% on saves")
 	r.check(Development.training_xp(gk, "recovery", 3) == 0, "21: Recovery gives no XP at any intensity")
 	# 22: once per cycle
 	var c := Career.new_game("STAM", "A", "B", 55)
@@ -241,8 +249,8 @@ func _training() -> void:
 			team.roster.append(_field(5.0))
 		hurt = (Development.train_team(team, "balanced", inten, g, 1).hurt as Array).size()
 		rates.append(float(hurt) / n)
-	r.check(absf(rates[0] - 0.01) < 0.005 and absf(rates[1] - 0.03) < 0.008 and absf(rates[2] - 0.08) < 0.012,
-		"21: injury risk 1%% / 3%% / 8%% a week (%.3f, %.3f, %.3f)" % rates)
+	r.check(absf(rates[0] - 0.04) < 0.01 and absf(rates[1] - 0.07) < 0.012 and absf(rates[2] - 0.15) < 0.02,
+		"21: injury risk 4%% / 7%% / 15%% a week (%.3f, %.3f, %.3f)" % rates)
 
 func _training_screen() -> void:
 	var tree: SceneTree = r.get_tree()

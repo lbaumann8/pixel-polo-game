@@ -615,7 +615,7 @@ func _draw_hud(ci: Control, size: Vector2, p: Play) -> void:
 		calls.draw(ci, view, play, t)
 	if p != null and g.phase == MpMatch.Phase.ATTACK:
 		var sc := play.shot_clock if p == play else watch_shot
-		var mu := play.man_up if p == play else watch_man_up
+		var mu := (0.0 if play.perm_on() else play.man_up) if p == play else watch_man_up   # (playing short: no clock)
 		if g.kind != Play.Kind.PENALTY:
 			Scoreboard.shot_clock(ci, tier, board, minf(sc, v.clock))   # (never more than the game clock has left)
 		if mu > 0.0 and not p.over:

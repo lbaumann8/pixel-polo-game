@@ -7,7 +7,7 @@ extends RefCounted
 ##       for the web build's warm-up, nosetup / nostagger to leave those out)
 ##   godot --headless --path game -- --test starters_memo   (PoloTeam.starters() remembered == afresh)
 
-const SCREENS := ["hub", "more", "roster", "training", "facilities", "recruiting", "schedule", "top20",
+const SCREENS := ["hub", "more", "roster", "training", "recruiting", "schedule", "top20",
 	"store", "visual_shop", "records", "conference", "news", "program", "coaching", "awards",
 	"trophy_room", "careers", "settings", "quick_match", "title", "new_career", "matchup"]
 

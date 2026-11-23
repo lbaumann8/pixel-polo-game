@@ -42,7 +42,7 @@ const EDGE := 4.0         # the box keeps this far from the screen's edges
 const HOLE_PAD := 2.0
 
 ## Screens where the tour ends by itself (the player has left the tour behind).
-const END_ON := ["title", "match", "matchup", "mp_match", "drill", "new_career", "careers"]
+const END_ON := ["title", "match", "matchup", "mp_match", "lesson", "learn_wp", "learn_done", "new_career", "careers"]
 
 ## The steps, in order. screen: where it's shown; target: what's highlighted (_rects); mode:
 ## intro (centred, no hole), next, click (to: the screen the tap opens), final.
@@ -93,7 +93,7 @@ const STEPS := [
 	{"screen": "training", "mode": "next", "pass": true, "target": "t_recovery", "title": "RECOVERY",
 		"text": "Recovery helps injured players heal instead of focusing on attribute development."},
 	{"screen": "training", "mode": "next", "target": "t_summary", "title": "PLAYER PROGRESSION",
-		"text": "Players earn XP through games and training. As they improve, their abilities can increase! Your plan runs when the week ends."},
+		"text": "Players earn XP through games and training. Your focus boosts the XP they earn in next week's games. As they improve, their abilities can increase! Your plan runs when the week ends."},
 	{"screen": "training", "mode": "click", "to": "hub", "target": "back", "title": "BACK HOME",
 		"text": "Your training plan is saved automatically.", "hint": "TAP THE BACK ARROW"},
 	# ---- coaching and recruiting

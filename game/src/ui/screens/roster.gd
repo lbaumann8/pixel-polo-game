@@ -354,32 +354,30 @@ func _scout_head(on: Control, t: PoloTeam) -> void:
 	team_box.position = Vector2(0, y)
 	team_box.set_meta("text", "%s RECORD %s RATING %d %s" % [t.name.to_upper(), c.record_text(t.id), t.overall_display(), where])
 	on.add_child(team_box)
-	# right: the SCOUTING REPORT (the HOME POOL box until the Hot Star & Scouting update): his
-	# OFFENSE and DEFENSE overalls as five-place star bars, half stars and all. The real numbers
-	# (PoloTeam.offense_display / defense_display, from his seven's permanent attributes) through
-	# the one conversion every screen uses (PoloTeam.rating_stars), never a number of their own.
-	var off := PoloTeam.rating_stars(t.offense_display())
-	var dfn := PoloTeam.rating_stars(t.defense_display())
-	var report := UI.canvas(int(CARD.x), int(CARD.y), func(ci: Control): paint_report(ci, off, dfn))
+	# right: the SCOUTING REPORT: the drop that suits your defence against him (DropCall.scouted_drop:
+	# his best shooter covered, his worst left open). (Running it carries a boost the screen never
+	# mentions.)
+	var drop := DropCall.scouted_drop(c.team(), t)
+	var report := UI.canvas(int(CARD.x), int(CARD.y), func(ci: Control): paint_report(ci, drop))
 	report.name = "ScoutReport"
 	report.position = Vector2(2.0 * (CARD.x + GAP), y)
-	report.set_meta("text", "SCOUTING REPORT OFFENSE %s DEFENSE %s" % [PlayerForm.star_text(off), PlayerForm.star_text(dfn)])
-	report.set_meta("off", off)
-	report.set_meta("def", dfn)
+	var dname := String(DefenseFormation.NAMES[drop]) if drop >= 0 else "-"
+	report.set_meta("text", "SCOUTING REPORT RECOMMENDED DROP %s" % dname)
+	report.set_meta("drop", drop)
 	on.add_child(report)
 
-## The SCOUTING REPORT panel (CARD-sized): navy, white border, a title, then OFFENSE and DEFENSE
-## in cyan, each over its gold five-place star bar, the two bars lined up under each other.
-static func paint_report(ci: CanvasItem, off: float, dfn: float) -> void:
+## The SCOUTING REPORT panel (CARD-sized): navy, white border, a title, then RECOMMENDED DROP in
+## cyan over the drop itself (DefenseFormation.F; -1: none, a dash), big, in gold.
+static func paint_report(ci: CanvasItem, drop: int) -> void:
 	_head_panel(ci)
 	Deck.ctext(ci, Rect2(0, 3, CARD.x, 10), "SCOUTING REPORT", 8, UI.TEXT)
 	ci.draw_rect(Rect2(5, 14, CARD.x - 10, 1), UI.BORDER)
-	var w := Deck.star_x(Deck.STAR_PLACES - 1) + float(Deck.STAR_SHAPE.w)   # (a team row: always five places)
-	var bx := roundf((CARD.x - w) / 2.0)
-	for i in 2:
-		var top := 18.0 + i * 23.0
-		Deck.text(ci, bx, top + 4, "OFFENSE" if i == 0 else "DEFENSE", 8, UI.ACCENT)
-		Deck.star_bar(ci, bx, top + 10, off if i == 0 else dfn, float(Deck.STAR_PLACES))
+	Deck.ctext(ci, Rect2(4, 21, CARD.x - 8, 10), "RECOMMENDED DROP", 8, UI.ACCENT)
+	var name := String(DefenseFormation.NAMES[drop]) if drop >= 0 else "-"
+	var size := REPORT_DROP_SIZE if Deck.text_w(name, REPORT_DROP_SIZE) <= CARD.x - 8 else 8   # (too wide big: normal size)
+	Deck.ctext(ci, Rect2(4, 34, CARD.x - 8, 22), name, size, UI.GOLD)
+
+const REPORT_DROP_SIZE := 16
 
 static func _head_panel(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, CARD), Deck.NAVY)

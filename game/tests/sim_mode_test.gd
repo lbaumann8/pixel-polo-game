@@ -568,7 +568,7 @@ func _rules() -> void:
 		r.check(_box_ok(f.state), "E: seed %d: the box score adds up at speed" % sd)
 	print("    E: 3 SIM matches: %d exclusions, %d penalties, %d personal fouls, %d fresh shot clocks" % [excl, pens, fouls, resets])
 	r.check(excl > 0 and man_up_seen and even_again, "E: exclusions called and 6 on 5 played, its timer running down (%d, %s, %s)" % [excl, man_up_seen, even_again])
-	r.check(fouls >= excl, "...each one a personal foul on the man who committed it")
+	r.check(fouls <= excl + pens and fouls >= excl, "...each counted against the man who committed it (exclusions, a penalty foul as one)")
 	r.check(shot_ok and man_ok, "...the shot clock and exclusion timers stay in range")
 	r.check(clock_ok, "...the game clock only ever runs down, never jumps back")
 	r.check(resets > 0, "...the shot clock starts over for new possessions")

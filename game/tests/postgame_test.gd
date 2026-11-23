@@ -180,7 +180,7 @@ func _frequency() -> void:
 		var id := String(CoachEvents.roll(c, dull).get("id", ""))
 		# (nobody did anything: no event about a player's game; the close win, the practice week,
 		# the next opponent and the bench can still bring one)
-		other += 1 if id in ["star_in_making", "backup_breakout", "captains_speech", "keeper_confidence", "rough_night",
+		other += 1 if id in ["star_in_making", "captains_speech", "keeper_confidence", "rough_night",
 			"defensive_masterclass", "recruiting_ripple", "learning_experience"] else 0
 	r.check(other == 0, "T11: a quiet one-goal win: no event about anybody's game (%d)" % other)
 	r.check(CoachEvents.when("learning_experience", c, _review(true, 9, 8, {"c": c})).is_empty() and CoachEvents.when("recruiting_ripple", c, _review(false, 7, 8, {"c": c, "streak": 5})).is_empty(),
@@ -205,7 +205,7 @@ func _week(p: PoloPlayer, g: int, a: int) -> void:
 ## are earned: ConfAwards); every other event is still there.
 func _no_nominations() -> void:
 	r.check(CoachEvents.EVENTS.all(func(e): return String(e.get("cat", "")) != "award" and not String(e.id).begins_with("award")), "award nomination events are gone")
-	r.check(["star_in_making", "backup_breakout", "captains_speech", "keeper_confidence", "rough_night", "defensive_masterclass", "recruiting_ripple",
+	r.check(["star_in_making", "captains_speech", "keeper_confidence", "rough_night", "defensive_masterclass", "recruiting_ripple",
 		"practice_discipline", "big_rivalry", "learning_experience", "cost_of_victory", "prove_me_wrong"].all(func(id): return not CoachEvents.scenario(id).is_empty()),
 		"the Decisions & Consequences events are all there")
 	r.check(not "nominations" in Career.new(), "no nominations kept")

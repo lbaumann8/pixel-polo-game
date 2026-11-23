@@ -1,7 +1,6 @@
 extends RefCounted
 ## Screenshots of the Scoreboard upgrade's three tiers (Scoreboard): on a real match screen (each
-## tier, a quiet moment, the shot clock's final five, a goal going up on the board), and in
-## Developer Mode's SCOREBOARD VISUAL PREVIEW (ALL TIERS, long names, the shootout).
+## tier, a quiet moment, the shot clock's final five, a goal going up on the board), and the shop's pages.
 ##   godot --path game --resolution 480x270 -- --test scoreboard_png <outdir>   (needs a window)
 
 static func _snap(runner, path: String) -> void:
@@ -48,30 +47,6 @@ static func run(runner, dir: String) -> void:
 			await _snap(runner, "%s/match_pause_dev.png" % dir)
 			Game.overlay.get_child(Game.overlay.get_child_count() - 1).queue_free()
 			ms.paused = false
-	# the lab: ALL TIERS, a goal going up, the shootout
-	Game.goto("scoreboard_lab")
-	for _i in 4:
-		await runner.get_tree().process_frame
-	var lab = Game.current_screen
-	lab.all_view = true
-	lab._labels()
-	await _snap(runner, "%s/lab_all.png" % dir)
-	for k in [0.05, 0.12, 0.3, 0.6]:
-		lab.lab_fx = {"side": 0, "add": 1, "t": k, "col": Color("f2f2e9"), "big": true}
-		Engine.time_scale = 0.0
-		await _snap(runner, "%s/lab_all_goal_%.2f.png" % [dir, k])
-	lab.lab_fx = {}
-	Engine.time_scale = 1.0
-	lab.home_i = 13   # Los Angeles Mountain Lions
-	lab.away_i = 21   # (a long place name)
-	lab._use_teams()
-	lab.next_quarter()
-	lab.next_quarter()
-	lab.next_quarter()
-	await _snap(runner, "%s/lab_all_long_so.png" % dir)
-	lab.all_view = false
-	lab.set_tier(3)
-	await _snap(runner, "%s/lab_live_t3.png" % dir)
 	Scoreboard.override = 0
 	# the shop: the gallery's card, then the upgrade's page at each level (its preview window)
 	var art := UI.canvas(480, 270, func(ci: Control):

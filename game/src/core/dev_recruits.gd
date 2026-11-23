@@ -153,7 +153,6 @@ static func make(key: String, id: int = -1) -> PoloPlayer:
 	Development.ensure(p)
 	p.star_base = snappedf(p.overall(), 0.0001)
 	p.stars_locked = p.stars
-	p.trait_id = ""
 	if numbers_locked():
 		p.number = int(NUMBERS.get(key, 0))
 	return p

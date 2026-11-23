@@ -427,6 +427,12 @@ static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim:
 		px.call(-9, -4, 3, 1, skin)
 	elif absf(s.dive) >= 0.2:
 		_block_arms(arm_px(px, dive_hand(s) < 0.0), s, skin)
+	elif s.zblock and s.press_on == null and s.zreach > 0.05 and s.zreach_on != null:
+		# the man-down flat blocking the wing: his arm drawn on the side of him (on screen) his real
+		# blocking hand is (ManDownZone.block_hand: out in the wing's lane), so it's up in the shot
+		var hx := v.to_screen(ManDownZone.block_hand(s, s.zreach_on)).x - sea.x
+		var back := (hx > 0.0) != (f > 0) if absf(hx) > 0.5 else block_hand(s) < 0.0
+		_raised_arm(arm_px(px, back), s.zreach, skin)
 	elif s.block_arm > 0.05 or s.zreach > 0.05:
 		# a piston's block, or a man-down zone man's hand up in the lane (never fully up: no block)
 		_raised_arm(arm_px(px, block_hand(s) < 0.0), maxf(s.block_arm, s.zreach), skin)

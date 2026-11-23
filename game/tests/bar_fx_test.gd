@@ -1,8 +1,8 @@
 extends RefCounted
 ## The attribute bar's HOT fire and its new injury look (Deck.fire_span, Deck.attr_boxes), every
-## player's #/10 beside his attribute names, and Developer Mode's ATTRIBUTE BAR EFFECTS (bar_lab).
+## player's #/10 beside his attribute names.
 ##   godot --headless --path game -- --test bar_fx
-##   godot --path game --resolution 1440x810 -- --test bar_fx_png <dir>   (the lab, a HOT and an injured page)
+##   godot --path game --resolution 1440x810 -- --test bar_fx_png <dir>   (a HOT and an injured page)
 
 func run(runner) -> void:
 	var n := [0, 0]   # checks, failed (an array: a lambda can't change the locals it captures)
@@ -22,24 +22,19 @@ func run(runner) -> void:
 	check.call(Deck.FIRE_HZ <= 3.0, "the fire crackles calmly")
 	# the box states (and so every test of them) are unchanged: fire is drawn on top
 	check.call(Deck.box_states(6.0, 9.0, 1.0)[5] == "red", "box states unchanged (\"red\" is still the injured state)")
-	# the lab and a HOT, injured player's page open
+	# a HOT player's page player's page open
 	var tree: SceneTree = runner.get_tree()
 	Store.reset_for_tests()
 	var c := Career.new_game("WAGN", "Sam", "Rivera", 31)
 	c.hot_tip = true
 	c.queue.clear()
 	Game.career = c
-	Game.goto("bar_lab")
-	for _i in 3:
-		await tree.process_frame
-	var scr = Game.current_screen
-	check.call(scr != null and scr.find_child("Rows", true, false) != null and scr.find_child("Rows", true, false).get_child_count() == 9, "ATTRIBUTE BAR EFFECTS opens with its nine cases")
 	var p: PoloPlayer = c.team().roster[0]
 	p.heat = 2
 	Game.goto("player", {"id": p.id})
 	for _i in 3:
 		await tree.process_frame
-	scr = Game.current_screen
+	var scr = Game.current_screen
 	var nm = scr.find_child("Name_" + String(p.key_ratings()[0]), true, false)
 	check.call(nm != null and String(nm.get_meta("value", "")) == DevArt.value_text(p.attr(String(p.key_ratings()[0]))), "an ordinary player's page shows #/10 beside each attribute")
 	Game.career = null
@@ -53,9 +48,6 @@ static func shots(runner, out: String) -> void:
 	c.hot_tip = true
 	c.queue.clear()
 	Game.career = c
-	Game.goto("bar_lab")
-	await tree.create_timer(0.4).timeout
-	await _shot(runner, out, "bar_lab")
 	var t := c.team()
 	var hot: PoloPlayer = t.roster[1]
 	hot.heat = 2

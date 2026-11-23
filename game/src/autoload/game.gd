@@ -12,7 +12,7 @@ const PROGRESS_PATH := "progression.json"          # the Road to Glory: schools 
 const SETUP_PATH := "setup.json"                    # the dynasty setup being picked from: its seed (dynasty_setup)
 ## Screens that don't live in res://src/ui/screens/.
 const SCREEN_PATHS := {"match": "res://src/match/match_screen.gd", "mp_match": "res://src/match/mp_match_screen.gd",
-	"drill": "res://src/tutorial/drill_screen.gd"}
+	"lesson": "res://src/tutorial/lesson_screen.gd"}
 
 ## Every setting needs a default here: only these keys are loaded back from disk.
 var settings := {
@@ -21,10 +21,9 @@ var settings := {
 	"dyn_level": -0.4,         # (before the AI overhaul: Quick Match's dynamic level, -1..+1; read once into dyn_ai)
 	"dyn_ai": -1.0,            # Quick Match's DYNAMIC level, 0..1 (a career keeps its own); -1: not yet set
 	"dyn_hist": [],            # ...and the recent games it's judged on
-	"tutorials_done": [],      # tutorial parts finished (Drill.ORDER ids): the tutorial picks up after them
 	"career_tour": "",         # the first career's guided tour (CareerTour): "", "pending" or "seen"; global, never in a save
 	"career_tour_uid": "",     # ...the career it's pending for
-	"career_tutorial_seen": false,   # the gameplay tutorial a new career opens with: only the first-ever dynasty gets it
+	"injury_tour": false,      # the first tap on INJURY ACTIVE: ADJUST PRACTICE? has offered LEARN WP's TRAINING walkthrough (LearnWP.offer_training_tour); global
 	"hub_hint_uid": "",        # the one dynasty that gets the home screen's CLICK HERE TO VIEW YOUR DYNASTY HUB! hint (the first-ever one); "-": none left
 	"reduce_motion": false,
 	"no_reminders": false,      # DISABLE COACHING REMINDERS: no injury / new recruits / Dynasty Hub callouts on the home screen
@@ -56,6 +55,14 @@ const ScreenWarmup := preload("res://src/ui/screen_warmup.gd")
 
 var _default_settings := {}   # `settings` as a first install has them (RESET GAME)
 
+## LEARN WP's SANDBOX (LearnWP.begin_ui): a throwaway practice career the UI walkthroughs run the
+## real screens on. While it's on, nothing reaches the disk or the account: no career, profile or
+## settings save, no career created, loaded or deleted, spending comes out of sandbox_vault (never
+## the shared Polo Points) and the Store refuses purchases. end_sandbox puts back exactly what was there.
+var sandbox := false
+var sandbox_vault: CoinVault = null
+var _sb := {}
+
 ## The game's name (the Pixel Polo rebrand): PIXEL POLO, WATER POLO DYNASTY under it, the two
 ## together where a full title is wanted (the window, the browser tab). The project's own
 ## config/name stays "Retro Polo": it names the save folder (user://, on the web too:
@@ -75,14 +82,14 @@ func _ready() -> void:
 ## Android may end a backgrounded app without any further notice, so whatever the dynasty has in
 ## memory is written now. Not in a match (its result is applied when it ends; the career on disk is
 ## already the pre-match one, and the match pauses itself) and not mid screen change.
-const NO_FLUSH_SCREENS := ["match", "mp_match", "drill"]
+const NO_FLUSH_SCREENS := ["match", "mp_match", "lesson"]
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		flush_saves()
 
 func flush_saves() -> void:
-	if test_mode:
+	if test_mode or sandbox:
 		return
 	if career != null and slot >= 1 and _changing == 0 and not current_name in NO_FLUSH_SCREENS:
 		save_career()
@@ -113,7 +120,17 @@ func is_changing_screen() -> bool:
 	return _changing > 0
 
 # ------------------------------------------------------------------ navigation
+## Reduce Motion now: the setting, unless a DEV motion preview is overriding it for its match
+## (motion_override: true / false; null: none). Never saved; cleared on leaving the match (goto).
+var motion_override: Variant = null
+func reduce_motion() -> bool:
+	if motion_override != null:
+		return bool(motion_override)
+	return bool(settings.get("reduce_motion", false))
+
 func goto(name: String, params: Dictionary = {}, push: bool = true) -> void:
+	if name != "match":
+		motion_override = null   # (a DEV motion preview's override lasts only its match, REMATCH included)
 	# no career game starts while an upgrade is unspent, however it was reached: the first
 	# player with one opens instead (open_upgrades)
 	if (name == "matchup" or (name == "match" and bool(params.get("career", false)))) and upgrade_target() != {}:
@@ -211,6 +228,12 @@ func dialog(title: String, body: String, buttons: Array, kind: String = "") -> C
 	layer.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# (centred in the safe area: clear of the home indicator, the notch / Dynamic Island)
+	var ins := UI.safe_insets(get_viewport().get_visible_rect().size) if is_inside_tree() else Vector4.ZERO
+	center.offset_left = ins.x
+	center.offset_top = ins.y
+	center.offset_right = -ins.z
+	center.offset_bottom = -ins.w
 	layer.add_child(center)
 	var p := PanelContainer.new()
 	p.name = "Popup"
@@ -270,9 +293,33 @@ func dialog_kind(title: String, buttons: Array) -> String:
 func achievement_dialog(q: Dictionary, done: Callable) -> Control:
 	return TeamUnlock.play(overlay, q, done)
 
+## Toasts waiting their turn ([text, color]): only one is ever on screen, so two fired together
+## (week-end awards + a coin reward, say) play one after the other instead of stacking.
+var _toast_queue: Array = []
+var _toast_live: Control = null
+
 func toast(text: String, color: Color = UI.GOLD) -> void:
 	if overlay == null:
 		return
+	# the same message already showing or waiting: once is enough
+	if is_instance_valid(_toast_live) and _toast_live.get_meta("text", "") == text:
+		return
+	for q in _toast_queue:
+		if q[0] == text:
+			return
+	_toast_queue.append([text, color])
+	if not is_instance_valid(_toast_live):
+		_toast_next()
+
+func _toast_next() -> void:
+	_toast_live = null
+	if _toast_queue.is_empty() or overlay == null:
+		_toast_queue.clear()
+		return
+	var q: Array = _toast_queue.pop_front()
+	_toast_show(q[0], q[1])
+
+func _toast_show(text: String, color: Color) -> void:
 	# a small notification: the popup's frame (its edge in the message's colour), no title; the
 	# message between two pixel diamonds, with a 1 px ink drop shadow. It carries UI.theme itself
 	# (the overlay is a CanvasLayer, which passes no theme down): without it the body font falls
@@ -282,6 +329,12 @@ func toast(text: String, color: Color = UI.GOLD) -> void:
 	p.theme = UI.theme
 	p.add_theme_stylebox_override("panel", UI.toast_box(color))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.set_meta("text", text)
+	_toast_live = p
+	# if it's freed some other way (the overlay cleared), the next one still gets its turn
+	p.tree_exited.connect(func() -> void:
+		if _toast_live == p:
+			_toast_next.call_deferred())
 	var row := UI.hbox(5)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -305,11 +358,13 @@ func toast(text: String, color: Color = UI.GOLD) -> void:
 	if not is_instance_valid(p):
 		return
 	var vs := get_viewport().get_visible_rect().size
+	var top := UI.safe_insets(vs).y   # (below a notch: an iPhone held upright, an iPad window)
 	p.position = Vector2(roundf((vs.x - p.size.x) / 2.0), -p.size.y - 6.0)
 	var tw := create_tween()
-	tw.tween_property(p, "position:y", 6.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.6)
-	tw.tween_property(p, "position:y", 2.0, 0.25).set_ease(Tween.EASE_IN)
+	tw.tween_property(p, "position:y", 6.0 + top, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# a shorter hold while others are waiting, so a burst doesn't back up for long
+	tw.tween_interval(1.1 if not _toast_queue.is_empty() else 1.6)
+	tw.tween_property(p, "position:y", 2.0 + top, 0.25).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(p, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(p.queue_free)
 
@@ -337,6 +392,8 @@ func load_settings() -> void:
 		settings.dyn_ai = Difficulty.from_legacy(old) if not is_equal_approx(old, -0.4) else Difficulty.DYN_START
 
 func save_settings() -> void:
+	if sandbox:
+		return   # (end_sandbox puts the settings back as they were)
 	var cf := ConfigFile.new()
 	for k in settings.keys():
 		cf.set_value("s", k, settings[k])
@@ -455,7 +512,7 @@ static func _summary_of(c: Career) -> Dictionary:
 	return {"team": c.team().name, "school": c.school, "season": c.year - Career.START_YEAR + 1, "record": c.record_text()}
 
 func save_career() -> void:
-	if career == null or test_mode:
+	if career == null or test_mode or sandbox:
 		return
 	if slot < 1:
 		slot = maxi(first_free_slot(), 1)
@@ -478,6 +535,8 @@ func save_career() -> void:
 
 ## Loads slot n (default: the current slot) into Game.career and makes it the current slot.
 func load_career(n: int = -1) -> bool:
+	if sandbox:
+		return false   # (a LEARN WP walkthrough never opens a real career)
 	if n < 0:
 		n = slot
 	if not slot_exists(n):
@@ -527,19 +586,15 @@ func load_career(n: int = -1) -> bool:
 ## picker showed, its players exactly as they were rated there, never made again; the setup is
 ## then used up, so the next new dynasty gets new rosters. With a seed: a setup made from it.
 func start_career(school_id: String, coach_first: String, coach_last: String, seed_value: int = -1) -> bool:
+	if sandbox:
+		return false   # (LEARN WP's school tutorial shows the picker; it never makes a career)
 	if Colleges.school(school_id).is_empty() or not progression().is_unlocked(school_id):
 		return false
 	var from := dynasty_setup() if seed_value < 0 else Career.new_setup(seed_value)
 	var had_career := _any_career_file()   # (the first career tour: only the first-ever career gets it)
 	delete_save()
 	career = from.begin(school_id, coach_first, coach_last)
-	# the gameplay tutorial: the first dynasty ever made only (a player with a career already saved,
-	# from before this setting, has played; the GAME GUIDE's PLAY THE TUTORIAL is always there)
-	if not bool(settings.get("career_tutorial_seen", false)) and not had_career:
-		career.tutorial = Career.TUTORIAL_PENDING
-	if not bool(settings.get("career_tutorial_seen", false)):
-		settings["career_tutorial_seen"] = true
-		save_settings()
+	# (no gameplay tutorial is forced on a new career: LEARN WP, on the title screen, is there for anyone)
 	if seed_value < 0:
 		clear_setup()
 	save_career()
@@ -556,6 +611,8 @@ func delete_save() -> void:
 
 ## Deletes slot n's career for good. Backups made by save conversions are left alone.
 func delete_slot(n: int) -> void:
+	if sandbox:
+		return
 	if n == slot:
 		career = null
 	if slot_exists(n):
@@ -735,6 +792,37 @@ func load_progress() -> void:
 
 ## Write-then-rename, like a career save: a crash mid-write never loses what was earned.
 func save_progress() -> void:
-	if progress == null or test_mode:
+	if progress == null or test_mode or sandbox:
 		return
 	SafeFile.write_text(progress_path(), JSON.stringify(progress.to_dict()))
+
+# ------------------------------------------------------------------ LEARN WP's sandbox
+## The practice career `c` takes over Game.career (no slot), with a fresh Road to Glory profile and
+## its own coin vault; the real career, slot, profile, settings and screen history are kept aside.
+func begin_sandbox(c: Career) -> void:
+	if sandbox:
+		career = c
+		return
+	_sb = {"career": career, "slot": slot, "progress": progress, "settings": settings.duplicate(true),
+		"history": history.duplicate(), "match_cfg": match_cfg}
+	sandbox = true
+	sandbox_vault = CoinVault.new()
+	career = c
+	slot = 0
+	progress = Progression.fresh()
+
+## Back to exactly what was there before begin_sandbox (nothing it did was ever saved).
+func end_sandbox() -> void:
+	if not sandbox:
+		return
+	career = _sb.career
+	slot = int(_sb.slot)
+	progress = _sb.progress
+	settings = _sb.settings
+	history = _sb.history
+	match_cfg = _sb.match_cfg
+	sandbox = false
+	sandbox_vault = null
+	_sb = {}
+	Sfx.set_sfx_on(settings.sfx)
+	Sfx.set_music_on(settings.music)

@@ -68,7 +68,7 @@ static func live(c: Career) -> Dictionary:
 	if c.school in (c.season.get("conf_champs", []) as Array):
 		titles.append("%s CHAMPIONS" % Colleges.conf_abbr(me.conf))
 	var you := {"team": c.school, "team_name": me.name, "conf": me.conf, "conf_name": c.conf_name(), "conf_abbr": c.conf_abbr(),
-		"w": int(row.w), "l": int(row.l), "cw": int(row.cw), "cl": int(row.cl), "rank": c.conf_rank(),
+		"w": int(c.season_wl()[0]), "l": int(c.season_wl()[1]), "cw": int(row.cw), "cl": int(row.cl), "rank": c.conf_rank(),
 		"finish": String(c.season.get("finish", "")), "poll": Poll.rank_in(Poll.latest(c), c.school), "titles": titles, "national": false}
 	var top := Offseason._top_scorer(me)
 	if top != null:

@@ -91,7 +91,6 @@ func _shooter(t: PoloTeam) -> PoloPlayer:
 func _set_sho(p: PoloPlayer, v: float) -> void:
 	Attributes.set_ceiling(p, "sho", 10.0)
 	Attributes.set_value(p, "sho", v)
-	p.trait_id = ""
 	p.heat = 0   # (no HOT: his own form would move it)
 
 ## A shot by `t`'s first field starter with Shooting `sho`, `power` of a full pull, aimed exactly.
@@ -103,7 +102,6 @@ func _speed(t: PoloTeam, sho: float, power := 0.8, opts := {}) -> float:
 		for k in ["pas", "str", "dfn"]:
 			Attributes.set_ceiling(p, k, 10.0)
 			Attributes.set_value(p, k, float(opts.others))
-		p.trait_id = ""
 	return _speed_of(t, p, power, opts)
 
 func _play(t: PoloTeam, p: PoloPlayer, seed_value: int, opts := {}) -> Play:

@@ -243,7 +243,6 @@ func _old_save() -> void:
 			break
 	mine.roster[ut_i].pos = UT
 	mine.roster[ut_i].lefty = true
-	mine.roster[ut_i].trait_id = "lefty_sniper"
 	var lefty_id := int(mine.roster[ut_i].id)
 	var lu: Array = mine.lineup
 	var at := lu.find(lefty_id)
@@ -254,7 +253,7 @@ func _old_save() -> void:
 	var back := Career.from_dict(d)
 	var t: PoloTeam = back.teams[c.school]
 	var q := t.find_id(lefty_id)
-	r.check(q.pos == ATK and q.lefty and q.pos_text() == "LFTY" and q.trait_id != "lefty_sniper", "an old lefty is a LFTY (an attacker), the old trait worked out again")
+	r.check(q.pos == ATK and q.lefty and q.pos_text() == "LFTY", "an old lefty is a LFTY (an attacker)")
 	r.check(t.roster.map(func(p): return p.id) == ids and t.roster.size() == ids.size(), "nobody lost, nobody added")
 	var seven: Array = t.lineup.slice(0, 7).map(func(pid): return t.find_id(int(pid)))
 	r.check(PoloTeam.legal(seven) and seven.find(q) in [-1, 2, 3], "the lineup is made legal")
@@ -297,11 +296,8 @@ func _match() -> void:
 	a.facing = 1.0
 	r.check(Play.held_at(a).x < a.pos.x and Play.held_at(righty).x > righty.pos.x, "a lefty holds it up in his left hand (behind his head, where his art has it)")
 	# no lefty bonus
-	var src := FileAccess.get_file_as_string("res://src/core/traits.gd") + FileAccess.get_file_as_string("res://src/core/shot_model.gd")
-	r.check(not src.contains(".lefty") and not src.contains("is_lefty") and not Traits.ALL.has("lefty_sniper"), "no lefty bonus anywhere in the shot or the traits")
-	var l := _man(ATK, 9.9, true)
-	var rr := _man(ATK, 9.9)
-	r.check(Traits.best_for(l) == Traits.best_for(rr) and Traits.shot_mods(l, Vector2(25, 15), false) == Traits.shot_mods(rr, Vector2(25, 15), false), "...the same shot as a righty's")
+	var src := FileAccess.get_file_as_string("res://src/core/shot_model.gd")
+	r.check(not src.contains(".lefty") and not src.contains("is_lefty"), "no lefty bonus anywhere in the shot")
 
 # ------------------------------------------------------------------ the art
 func _art() -> void:

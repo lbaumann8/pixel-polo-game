@@ -65,7 +65,7 @@ func draw(ci: CanvasItem, v: PoolView, p: Play, t: float) -> void:
 		_draw_button(ci, r, LABELS[side], false, who != null, side)
 		if who != null:
 			# a tag over the man who'd go
-			var hp := v.to_screen(who.pos) + Vector2(-4, -36 - (1 if int(t * 4.0) % 2 == 0 else 0))
+			var hp := v.cine * (v.to_screen(who.pos) + Vector2(-4, -36 - (1 if int(t * 4.0) % 2 == 0 else 0)))   # (through the world's zoom)
 			ci.draw_rect(Rect2(hp, Vector2(9, 9)), PoolArt.INK)
 			ci.draw_rect(Rect2(hp + Vector2(1, 1), Vector2(7, 7)), UI.GOLD)
 			UI.text(ci, hp + Vector2(0, 8), TAGS[side], 8, PoolArt.INK, "caps", HORIZONTAL_ALIGNMENT_CENTER, 9)

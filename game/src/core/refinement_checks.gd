@@ -1,7 +1,7 @@
 class_name RefinementChecks
 extends RefCounted
-## THE DYNASTY REFINEMENT UPDATE'S NUMBERED TESTS (its section 22): what Developer Mode's DYNASTY
-## REFINEMENT TESTS (refine_lab.gd) and `--test refinement` both run. Sandboxed: scratch careers,
+## THE DYNASTY REFINEMENT UPDATE'S NUMBERED TESTS (its section 22): what
+## `--test refinement` runs. Sandboxed: scratch careers,
 ## vaults and VisualUpgrades, never Store.looks, Store.bank or a save. Each result is
 ## {n, group, text, ok, look}; `look` means the check needs eyes or a screen: the lab points you
 ## at it, and tests/refinement_test.gd checks it with the real screens.
@@ -225,8 +225,6 @@ static func _setup(seed_value: int, defending: bool) -> Play:
 	for d in p.defenders:
 		d.pos = d.mark.pos + (Geo.goal_center() - d.mark.pos).normalized() * (0.55 if d.mark.tag == "C" else 1.0)
 		d.target = d.pos
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.drive_timer = 99.0
 	return p
 

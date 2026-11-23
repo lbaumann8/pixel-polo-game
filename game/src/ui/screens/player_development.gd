@@ -68,7 +68,7 @@ const T_SCORE := 32             # the final score, a size up from BIG
 
 const ROW_H := 18.0
 const HEAD_H := 18.0
-const MATCH_H := 53.0
+const MATCH_H := 42.0           # (the result: logos, names and the score; no round line under it)
 
 const SHEET_IN := 0.5           # the rows are in by here
 const XP_IN := 1.0              # the XP numbers by here, and the bars start
@@ -93,8 +93,6 @@ var keeper_at := -1             # the index of the first keeper row (the GOALKEE
 var sheet: Control
 var list_cv: Control           # the rows, on their own canvas clipped to the list
 var skip_btn: Button
-var scroll := 0.0               # units
-var _drag_from := -1.0
 var totals := {}
 
 func setup(params: Dictionary) -> void:
@@ -125,14 +123,12 @@ func _ready() -> void:
 	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	sheet.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sheet.gui_input.connect(_on_input)
 	body.add_child(sheet)
 	list_cv = UI.canvas(0, 0, _draw_list)
 	list_cv.name = "Rows"
 	list_cv.clip_contents = true
-	list_cv.mouse_filter = Control.MOUSE_FILTER_STOP
+	list_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	list_cv.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	list_cv.gui_input.connect(_on_input)
 	sheet.add_child(list_cv)
 	sheet.resized.connect(_place_list)
 	var row := UI.hbox(4)
@@ -317,34 +313,21 @@ func _since_level(r: Dictionary) -> float:
 			best = t - float(tc)
 	return best
 
-# ------------------------------------------------------------------ input (the sheet scrolls)
-func _on_input(ev: InputEvent) -> void:
-	var k := _k()
-	if ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_scroll_by(ROW_H * 2.0)
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_scroll_by(-ROW_H * 2.0)
-		elif ev.button_index == MOUSE_BUTTON_LEFT:
-			_drag_from = ev.position.y / k
-	elif ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		_drag_from = -1.0
-	elif ev is InputEventMouseMotion and _drag_from >= 0.0 and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		var y: float = ev.position.y / k
-		_scroll_by(_drag_from - y)
-		_drag_from = y
-	elif ev is InputEventScreenDrag:
-		_scroll_by(-ev.relative.y / k)
-
-func _scroll_by(d: float) -> void:
-	var was := scroll
-	scroll = clampf(scroll + d, 0.0, _max_scroll())
-	if scroll != was:
-		_redraw()
-
-## The rows' whole height (the GOALKEEPERS rule included).
+# ------------------------------------------------------------------ fitting every row (no scrolling)
+## The rows' whole height at full size (the GOALKEEPERS rule included).
 func _content_h() -> float:
 	return rows.size() * ROW_H + (HEAD_H if keeper_at >= 0 else 0.0)
+
+## How much the rows shrink so the whole roster fits the list at once (1: they fit as they are).
+func _fit() -> float:
+	return clampf(_list_rect().size.y / maxf(1.0, _content_h()), 0.0, 1.0)
+
+## A row's height and the GOALKEEPERS rule's, units, shrunk to fit.
+func _row_h() -> float:
+	return floorf(ROW_H * _fit())
+
+func _head_h() -> float:
+	return floorf(HEAD_H * _fit())
 
 ## The printed sheet pinned on the cork, units.
 func _sheet_rect() -> Rect2:
@@ -357,9 +340,6 @@ func _list_rect() -> Rect2:
 	var sh := _sheet_rect()
 	var top := sh.position.y + 6.0 + MATCH_H + HEAD_H
 	return Rect2(Vector2(sh.position.x, top), Vector2(sh.size.x, sh.end.y - 4.0 - top))
-
-func _max_scroll() -> float:
-	return maxf(0.0, _content_h() - _list_rect().size.y)
 
 ## Units to game pixels: FINE in detail mode, 1 if it's off (still drawn, just larger).
 func _k() -> float:
@@ -384,7 +364,7 @@ func _redraw() -> void:
 ## Every column's left edge and width in units across the sheet `sh`:
 ## {num, name, pos, stats (8 [x, w]), xp, bar, status}. Spare width goes to the name and the bar.
 func _cols(sh: Rect2) -> Dictionary:
-	var spare := maxf(0.0, sh.size.x - 668.0)
+	var spare := maxf(0.0, sh.size.x - 680.0)
 	var x := sh.position.x + 6.0
 	var out := {}
 	out.num = [x, 22.0]
@@ -401,8 +381,8 @@ func _cols(sh: Rect2) -> Dictionary:
 		x += sw + 1.0
 	out.stats = stats
 	x += 6.0
-	out.xp = [x, 34.0]
-	x += 38.0
+	out.xp = [x, 46.0]   # (room for three digits: +110)
+	x += 50.0
 	var bar_w := 96.0 + floorf(spare * 0.45)
 	out.bar = [x, bar_w]
 	x += bar_w + 10.0
@@ -478,8 +458,6 @@ func _draw_sheet(ci: Control) -> void:
 	ci.draw_rect(Rect2(sh.position + Vector2(1, 1), Vector2(sh.size.x - 2, 3)), RED)   # (the report's red strip, win or lose)
 	_draw_matchup(ci, Rect2(Vector2(sh.position.x, sh.position.y + 6.0), Vector2(sh.size.x, MATCH_H)))
 	_draw_heads(ci, Rect2(Vector2(sh.position.x, sh.position.y + 6.0 + MATCH_H), Vector2(sh.size.x, HEAD_H)), cols, FIELD_COLS, INK, "PLAYER")
-	if _max_scroll() > 0.0:
-		_draw_scrollbar(ci, _list_rect())
 	_pin(ci, Vector2(sh.position.x + 10.0, sh.position.y + 4.0), PIN_GOLD)
 	_pin(ci, Vector2(sh.end.x - 12.0, sh.position.y + 4.0), PIN_GOLD)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -498,8 +476,7 @@ func _frame(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), Color("2a1a0c"))
 		ci.draw_rect(Rect2(p - Vector2(1, 1), Vector2(1, 1)), Color("c9a77a"))
 
-## The top of the sheet: both schools with their logos and the final score between them, the
-## round and the result under it.
+## The top of the sheet: both schools with their logos and the final score between them.
 func _draw_matchup(ci: CanvasItem, r: Rect2) -> void:
 	var g: Dictionary = s.game
 	var home: bool = s.home
@@ -541,12 +518,6 @@ func _draw_matchup(ci: CanvasItem, r: Rect2) -> void:
 			var lx := floorf(cx + sw / 2.0 + 10.0)
 			_logo(ci, Vector2(lx, ly), tm)
 			UI.text(ci, Vector2(lx + lb.x + 8.0, mid_y + 5.0), name, T_NAME, col, "caps")
-	# just what kind of game it was, centred in the gap between the logos' bottom and the headings
-	var info := String(s.get("round", "")).to_upper().replace("NONCONFERENCE", "NON-CONFERENCE")
-	var logo_bottom := floorf(mid_y - 1.0 - 20.0) + 40.0
-	var cap := UI.font_caps.get_ascent(T)
-	var base := floorf((logo_bottom + r.end.y) / 2.0 + cap / 2.0)
-	UI.text(ci, Vector2(r.position.x, base), info, T, GREEN, "caps", HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 ## A school's logo in the header: its fine artwork (42 x 30, the medium logo drawn in fine pixels)
 ## 1:1 on this screen's units, half as big again as the usual list logo and still exactly on the
@@ -587,15 +558,15 @@ func _draw_list(ci: Control) -> void:
 	ci.draw_set_transform(-ci.position, 0.0, Vector2(k, k))
 	var lr := _list_rect()
 	var cols := _cols(_sheet_rect())
-	var y := lr.position.y - scroll
+	var rh := _row_h()
+	var hh := _head_h()
+	var y := lr.position.y
 	for i in rows.size():
 		if i == keeper_at:
-			if y + HEAD_H > lr.position.y - HEAD_H and y < lr.end.y:
-				_draw_heads(ci, Rect2(Vector2(lr.position.x, y), Vector2(lr.size.x, HEAD_H)), cols, KEEPER_COLS, RED, "GOALKEEPERS")
-			y += HEAD_H
-		if y + ROW_H > lr.position.y - ROW_H * 2.0 and y < lr.end.y + ROW_H:
-			_draw_row(ci, rows[i], i, Rect2(Vector2(lr.position.x, y), Vector2(lr.size.x, ROW_H)), cols)
-		y += ROW_H
+			_draw_heads(ci, Rect2(Vector2(lr.position.x, y), Vector2(lr.size.x, hh)), cols, KEEPER_COLS, RED, "GOALKEEPERS")
+			y += hh
+		_draw_row(ci, rows[i], i, Rect2(Vector2(lr.position.x, y), Vector2(lr.size.x, rh)), cols)
+		y += rh
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## One player's row: (it comes in over 0.2 s, a row after another, by SHEET_IN).
@@ -622,7 +593,8 @@ func _draw_row(ci: CanvasItem, r: Dictionary, i: int, rr: Rect2, cols: Dictionar
 	var ink := Color(INK, a)
 	var played: bool = r.played
 	Deck.text(ci, cols.num[0], y, str(p.number), T_ROW, Color(BLUE, a), "caps", 2, cols.num[1])
-	Deck.text(ci, cols.name[0] + 2.0, y, Deck.fit(p.short_name(), cols.name[1] - 4.0, T_NAME), T_NAME, ink if played else faded)
+	var nt := T_NAME if rr.size.y >= 16.0 else T_ROW   # (a full roster's tighter rows: the name a size down)
+	Deck.text(ci, cols.name[0] + 2.0, y, Deck.fit(p.short_name(), cols.name[1] - 4.0, nt), nt, ink if played else faded)
 	Deck.text(ci, cols.pos[0], y, p.pos_text(), T_ROW, Color(RED, a) if keeper else Color(DIM, a), "caps", 1, cols.pos[1])
 	# the stats
 	var defs: Array = KEEPER_COLS if keeper else FIELD_COLS
@@ -666,7 +638,7 @@ func _draw_row(ci: CanvasItem, r: Dictionary, i: int, rr: Rect2, cols: Dictionar
 		Deck.text(ci, cols.xp[0], y + roundf((1.0 - xa) * 3.0), xt, T_ROW, Color(AMBER if xp > 0 else FADED, xa), "caps", 2, cols.xp[1])
 	_draw_bar(ci, Rect2(Vector2(cols.bar[0], y - 4.0), Vector2(cols.bar[1], 8.0)), r, a)
 	_draw_status(ci, r, Vector2(cols.status[0], y), cols.status[1], a)
-	if since >= 0.0 and since < SPARK and not bool(Game.settings.get("reduce_motion", false)):
+	if since >= 0.0 and since < SPARK and not Game.reduce_motion():
 		_sparkles(ci, r, rr, cols, since)
 
 ## His XP bar, filled in scribbles: a paper track in an ink outline, scribbled across in dark
@@ -856,10 +828,3 @@ func _sparkles(ci: CanvasItem, r: Dictionary, rr: Rect2, cols: Dictionary, since
 			ci.draw_rect(Rect2(pnt.x, pnt.y - rad, 1, rad * 2 + 1), Color(col, fade))
 		else:
 			ci.draw_rect(Rect2(pnt, Vector2(2, 2) if i % 2 == 0 else Vector2(1, 1)), Color(col, fade))
-
-func _draw_scrollbar(ci: CanvasItem, list: Rect2) -> void:
-	var track := Rect2(Vector2(list.end.x - 6.0, list.position.y + 2.0), Vector2(3, list.size.y - 4.0))
-	ci.draw_rect(track, Color(INK, 0.08))
-	var h := maxf(12.0, track.size.y * list.size.y / _content_h())
-	var y := track.position.y + (track.size.y - h) * (scroll / maxf(1.0, _max_scroll()))
-	ci.draw_rect(Rect2(Vector2(track.position.x, floorf(y)), Vector2(3, floorf(h))), Color(INK, 0.45))

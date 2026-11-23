@@ -1,5 +1,6 @@
 extends RefCounted
-## THE EXCLUSIONS & ROLL-OUT UPDATE: personal fouls (exclusions and penalty fouls committed) per
+## THE EXCLUSIONS & ROLL-OUT UPDATE: exclusions committed (a penalty foul counts as one;
+## ordinary fouls are unlimited) per
 ## player per game (no longer on the in-game holder tag), FOUL TROUBLE at two, ROLLED at three with an
 ## automatic replacement from the bench (every program has one now), no rolled player back, and a
 ## fresh count each game. The numbered checks follow the spec's REQUIRED TESTING list.
@@ -100,7 +101,7 @@ func _real_fouls() -> void:
 	pl2._penalty(pl2.attackers[1], by)
 	f._collect(0)
 	f.attack_done()
-	r.check(f.state.pf_of(by.player) == 1 and f.state.pen_by[1].has(by.player), "T45: a penalty foul: one personal foul for the man who committed it")
+	r.check(f.state.pf_of(by.player) == 1 and f.state.pen_by[1].has(by.player), "T45: a penalty foul counts as an exclusion for the man who committed it")
 	r.check(f.play.kind == Play.Kind.PENALTY, "T45: and the penalty goes on as before")
 
 # ------------------------------------------------------------------ T17

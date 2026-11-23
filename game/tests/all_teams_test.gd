@@ -124,8 +124,8 @@ func _cancel_and_fail() -> void:
 	var scr = await _picker()
 	r.check(scr.find_child("UnlockAllTeams", true, false) != null, "T7/T8: the button is still there to try again")
 	# the achievements still open schools for free
-	Game.progress.award(["five_wins"])
-	r.check(Game.progress.unlocked.size() == 12, "T10: Win 5 games still opens Tier 2")
+	Game.progress.award(["tutorials"])
+	r.check(Game.progress.unlocked.size() == 12, "T10: finishing every tutorial still opens Tier 2")
 	# everything earned: nothing left to sell
 	for a in ["conf_final", "conf_champ", "nat_champ"]:
 		Game.progress.award([a])

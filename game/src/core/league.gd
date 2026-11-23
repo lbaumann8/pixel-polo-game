@@ -61,10 +61,9 @@ static func make_team(index: int, seed_value: int = 0) -> PoloTeam:
 			break
 	for p in t.roster:
 		# his four attributes, from the ratings he was made with; a club rated above the college
-		# scale keeps those ratings and the traits they earned (PoloPlayer.pro)
+		# scale keeps those ratings (PoloPlayer.pro)
 		p.pro = true
 		PlayerForm.rate_new(p)
-		p.trait_id = Traits.best_for(p)
 	return t
 
 ## Every player is a star, a starter or a role player. Stars stand out everywhere; role

@@ -28,6 +28,12 @@ const URGENT := 16.0           # ...and by here it's down to the floor
 const SHOT_BAR := Vector2(0.84, 0.28)   # the shot quality he needs: patient .. urgent
 const BREAK_BAR := 0.32        # on the break, any decent look
 const MAN_UP_BAR := 0.5        # a power play works it to the free man, then shoots
+## A power play moves the ball round the arc first (MAN_UP_PASSES passes made 6 on 5) so the
+## five have to shift, and only a gift (MAN_UP_WORK_BAR) is taken before then. It stops working it
+## with MAN_UP_HURRY s of the exclusion left, and the shot clock's DEADLINE still wins.
+const MAN_UP_PASSES := 4
+const MAN_UP_WORK_BAR := 0.82
+const MAN_UP_HURRY := 6.0
 const PASS_EDGE := 0.1         # a pass has to beat his own shot by this...
 const PASS_ROOM := 0.7         # nobody closer than this to the line of a pass he chooses to make
 const PASS_ROOM_C := 0.75      # ...more into the crowd at 2 m
@@ -101,6 +107,7 @@ const NEAR_POST := 0.2
 const NEAR_CHEAT := 0.35       # ...more by this, the keeper a full metre off the middle away from the shooter's side
 
 var passes := 0
+var man_up_passes := 0         # passes made 6 on 5 (this exclusion)
 var pairs := {}                # "a|b" (the two men, either way round) -> passes between them
 var last_from: Swimmer = null  # who gave the man with the ball the ball
 var why := ""                  # the last decision (for the stats): deadline, look, pass, pressed, drive, late, wait
@@ -119,6 +126,7 @@ var history: Array = []        # this team's last REPEAT_KEEP shots this match (
 
 func reset() -> void:
 	passes = 0
+	man_up_passes = 0
 	late_passes = 0
 	quarter_left = INF
 	pairs.clear()
@@ -131,6 +139,7 @@ func reset() -> void:
 ## and then the passer cuts for the goal behind it (a give-and-go), if he has the water to.
 func passed(p: Play, from: Swimmer, to: Swimmer, rng: RandomNumberGenerator) -> void:
 	passes += 1
+	man_up_passes = man_up_passes + 1 if p.man_up > 0.0 else 0
 	if quarter_left <= FINAL:
 		late_passes += 1
 	last_from = from
@@ -159,10 +168,17 @@ func urgency(p: Play) -> float:
 func bar(p: Play) -> float:
 	if p.carry or p.counter_t > 0.0:
 		return BREAK_BAR
+	if working_man_up(p):
+		return MAN_UP_WORK_BAR
 	var b := lerpf(SHOT_BAR.x, SHOT_BAR.y, urgency(p))
 	if p.man_up > 0.0:
 		b = minf(b, MAN_UP_BAR)
 	return b
+
+## 6 on 5 and still swinging it round (MAN_UP_PASSES), with time on the exclusion to do it.
+func working_man_up(p: Play) -> bool:
+	return p.man_up > 0.0 and not p.carry and man_up_passes < MAN_UP_PASSES \
+		and (p.perm_on() or p.man_up > MAN_UP_HURRY)
 
 ## Should he let it go straight off the catch (MatchFlow skips his look round)? Caught open in
 ## range, as before, and with a look good enough to take.
@@ -239,12 +255,13 @@ func think(p: Play, rng: RandomNumberGenerator, pressed: bool, clock: float) -> 
 	var best := _best_pass(p, rng, own, need, false)
 	var edge := PASS_EDGE + (PRESSED_EDGE if pressed else 0.0)
 	var moving_on := pressed and p.pressure > PRESS_MOVE
+	var working := working_man_up(p)   # the power play swinging it: any safe pass round beats a so-so shot
 	# a pass has to beat his own shot and have a point: see _best_pass's `purpose` (a free throw
 	# inside 6 m has to be passed, so any pass will do; outside 6 m he can't shoot either, but he
 	# only moves it on with a point to it: otherwise he swims it in or waits, as with a poor look)
 	var must_pass := p.shot_barred() or (p.restart and p.restart_t >= RESTART_MOVE)
-	var pass_ok := not best.is_empty() and float(best.value) > own + edge \
-		and (String(best.purpose) != "" or moving_on or must_pass) \
+	var pass_ok := not best.is_empty() and (float(best.value) > own + edge or (working and own < need)) \
+		and (String(best.purpose) != "" or moving_on or must_pass or working) \
 		and (clock > LAST_PASS or float(best.q) > own + 0.1)
 	# a free throw he can't shoot (fouled inside 6 m, Play.shot_barred): any pass that's there, the
 	# safest if nothing better, never holding it (the shot clock's stopped: Play.restart)
@@ -290,7 +307,7 @@ func think(p: Play, rng: RandomNumberGenerator, pressed: bool, clock: float) -> 
 		_decided("drive", own)
 		return {}
 	# E: late in the possession, the best he has
-	if can_shoot and urgency(p) >= 0.9 and own > 0.12:
+	if can_shoot and urgency(p) >= 0.9 and own > 0.12 and not working:
 		_decided("late", own)
 		return _shot(p, rng)
 	# F: hold it while the others move (the bar comes down as the clock runs)
@@ -393,8 +410,6 @@ func shot_quality(p: Play, s: Swimmer, at: Vector2, catch_t: float) -> float:
 	if centre:
 		q += 0.06
 	q *= lerpf(0.85, 1.15, clampf(s.player.live("shoot") / 100.0, 0.0, 1.0))
-	if s.player.trait_id in ["cannon", "ice"] and d < 8.0:
-		q += 0.04
 	return q - repeat_cost(at)
 
 ## How much less a look from `at` is worth for the team's recent shots from the same water.
@@ -462,9 +477,12 @@ func _best_pass(p: Play, rng: RandomNumberGenerator, own: float, need: float, an
 	var overlook := Difficulty.value("overlook", iq)
 	var noise := Difficulty.value("eval_noise", iq)
 	var no_back := p.back_pass_barred()
+	var working := not any and working_man_up(p)
 	for a in p.attackers:
 		if a == h or a.out:
 			continue
+		if working and a == last_from:
+			continue   # the power play swings it on round the arc, never straight back
 		if not any and rng.randf() < overlook:
 			continue   # he doesn't see him this look
 		var lead := a.pos + a.vel * 0.3
@@ -515,7 +533,7 @@ func _best_pass(p: Play, rng: RandomNumberGenerator, own: float, need: float, an
 			if a == last_from:
 				v -= BACK_PASS_OK * 0.4 if q > own + BACK_PASS_OK else BACK_PASS
 			v -= PAIR_REPEAT * int(pairs.get(_pair(h, a), 0))
-			if passes >= PASSES_SOFT:
+			if passes >= PASSES_SOFT and p.man_up <= 0.0:
 				v -= PASS_TIRED * (passes - PASSES_SOFT + 1)
 			v += rng.randf() * 0.05 + rng.randfn(0.0, noise)
 		if v > best_v:

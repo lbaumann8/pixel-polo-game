@@ -38,6 +38,7 @@ var form: Array = []          # your seven's grades (PlayerForm.grade_team rows)
 var heaters: Array = []       # the ones whose form went up (HotReveal.heaters)
 var reveal: HotReveal
 var revealed := false         # the HOT reveal played: the result is already a strip
+var records_on := false       # a record celebration is waiting or playing: nothing else starts until it's done
 
 func _ready() -> void:
 	c = Game.career
@@ -72,9 +73,17 @@ func _celebrate_records() -> void:
 	if broke.is_empty() or s.get("records_shown", false) or Game.test_mode:
 		return
 	s["records_shown"] = true
+	records_on = true   # (taps wait: the HOT reveal never plays over it, it comes after)
 	await get_tree().create_timer(0.9).timeout
 	if is_inside_tree():
-		RecordShow.play(self, broke)
+		RecordShow.play(self, broke, _records_done)
+	else:
+		records_on = false
+
+## The record celebration is over: the summary takes taps again (TAP TO CONTINUE straight away).
+func _records_done() -> void:
+	records_on = false
+	t = maxf(t, _busy_for())
 
 ## The pixels behind the FINAL panel: yellow and white confetti for a win, a few blue ones
 ## drifting down for a loss. Seeded from the game, so the same result always looks the same.
@@ -113,7 +122,7 @@ func _on_input(ev: InputEvent) -> void:
 ## A tap (`pos` in canvas px): on FINAL, the HOT reveal if anyone heated up, else on to PLAYER
 ## DEVELOPMENT; during the reveal, skip it.
 func tap(_pos: Vector2 = Vector2.ZERO) -> void:
-	if done or t < _busy_for():
+	if done or records_on or t < _busy_for():
 		return
 	match stage:
 		Stage.FINAL:
@@ -147,7 +156,7 @@ func _draw_stage(ci: Control) -> void:
 	if stage == Stage.NEXT and revealed:
 		k = 1.0   # already a strip (the HOT reveal shrank it)
 	_draw_result(ci, sz, k)
-	if stage != Stage.NEXT and stage != Stage.HOT and t >= _busy_for():
+	if stage != Stage.NEXT and stage != Stage.HOT and t >= _busy_for() and not records_on:
 		_draw_hint(ci, sz)
 
 ## Where the FINAL panel sits, full size.

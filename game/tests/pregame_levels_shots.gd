@@ -1,10 +1,10 @@
 extends RefCounted
-## Screenshots of the three Pregame Presentation levels at their key moments in a real match screen
-## (the plain doors, Level 2's logo hall, Level 3's dark corridor and the flash).
+## Screenshots of the two Pregame Presentation levels at their key moments in a real match screen
+## (Level 1's logo hall, Level 2's dark corridor and the flash).
 ##   godot --path game -- --test pregame_levels_png <outdir>   (needs a window)
 
-const TIMES := {1: [0.3, 1.15, 2.3, 3.1, 4.2], 2: [0.3, 1.15, 2.3, 3.1, 4.2],
-	3: [0.0, 0.6, 1.2, 1.7, 2.1, 2.75, 3.15, 3.95, 4.3, 5.6]}
+const TIMES := {1: [0.3, 1.15, 2.3, 3.1, 4.2],
+	2: [0.0, 0.6, 1.2, 1.7, 2.1, 2.75, 3.15, 3.95, 4.3, 5.6]}
 
 static func run(runner, dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)

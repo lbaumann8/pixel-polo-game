@@ -30,8 +30,6 @@ func run(runner) -> void:
 # ------------------------------------------------------------------ helpers
 func _settled(seed_value: int, f: int, tag: String, defending: bool) -> Play:
 	var p: Play = r._center_play(seed_value, defending)
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.give_ball(PlaySetup._by_tag(p, tag))
 	p.select_formation(f)
 	return p

@@ -47,14 +47,125 @@ func _ready() -> void:
 	var to_end := Deck.button("SIM TO END", _sim_to_end, "danger", SIM_W, 22)
 	to_end.name = "SimToEnd"
 	buttons.add_child(to_end)
-	body.add_child(centered(buttons))
-	body.add_child(UI.spacer(0, 1))
+	body.add_child(centered(buttons))   # (no spacer under: the page fits its 270 with a card too)
 	Sfx.music("menu")
 
-## What your coaching decisions have riding on this game (CoachEvents), in a slim two-line strip
-## (the page keeps its PLAY and SIM): PROVE ME WRONG's wager in full, else the challenges and
-## their rewards, and who's suspended. null when there's nothing.
+const STRIP_W := 420   # the coaching strip's card: as slim as the old two lines of words
+const STRIP_H := 26
+
+## What your coaching decisions have riding on this game (CoachEvents), as a slim game card (the
+## page keeps its PLAY and SIM): who it's on (his face, or the team's logo), the goal, a bar
+## waiting to fill, and what a hit and a miss pay. Only who's suspended: a line of words.
+## null when there's nothing.
 func _coaching_panel() -> Control:
+	if not c.coach_pending.is_empty():
+		var e: Dictionary = c.coach_pending[0]
+		for x in c.coach_pending:
+			if String(x.get("k", "")) == "pmw":
+				e = x   # (PROVE ME WRONG's wager first: it changes the lineup)
+		var out := ""
+		for p in c.team().roster:
+			if p.is_suspended():
+				out = p.short_name().to_upper()
+		var more: int = c.coach_pending.size() - 1
+		var card := UI.canvas(STRIP_W, STRIP_H, func(ci): _draw_challenge(ci, e, more, out))
+		card.name = "ChallengeCard"
+		var p := navy_panel(card)
+		p.add_theme_stylebox_override("panel", UI.chunky(Deck.NAVY, UI.GOLD, false, false, 6, 1))
+		p.name = "CoachingChallenge"
+		return p
+	return _coaching_text()
+
+## The card: [face] TITLE / GOAL | 0 / N bar | ^ hit  v miss.
+func _draw_challenge(ci: CanvasItem, e: Dictionary, more: int, out: String) -> void:
+	var k := String(e.get("k", ""))
+	var t := c.team()
+	var pid := int(e.get("rep", -1)) if k == "susp" else int(e.get("pid", -1))
+	var p := t.find_id(pid) if k != "team" and k != "invest" else null
+	# who it's on: a framed face, or the team's logo for a team bet
+	var box := Rect2(2, 2, STRIP_H - 4, STRIP_H - 4)
+	ci.draw_rect(box.grow(2), UI.GOLD)
+	ci.draw_rect(box.grow(1), Deck.NAVY)
+	ci.draw_rect(box, Color("081650"))
+	if p != null:
+		var col: Array = Portrait.colors_ours(p, t)
+		ci.draw_texture_rect(Portrait.texture_zoomed(p, col[0], col[1], Vector2i(box.size)), box, false)
+	else:
+		TeamLogo.draw_in(ci, box.grow(-1), t)
+	# the title (small) and the goal (big)
+	var x := box.end.x + 8
+	var stat := String(e.get("stat", ""))
+	var n := int(e.get("n", 1)) if stat != "" else 1
+	var unit := String(ChallengeShow.UNITS.get(stat, ["", "WIN"])[1])
+	var goal := "WIN THE GAME"
+	var who := p.short_name().to_upper() if p != null else ""
+	if stat != "":
+		goal = "%s %d %s" % [who, n, unit]
+		if String(e.get("need", "")) == "win" or k == "result":
+			goal = "WIN + " + goal
+		elif k == "learn":
+			goal = "LOSE + " + goal
+	elif k == "susp":
+		goal = "%s STARTS" % who
+	elif k == "pmw":
+		goal = "WIN WITH %s" % who
+	var text_w := 168.0
+	var title := String(e.get("title", "COACHING CHALLENGE")).to_upper()
+	if bool(e.get("special", false)):
+		title = "SPECIAL: " + title
+	# more riding on it (dim), and who sits out (red): tags after the title
+	var tags: Array = []
+	if more > 0:
+		tags.append(["+%d MORE" % more, UI.DIM])
+	if out != "":
+		tags.append(["%s OUT" % out, Color("ff5a5a")])
+	var tags_w := 0.0
+	for tg in tags:
+		tags_w += Deck.text_w(String(tg[0]), 8, "caps") + 6.0
+	var shown := Deck.fit(title, text_w - tags_w, 8, "caps")
+	Deck.text(ci, x, 6, shown, 8, UI.ACCENT)
+	var tx := x + Deck.text_w(shown, 8, "caps")
+	for tg in tags:
+		tx += 6.0
+		Deck.text(ci, tx, 6, String(tg[0]), 8, tg[1])
+		tx += Deck.text_w(String(tg[0]), 8, "caps")
+	if Deck.text_w(goal, 16, "big") <= text_w:
+		Deck.text(ci, x, 17, goal, 16, UI.GOLD, "big")
+	else:
+		Deck.text(ci, x, 18, Deck.fit(goal, text_w, 8, "caps"), 8, UI.GOLD)
+	# the bar: one segment per goal (or one long one), empty until the game fills it
+	var bx := x + text_w + 8
+	var bw := 96.0
+	Deck.text(ci, bx, 6, ChallengeArt.count_text(stat, n), 8, UI.DIM)
+	ChallengeArt.bar(ci, bx - 1, 12, bw, n)
+	# what it pays: up a hit, down a miss (HOT star progress: the burning star)
+	var hit := ""
+	var miss := ""
+	if k == "pmw":
+		hit = "1.5X TEAM"
+		miss = "0.75X TEAM"
+	else:
+		if e.has("mult"):
+			hit = "%s XP" % CoachEvents.mx(float(e.mult))
+		elif e.has("xp"):
+			hit = "+%d XP" % int(e.xp)
+		elif e.has("coins"):
+			hit = "+%d{coin}" % int(e.coins)
+		if float(e.get("fail_mult", 0.0)) > 0.0:
+			miss = "%s XP" % CoachEvents.mx(float(e.fail_mult))
+	var hot_hit := k != "pmw" and e.has("hot_gain")   # (drawn as "+" and the burning HOT star)
+	var hot_miss := k != "pmw" and e.has("hot_loss")
+	var rows: Array = []
+	if hit != "" or hot_hit:
+		rows.append([hit, "up", hot_hit])
+	if miss != "" or hot_miss:
+		rows.append([miss, "down", hot_miss])
+	var y0 := 13.0 - (rows.size() - 1) * 6.0
+	for i in rows.size():
+		ChallengeArt.chip(ci, bx + bw + 10, y0 + i * 12.0, String(rows[i][0]), String(rows[i][1]), bool(rows[i][2]))
+
+## Only a suspension (no challenge): the slim two-line strip of words.
+func _coaching_text() -> Control:
 	var head := ""
 	var segs: Array = []   # the second line: [text, color], joined
 	var red := Color("ff5a5a")
@@ -99,7 +210,9 @@ const VENUE_TEXT_W := 284   # (inside its padding)
 ## home team's own: Career.venue_name) in the yellow big font, both centred. A name too long for
 ## one line in the big font wraps onto two; a neutral site says so.
 func _venue_bar(named: String) -> Control:
-	var v := UI.vbox(0)
+	var v: BoxContainer = UI.hbox(8) if tight else UI.vbox(0)   # (a coaching card below: one line, VENUE beside the name)
+	if tight:
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var p := navy_panel(v)
 	p.add_theme_stylebox_override("panel", UI.chunky(Deck.NAVY, UI.BORDER, false, false, 8, 2))   # (a slim bar)
 	p.name = "VenueBar"
@@ -107,13 +220,15 @@ func _venue_bar(named: String) -> Control:
 	p.custom_minimum_size = Vector2(VENUE_W, 0)
 	var head := UI.label("VENUE", 8, UI.ACCENT, "caps")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	v.add_child(head)
 	var name := UI.label("NEUTRAL SITE" if named == "" else named.to_upper(), 16, UI.GOLD, "big")
 	name.name = "Venue"
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if UI.text_width(name.text, 16, "big") > VENUE_TEXT_W:
+	var room := (STRIP_W - 16.0 - UI.text_width("VENUE", 8, "caps") - 8.0) if tight else float(VENUE_TEXT_W)   # (one line: the bar may grow to the card's width)
+	if UI.text_width(name.text, 16, "big") > room:
 		name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name.custom_minimum_size = Vector2(VENUE_TEXT_W, 0)
+		name.custom_minimum_size = Vector2(room, 0)
 	v.add_child(name)
 	return p
 

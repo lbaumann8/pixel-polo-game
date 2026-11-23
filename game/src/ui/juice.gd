@@ -9,7 +9,7 @@ const STAGGER := 0.035
 const MAX_DELAY := 0.25
 
 static func enabled() -> bool:
-	return not Game.test_mode and not bool(Game.settings.get("reduce_motion", false))
+	return not Game.test_mode and not Game.reduce_motion()
 
 ## Fades a control in from 96% size; i staggers a list (capped so long lists don't drag).
 static func enter(n: Control, i: int = 0) -> void:

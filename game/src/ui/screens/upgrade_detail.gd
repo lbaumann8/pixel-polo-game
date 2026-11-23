@@ -181,10 +181,14 @@ func _paint_tier(ci: Control, r: Rect2, mode: String, n: int) -> void:
 	var x := box.position.x + 6
 	var y := box.position.y
 	var tier: Array = VisualUpgrades.cat(cat_id()).tiers[n - 1]
-	Deck.shadow_text(ci, x, y + 13, "LEVEL %d" % n, 16, UI.GOLD if st != "LOCKED" else UI.DIM, "big")
-	var short: String = tier[2] if tier.size() > 2 else tier[0]   # (a name too long for the card)
-	Deck.text(ci, x, y + 26, Deck.fit(short, box.size.x - 11), 8, UI.TEXT if st != "LOCKED" else UI.DIM)
 	var sy := y + 39
+	if named():   # (the level's own name as the title, no LEVEL n)
+		Deck.shadow_text(ci, x, y + 13, String(tier[0]), 16, UI.GOLD if st != "LOCKED" else UI.DIM, "big", 0, box.size.x - 11)
+		sy = y + 32
+	else:
+		Deck.shadow_text(ci, x, y + 13, "LEVEL %d" % n, 16, UI.GOLD if st != "LOCKED" else UI.DIM, "big")
+		var short: String = tier[2] if tier.size() > 2 else tier[0]   # (a name too long for the card)
+		Deck.text(ci, x, y + 26, Deck.fit(short, box.size.x - 11), 8, UI.TEXT if st != "LOCKED" else UI.DIM)
 	match st:
 		"EQUIPPED":
 			_pill(ci, x, sy, "EQUIPPED", UI.GOLD, UI.INK)
@@ -200,6 +204,14 @@ func _paint_tier(ci: Control, r: Rect2, mode: String, n: int) -> void:
 			Deck.text(ci, at, sy, price, 8, col)
 			var coin := CreditCoin.height(16)
 			ci.draw_texture_rect(CreditCoin.texture(16), Rect2(Vector2(at + Deck.text_w(price) + CreditCoin.GAP, roundf(sy - 2 - coin * 0.5)), Vector2(coin, coin)), false)
+
+## Levels shown by their names alone, never "LEVEL n" (PREGAME PRESENTATION).
+func named() -> bool:
+	return cat_id() == "pregame"
+
+## Level `n`'s name in this category.
+func tier_name(n: int) -> String:
+	return String(VisualUpgrades.cat(cat_id()).tiers[n - 1][0])
 
 func _pill(ci: Control, x: float, y: float, t: String, fill: Color, ink: Color) -> void:
 	ci.draw_rect(Rect2(x, y - 5, Deck.text_w(t) + 6, 10), fill)
@@ -217,10 +229,10 @@ func _info() -> void:
 	var tier: Array = VisualUpgrades.cat(id).tiers[sel - 1]
 	var st := tier_state(sel)
 	info.add_child(para(String(UpgradeArt.TAGS[id]), UI.ACCENT, INFO_W - 12))
-	var worn := UI.label("WEARING LEVEL %d" % lk.worn(id), 8, UI.DIM, "caps")
+	var worn := UI.label("EQUIPPED: %s" % tier_name(lk.worn(id)) if named() else "WEARING LEVEL %d" % lk.worn(id), 8, UI.DIM, "caps")
 	worn.name = "Wearing"
 	info.add_child(worn)
-	var head := UI.label("LEVEL %d: %s" % [sel, tier[0]], 8, UI.GOLD, "caps")
+	var head := UI.label(String(tier[0]) if named() else "LEVEL %d: %s" % [sel, tier[0]], 8, UI.GOLD, "caps")
 	head.name = "LevelHead"
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.custom_minimum_size = Vector2(INFO_W - 12, 0)
@@ -233,7 +245,7 @@ func _info() -> void:
 	info.add_child(gap)
 	if st == "LOCKED":
 		info.add_child(UI.label("PREVIEW AVAILABLE", 8, UI.ACCENT, "caps"))
-	var pv := UI.button("PREVIEW AGAIN" if played else "PREVIEW LEVEL %d" % sel, play_level, "ghost", 0, 18)
+	var pv := UI.button("PREVIEW AGAIN" if played else ("PREVIEW" if named() else "PREVIEW LEVEL %d" % sel), play_level, "ghost", 0, 18)
 	pv.name = "DetailPreview"
 	info.add_child(pv)
 	info.add_child(_action(st))
@@ -249,7 +261,7 @@ func _action(st: String) -> Button:
 			b.text = "EQUIPPED"
 			b.disabled = true
 		"UNLOCKED":
-			b.text = "EQUIP LEVEL %d" % sel
+			b.text = "EQUIP" if named() else "EQUIP LEVEL %d" % sel
 		"LOCKED":
 			b.text = "UNLOCK LEVEL %d FIRST" % (lk.level(id) + 1)
 			b.disabled = true
@@ -279,7 +291,7 @@ func _act(st: String) -> void:
 	if why != "":
 		Game.toast(why, UI.WARN)
 		return
-	var what := "UNLOCK %s LEVEL %d?" % [VisualUpgrades.cat(id).name, n]
+	var what := "BUY %s?" % tier_name(n) if named() else "UNLOCK %s LEVEL %d?" % [VisualUpgrades.cat(id).name, n]
 	Game.dialog(what, "COST: %s\nYOU HAVE: %s" % [CreditCoin.tag(price), CreditCoin.tag(c.wallet())], [
 		["CANCEL", Callable(), "ghost"],
 		["CONFIRM", func(): do_buy(id), "primary"]])
@@ -289,7 +301,7 @@ func do_buy(id: String) -> void:
 	var why := Store.buy_tier(id)
 	if why == "":
 		Sfx.play("coins")
-		Game.toast("LEVEL %d UNLOCKED" % Store.looks.level(id), UI.GOLD)
+		Game.toast("%s UNLOCKED AND EQUIPPED" % tier_name(Store.looks.level(id)) if named() else "LEVEL %d UNLOCKED" % Store.looks.level(id), UI.GOLD)
 	else:
 		Game.toast(why, UI.WARN)
 

@@ -99,7 +99,7 @@ func _career_saves() -> void:
 func _dev_gate() -> void:
 	DevGate.simulate_release = true
 	r.check(not DevGate.try_unlock("8008"), "release: the developer code opens nothing")
-	for n in ["dev_settings", "dev_roster", "dev_test_lab", "attr_lab", "coin_lab", "elim_lab"]:
+	for n in ["dev_settings", "dev_roster", "dev_test_lab", "coin_lab", "elim_lab"]:
 		r.check(DevGate.route(n) == "settings", "release: %s can't be opened" % n)
 	r.check(DevGate.route("hub") == "hub" and DevGate.route("store") == "store", "release: normal screens open as before")
 	r.check(not AppConfig.multiplayer_enabled(), "release: multiplayer is off for v1.0")
@@ -311,7 +311,7 @@ func _config() -> void:
 	var o := ios + ".options"
 	var excl := String(ex.get_value(ios, "exclude_filter", ""))
 	r.check(not Array(excl.split(",")).map(func(x): return x.strip_edges()).has("addons/*"), "iOS exports keep runtime plugins (addons/godot-iap, addons/admob)")
-	r.check(int(ex.get_value(o, "application/targeted_device_family", -1)) == 0, "iPhone app")
+	r.check(int(ex.get_value(o, "application/targeted_device_family", -1)) == 2, "universal app: iPhone and iPad")
 	r.check(String(ex.get_value(o, "application/min_ios_version", "0")).to_float() >= 15.0, "iOS 15 or later (the IAP plugin's minimum)")
 	r.check(String(ex.get_value(o, "application/bundle_identifier", "")) != "", "a bundle identifier is set")
 	r.check(String(ex.get_value(o, "application/additional_plist_content", "")).contains("ITSAppUsesNonExemptEncryption"), "export compliance answered in Info.plist")

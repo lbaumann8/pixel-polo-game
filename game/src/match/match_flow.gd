@@ -4,10 +4,15 @@ extends RefCounted
 ## they shoot you're the keeper), quarter breaks, a penalty shootout if it's level after four.
 ## Pure logic: MatchScreen shows each phase and calls the *_done() methods; tests call them
 ## directly.
+##
+## The shootout (Shootout): level after the fourth, the break after it becomes the shootout's
+## line-up (shootout_intro: both orders, the coin toss), and the
+## next break_done() starts the kicks. Every kick is a live 5 m penalty with only the taker and
+## the keeper in the water: yours an ATTACK, theirs a DEFENSE with you in goal, as their penalties
+## in the game are. attack_done / defense_done count it and set up the next, or full time.
 
-enum Phase { SPRINT, ATTACK, DEFENSE, BREAK, SHOOTOUT_THEM, FINAL, THEIR_SHOT }
+enum Phase { SPRINT, ATTACK, DEFENSE, BREAK, FINAL }
 
-const SHOOTOUT_ROUNDS := 5
 const SWIM_IN_TIME := 0.0     # clock taken off while a half-court attack sets up (off: the clock only runs with play)
 const OPP_THINK := 0.4        # their ball carrier looks for a pass or a shot this often
 const OPP_REACT := Vector2(0.1, 0.35)
@@ -24,9 +29,13 @@ var rng: RandomNumberGenerator
 var state: MatchState
 var phase: int = Phase.SPRINT
 var play: Play = null
-var opp: Dictionary = {}          # their shootout penalty: {shooter, from, penalty, lines}
 var next_kind: int = Play.Kind.HALF_COURT
-var shootout_round := 0
+## The shootout's kicking orders, [yours, theirs] (Shootout.order: the first five kick, in turn).
+var so_order := [[], []]
+## The match screen's round cards: after each pair of kicks (both sides level, the shootout not
+## settled) the flow waits in a BREAK (shootout_break) until break_done() starts the next pair.
+## Off for everything else (SimFinish, the tests' drivers): the kicks run straight on.
+var so_breaks := false
 var events: Array[Dictionary] = []   # for the screen: sounds and banners
 var play_no := 0                     # possessions so far: with event_no, each event's occurrence (MatchState.once)
 var event_no := 0
@@ -78,6 +87,7 @@ var keeper_out := false          # he came out for a ball thrown past their cent
 ## (their_half), from their first half (their_log), and that's the second half's.
 var scored_by := [{"centre": 0, "outside": 0}, {"centre": 0, "outside": 0}]   # [yours, theirs]: goals and exclusions drawn
 var their_drop: int = DefenseFormation.DEFAULT_DROP
+var scout_drop := -1   # SECRET: the drop that suits your defence against them (DropCall.scouted_drop)
 var their_first_drop: int = DefenseFormation.DEFAULT_DROP   # ...the first half's, kept
 var their_half := {}                 # their halftime decision (DropCall.halftime), once made
 var their_log := DropCall.new_log()  # their defence's first half: your attack against it
@@ -104,6 +114,7 @@ func _init(p_us: PoloTeam, p_them: PoloTeam, seed_value: int, minutes: float, p_
 	PoloTeam.clear_rolls(them)
 	their_drop = DropCall.scout(them, us)   # their game plan: your roster scouted against theirs
 	their_first_drop = their_drop
+	scout_drop = DropCall.scouted_drop(us, them)   # (secret: the drop that beats them, SCOUT_BOOST)
 
 # ------------------------------------------------------------------ sprint
 ## Their sprinter's speed in m/s; the screen races your taps against it.
@@ -117,8 +128,7 @@ static func sprint_speed_of(team: PoloTeam, r: RandomNumberGenerator) -> float:
 	for p: PoloPlayer in team.starters().slice(1):
 		if best == null or p.speed > best.speed:
 			best = p
-	var jet := Sprint.JET_BONUS if Traits.has(best, "jet") else 0.0
-	return (lerpf(2.4, 3.2, best.speed / 100.0) + jet) * r.randf_range(0.95, 1.05)
+	return lerpf(2.4, 3.2, best.speed / 100.0) * r.randf_range(0.95, 1.05)
 
 func sprint_done(we_won: bool) -> void:
 	var mu := carry_man_up
@@ -140,13 +150,13 @@ func _note_carry(side: int, outcome: String) -> void:
 	carry_man_up = {}
 	if play == null or play.kind == Play.Kind.PENALTY or state.in_shootout or outcome == "goal":
 		return
-	if play.man_up > 0.0 and play.excl_player != null:
+	if play.man_up > 0.0 and play.excl_player != null and not play.perm_on():   # (playing short isn't carried: every possession sets it up again)
 		carry_man_up = {"side": side, "secs": play.man_up, "who": play.excl_player}
 
 # ------------------------------------------------------------------ attack
 ## `snap`: where everybody was when we won the ball (Play.snapshot), for a counter.
 func _start_attack(kind: int, snap: Dictionary = {}) -> void:
-	if kind == Play.Kind.PENALTY and state.in_shootout:
+	if kind == Play.Kind.PENALTY and state.in_shootout and not snap.has("shootout"):
 		snap = {"shootout": true}   # just your shooter and their keeper
 	play = _possession(us, them, kind, snap)
 	_appeared(play)
@@ -234,8 +244,9 @@ func _their_halftime() -> void:
 ## Your call on the formation bar (CALL DROP: your gameplan's drop): only while you're defending
 ## (their attack) at even strength, once a possession, and only PRESS or your gameplan's drop.
 func select_formation(f: int) -> bool:
-	if phase != Phase.DEFENSE or play == null or play.over or not play.defending or play.man_up > 0.0:
-		return false   # (a 6 on 5: its own defence, nothing to call)
+	if phase != Phase.DEFENSE or play == null or play.over or not play.defending or play.man_up > 0.0 \
+			or play.attack_short():
+		return false   # (a 6 on 5, or their 5 on 6: its own defence, nothing to call)
 	if not f in user_formations():
 		return false
 	return play.select_formation(f)
@@ -360,10 +371,12 @@ func _collect(side: int) -> void:
 	play.events.clear()
 
 func _count(e: Dictionary, side: int) -> void:
+	if state.in_shootout:
+		return   # (the shootout's kicks are its own record, MatchState.kicks: never the box score's)
 	match String(e.k):
 		"shot":
 			state.shots[side] += 1
-			if e.get("by") != null and not state.in_shootout:
+			if e.get("by") != null:
 				state.shot_by[side].append(e.by)
 		"save":
 			state.saves[1 - side] += 1
@@ -400,8 +413,9 @@ func _is_centre(who: PoloPlayer) -> bool:
 				return a.tag == "C"
 	return false
 
-## A personal foul for `p` of side `team_side` (0 yours): an exclusion or a penalty foul he
-## committed, counted once (the event's own occurrence). Two: FOUL TROUBLE. ROLL_AT: he's ROLLED,
+## An exclusion committed by `p` of side `team_side` (0 yours), counted once (the event's own
+## occurrence); a penalty foul counts as one too (and is called one). Ordinary fouls are unlimited
+## and never counted. Two exclusions: FOUL TROUBLE. ROLL_AT (three): he's ROLLED,
 ## out for the rest of the game; his replacement (PoloTeam.starters' pick: the bench, by position)
 ## plays from the next possession, or from the end of the man-up if he's sitting it out now.
 func _personal_foul(p: PoloPlayer, team_side: int) -> void:
@@ -419,6 +433,25 @@ func _personal_foul(p: PoloPlayer, team_side: int) -> void:
 			if not before.has(q):
 				sub = q
 		events.append({"k": "rolled", "p": p, "side": team_side, "sub": sub})
+
+## DEV (PLAYING SHORT tests): side `team_side` (0 yours) has men ROLLED (three exclusions each, on
+## the record) until it has only six it can play, keeper included: the bench first, then the
+## starters from the end of the lineup, never the last keeper.
+func play_short(team_side: int) -> void:
+	var team: PoloTeam = us if team_side == 0 else them
+	var order: Array = team.roster.filter(func(q: PoloPlayer): return not team.starters().has(q))
+	var st: Array = team.starters()
+	st.reverse()
+	order.append_array(st)
+	for q: PoloPlayer in order:
+		var left: Array = team.roster.filter(func(r: PoloPlayer): return r.is_available())
+		if left.size() <= PoloTeam.STARTERS - 1:
+			break
+		var keepers := left.filter(func(r: PoloPlayer): return r.is_keeper())
+		if not q.is_available() or (q.is_keeper() and keepers.size() <= 1):
+			continue
+		q.rolled = true
+		state.pf[q.id] = MatchState.ROLL_AT
 
 ## Who took part this possession, both sides (the box score's "played").
 func _appeared(pl: Play) -> void:
@@ -438,10 +471,7 @@ func attack_done() -> void:
 	gk_memory = play.gk_memory   # (their keeper remembers where your shots went)
 	var outcome := String(r.get("outcome", ""))
 	if in_shootout():
-		if outcome == "goal":
-			state.shootout[0] += 1
-		phase = Phase.SHOOTOUT_THEM
-		opp = _their_penalty()
+		_kick_done(0, outcome == "goal")
 		return
 	var their_kind := Play.Kind.HALF_COURT
 	var snap := {}
@@ -461,7 +491,7 @@ func attack_done() -> void:
 				state.pen_drawn_by[0].append(r.fouled)
 			if first and r.get("fouled_by") != null:
 				state.pen_by[1].append(r.fouled_by)
-				_personal_foul(r.fouled_by, 1)
+				_personal_foul(r.fouled_by, 1)   # (a penalty foul counts as an exclusion)
 			_start_attack(Play.Kind.PENALTY)
 			return
 		"steal", "turnover", "save":
@@ -493,6 +523,7 @@ func _start_defense(kind: int, snap: Dictionary = {}) -> void:
 	play = _possession(them, us, kind, snap)
 	play.home_keeper = home
 	play.defending = true
+	play.scout_drop = scout_drop
 	_appeared(play)
 	play.set_level(Difficulty.TEAMMATES)  # your defenders are yours: the same at every difficulty
 	play.cpu_level = level                # (their shots' pace: Difficulty.cpu_shot_speed)
@@ -560,7 +591,7 @@ func _tick_opp(dt: float) -> void:
 	var quarter_left := INF if p.kind == Play.Kind.PENALTY else state.clock
 	var at_buzzer := quarter_left <= OffenseAI.FINAL
 	opp_ai.quarter_left = quarter_left
-	var pace := opp_tempo(p)
+	var pace := opp_tempo(p) * Difficulty.cpu_pass_tempo(brain_level)   # (quicker ball movement with the difficulty)
 	opp_ai.pace = pace
 	var hold := 0.5 if p.kind == Play.Kind.PENALTY else Difficulty.value("hold", brain_level) * pace
 	if opp_ai.quick_shot(p):
@@ -703,6 +734,9 @@ func dive(y: float) -> void:
 func defense_done() -> void:
 	var r := play.result
 	var outcome := String(r.get("outcome", ""))
+	if in_shootout():
+		_kick_done(1, outcome == "goal")
+		return
 	next_kind = Play.Kind.HALF_COURT
 	var snap := {}
 	var first := state.once("%d:end" % play_no)
@@ -719,7 +753,7 @@ func defense_done() -> void:
 				state.pen_drawn_by[1].append(r.fouled)
 			if first and r.get("fouled_by") != null:
 				state.pen_by[0].append(r.fouled_by)
-				_personal_foul(r.fouled_by, 0)
+				_personal_foul(r.fouled_by, 0)   # (a penalty foul counts as an exclusion)
 			_start_defense(Play.Kind.PENALTY)
 			return
 		"steal", "turnover", "save":
@@ -745,29 +779,75 @@ func auto_defense(keeper_skill: float, limit: float = 90.0) -> float:
 	events.clear()
 	return t
 
-# ------------------------------------------------------------------ the shootout: their penalties
-## Their shootout penalty has been read. You're in goal for it.
-func their_ball_done() -> void:
-	if opp.get("shot", false) and duel == null:
-		duel = KeeperDuel.new().setup(opp.shooter, us.keeper(), opp.from, 0.0, rng, level, true)
-		duel.home = home
-		phase = Phase.THEIR_SHOT
+# ------------------------------------------------------------------ the shootout
+## Level after the fourth: both kicking orders (Shootout.order) and the coin toss. The match
+## stays in the BREAK (the line-up: shootout_intro) until break_done() starts the kicks.
+func _setup_shootout() -> void:
+	state.in_shootout = true
+	state.shootout = [0, 0]
+	state.kicks = [[], []]
+	state.so_first = rng.randi() % 2
+	so_order = [Shootout.order(us), Shootout.order(them)]
 
-## The shootout duel is over and its banner has been shown.
-func duel_done() -> void:
-	var d := duel
-	duel = null
-	if d.outcome == "goal":
-		state.shootout[1] += 1
-	_shootout_next()
+## The shootout's line-up is up: orders set, no kick taken yet.
+func shootout_intro() -> bool:
+	return phase == Phase.BREAK and state.in_shootout and state.kicks_taken() == [0, 0]
 
-## Tests and autoplay: the bot keeper plays the duel. skill 0..1 (see KeeperDuel.bot).
-func auto_duel(skill: float) -> String:
-	var brng := RandomNumberGenerator.new()
-	brng.seed = rng.randi()
-	return duel.auto(skill, brng)
+## Any of the shootout's breaks: the line-up, or a round card between pairs (so_breaks).
+func shootout_break() -> bool:
+	return phase == Phase.BREAK and state.in_shootout
 
-# ------------------------------------------------------------------ breaks, shootout
+## The pairs both sides have finished (the round cards' count: 0 at the line-up).
+func rounds_done() -> int:
+	var k := state.kicks_taken()
+	return mini(int(k[0]), int(k[1]))
+
+## Whose kick is next (0 yours, 1 theirs), and who takes it.
+func kick_side() -> int:
+	return Shootout.turn(state.kicks_taken(), state.so_first)
+
+func kick_taker(side: int) -> PoloPlayer:
+	return Shootout.taker(so_order[side], state.kicks_taken()[side])
+
+## The kick being taken now (or next): {side, taker, round, sudden (death), win, lose}
+## (Shootout.stakes: what a goal or a miss would do).
+func kick_info() -> Dictionary:
+	var side := kick_side()
+	var taken := state.kicks_taken()
+	var rnd := Shootout.round_of(int(taken[side]))
+	var out := {"side": side, "taker": kick_taker(side), "round": rnd, "sudden": Shootout.sudden_death(rnd)}
+	out.merge(Shootout.stakes(state.shootout, taken, side))
+	return out
+
+## Does `side`'s kick, going in now (before _kick_done counts it), win the shootout? (GoalShow's
+## "winner".)
+func kick_wins(side: int) -> bool:
+	return in_shootout() and kick_side() == side and bool(Shootout.stakes(state.shootout, state.kicks_taken(), side).win)
+
+## A kick's over (its banner shown): counted, then the next, or full time.
+func _kick_done(side: int, goal: bool) -> void:
+	(state.kicks[side] as Array).append(goal)
+	if goal:
+		state.shootout[side] += 1
+	_next_kick()
+
+func _next_kick(from_break := false) -> void:
+	var taken := state.kicks_taken()
+	if Shootout.decided(state.shootout, taken):
+		phase = Phase.FINAL
+		return
+	if so_breaks and not from_break and int(taken[0]) == int(taken[1]) and int(taken[0]) > 0:
+		play = null
+		phase = Phase.BREAK   # a pair done: the round card (shootout_break), break_done() goes on
+		return
+	var side := kick_side()
+	var snap := {"shootout": true, "taker": kick_taker(side)}
+	if side == 0:
+		_start_attack(Play.Kind.PENALTY, snap)
+	else:
+		_start_defense(Play.Kind.PENALTY, snap)
+
+# ------------------------------------------------------------------ breaks
 func _quarter_end() -> void:
 	if state.quarter == 2 and not state.in_shootout and half_stats.is_empty():
 		half_stats = opp_stats()   # the first half, frozen: nothing after Q2 changes it
@@ -782,43 +862,15 @@ func break_done() -> void:
 		state.next_quarter()
 		phase = Phase.SPRINT
 		return
-	if state.tied():
-		state.in_shootout = true
-		shootout_round = 0
-		_start_attack(Play.Kind.PENALTY)
+	if state.in_shootout:
+		_next_kick(true)      # the line-up's (or a round card's) done: the next kick
+	elif state.tied():
+		_setup_shootout()     # the line-up (shootout_intro): still a break
 	else:
 		phase = Phase.FINAL
 
 func in_shootout() -> bool:
 	return state.in_shootout and phase != Phase.FINAL
-
-## Their penalty in the shootout: a card to set it up, then you're in goal for it.
-func _their_penalty() -> Dictionary:
-	var shooter := OppSim._pick_shooter(them, rng)
-	return {"shot": true, "penalty": true, "shooter": shooter, "from": Vector2(Geo.LENGTH - Geo.FIVE_M, Geo.GOAL_Y),
-		"tone": "neutral", "lines": ["%s STEPS UP..." % shooter.tag()]}
-
-func _shootout_next() -> void:
-	shootout_round += 1
-	if shootout_decided(state.shootout[0], state.shootout[1], shootout_round):
-		phase = Phase.FINAL
-	else:
-		_start_attack(Play.Kind.PENALTY)
-
-## Is the shootout over at `a` - `b` (yours - theirs) after `rounds` full rounds? Within
-## SHOOTOUT_ROUNDS only once one side can't be caught; after them, sudden death.
-static func shootout_decided(a: int, b: int, rounds: int) -> bool:
-	if rounds >= SHOOTOUT_ROUNDS:
-		return a != b
-	var left := SHOOTOUT_ROUNDS - rounds
-	return a > b + left or b > a + left
-
-## Their shootout penalty is in (the duel, before duel_done counts it): does it win them the
-## game? Yours never can: they always take theirs after it.
-func their_penalty_wins() -> bool:
-	var a: int = state.shootout[0]
-	var b: int = state.shootout[1] + 1
-	return b > a and shootout_decided(a, b, shootout_round + 1)
 
 func result_text() -> String:
 	var w := state.winner()

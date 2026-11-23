@@ -323,6 +323,11 @@ const HUB_TIP := "Your Dynasty Hub: program, news, records and more"
 const HUB_HINT := "CLICK HERE TO VIEW YOUR DYNASTY HUB!"
 const HUB_ARROW := ["....#..", "....##.", "#######", "....##.", "....#.."]   # a white arrow, 7 x 5
 const HUB_TAB_W := 88       # (264 x 33 at 1440 x 810)
+## The tab's width: HUB_TAB_W, or wider when a LANGUAGE's label needs it (it grows to the left,
+## along the card's bottom edge, so the label is never cut or squeezed).
+static func hub_tab_w() -> float:
+	return maxf(float(HUB_TAB_W), ceilf(Deck.text_w(HUB_LABEL)) + 4.0 + 7.0 + 12.0)
+
 const HUB_TAB_H := 12       # rows from the card's bottom edge (shared) to the tab's own bottom edge
 const HUB_FILL := {"normal": Color("0b1d5c"), "hover": Color("15297a"), "down": Color("081648")}   # Deck.NAVY, lit, sunk
 const HUB_TAB_FILL := {"normal": Color("3b7bff"), "hover": Color("4f8bff"), "down": Color("1f52c9")}   # the nav buttons' (_light)
@@ -423,7 +428,7 @@ func _open_hub() -> void:
 ## 1 px shadow. Pressed: no shadow, the whole tab 1 right and 2 down, as the card goes.
 func _hub_tab() -> Button:
 	var t := _hub_button("HubTab")
-	var w := float(HUB_TAB_W)
+	var w := hub_tab_w()
 	var h := float(HUB_TAB_H)
 	t.anchor_left = 1.0
 	t.anchor_right = 1.0
@@ -485,7 +490,7 @@ func _hub_hint(b: Control) -> void:
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	# beside the tab, level with its face
-	hint.offset_right = -HUB_TAB_W - 2.0
+	hint.offset_right = -hub_tab_w() - 2.0
 	hint.offset_left = hint.offset_right - tw - 5.0
 	hint.offset_top = floorf((HUB_TAB_H - bh) * 0.5)
 	hint.offset_bottom = hint.offset_top + bh
@@ -894,7 +899,7 @@ func _nav() -> Control:
 	h.add_child(back)
 	var hurt := c.team().roster.filter(func(p: PoloPlayer): return p.is_injured()).size()
 	var ups := c.team().roster.filter(func(p: PoloPlayer): return p.tokens > 0).size()
-	# COACHING is the gameplan and recruiting screen (facilities and staff are under MORE / Training)
+	# COACHING is the gameplan and recruiting screen
 	# after the season there's no practice to plan: the roster cuts take its place
 	var middle: Array = ["TRAINING", "training"]
 	if c.in_offseason():
@@ -918,7 +923,7 @@ func _nav() -> Control:
 			# INJURY ACTIVE: ADJUST PRACTICE? while anyone's hurt: a reminder that opens Training,
 			# nothing more (no practice to plan after the season, so no TRAINING and no banner).
 			# Answered for the week once Training is opened or RECOVERY is the focus.
-			injury_notice = Deck.nav_injury_notice(b, func(): _open_nav("training"))
+			injury_notice = Deck.nav_injury_notice(b, _injury_tapped)
 		if (scr == "coaching" or (scr == "recruiting" and _eliminated())) and c.new_recruits and not _quiet():
 			# NEW RECRUITS AVAILABLE: until Recruiting is opened (Recruiting.seen_new)
 			Deck.nav_recruits_notice(b, not c.recruits_popped)
@@ -940,6 +945,14 @@ func _open_nav(scr: String) -> void:
 		Game.goto("recruiting", {"tab": "MARKET"})   # (the market itself: no OPEN RECRUITING on the way)
 		return
 	Game.goto(scr)
+
+## The injury banner: Training, answered for the week. The very first tap (per player) plays LEARN
+## WP's TRAINING walkthrough first, SKIP-able, +2 Polo Points if finished (LearnWP.offer_training_tour).
+func _injury_tapped() -> void:
+	c.injury_seen = _week_key()
+	if LearnWP.offer_training_tour():
+		return
+	_open_nav("training")
 
 ## DISABLE COACHING REMINDERS (Settings): no injury, new recruits or Dynasty Hub callouts.
 func _quiet() -> bool:
@@ -1056,7 +1069,7 @@ func _deadline_warning() -> bool:
 
 ## NEXT SEASON: says what happens (seniors leave, your signings join, cuts if it's over the cap),
 ## then runs the roster transition (Career.end_week). That transition closes recruiting: with
-## anything unresolved (Recruiting.deadline) the FINAL RECRUITING WARNING comes first, RETURN TO
+## anything unresolved (Recruiting.deadline) and signing slots still open, the FINAL RECRUITING WARNING comes first, RETURN TO
 ## RECRUITING (nothing changed) or CONTINUE TO OFFSEASON (the transition, as ever).
 func _next_season() -> void:
 	if busy or _process_queue() or c.game_over or Game.open_upgrades():
@@ -1069,7 +1082,8 @@ func _next_season() -> void:
 		Game.save_career()
 		Game.goto("hub", {}, false)
 	var d := Recruiting.deadline(c)
-	if bool(d.issues):
+	# a full class (every signing slot used) has nothing left to do in recruiting: no warning
+	if bool(d.issues) and int(d.slots) > 0:
 		Game.dialog("FINAL RECRUITING WARNING", "You are about to close the recruiting period.\n\n" + Recruiting.deadline_text(d) +
 			"\n\nUnsigned recruits from this class will no longer be available after the recruiting period ends. Your %d signed recruit%s join as freshmen." % [
 			c.incoming.size(), "" if c.incoming.size() == 1 else "s"], [

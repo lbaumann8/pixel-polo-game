@@ -825,17 +825,19 @@ func _numbers() -> Control:
 	var cols_def := stat_cols(p)
 	v.add_child(UI.canvas(0, 40, func(ci: Control):
 		var w := ci.size.x
-		var first := 76.0
-		var cw := floorf((w - first) / cols_def.size())
-		for i in cols_def.size():
-			Deck.ctext(ci, Rect2(first + i * cw, 1, cw, 10), cols_def[i][0], 8, CYAN)
 		var rows := [["THIS SEASON", p.stats], ["CAREER", p.totals]]
+		var lay := stat_layout(w, cols_def, rows.map(func(rw): return String(rw[0])))
+		var first: float = lay.first
+		var xs: Array = lay.xs
+		var cws: Array = lay.cws
+		for i in cols_def.size():
+			Deck.ctext(ci, Rect2(xs[i], 1, cws[i], 10), cols_def[i][0], 8, CYAN)
 		for r in rows.size():
 			var y := 12.0 + r * 14.0
 			ci.draw_rect(Rect2(0, y, w, 1), Color(Deck.EDGE, 0.45))   # a thin line over each row
-			Deck.text(ci, 4, y + 7.5, rows[r][0], 8, UI.ACCENT)
+			Deck.text(ci, 4, y + 7.5, rows[r][0], 8, UI.ACCENT, "caps", 0, first - 6.0)
 			for i in cols_def.size():
-				Deck.ctext(ci, Rect2(first + i * cw, y + 1, cw, 13), stat_text(rows[r][1], cols_def[i][1]), 8, UI.TEXT)))
+				Deck.ctext(ci, Rect2(xs[i], y + 1, cws[i], 13), stat_text(rows[r][1], cols_def[i][1]), 8, UI.TEXT)))
 	if not p.awards.is_empty():
 		var aw := UI.label("AWARDS  -  " + ", ".join(p.awards.slice(maxi(0, p.awards.size() - 2))), 8, UI.GOLD, "caps")
 		aw.clip_text = true
@@ -857,6 +859,38 @@ func _numbers() -> Control:
 	cv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cv)
 	return navy_panel(v)
+
+## The stats table's columns in a width w: the row names' column (76, or what a LANGUAGE's row
+## names need, up to 40%), then the headings. Equal columns while every heading fits its share (as
+## English always does); otherwise each column gets what its heading needs and the spare is shared,
+## or, short of room, each its part of what there is, so a long heading doesn't shrink alone.
+static func stat_layout(w: float, cols_def: Array, row_names: Array) -> Dictionary:
+	var first := 76.0
+	for rn in row_names:
+		first = maxf(first, Deck.text_w(String(rn)) + 10.0)
+	first = minf(first, floorf(w * 0.4))
+	var room := w - first
+	var n := cols_def.size()
+	var want: Array = []
+	var total := 0.0
+	var fits := true
+	for cd in cols_def:
+		var ww := Deck.text_w(String(cd[0])) + 4.0
+		want.append(ww)
+		total += ww
+		if ww > floorf(room / n):
+			fits = false
+	var xs: Array = []
+	var cws: Array = []
+	var x := first
+	for k in n:
+		var cw := floorf(room / n)
+		if not fits:
+			cw = floorf(float(want[k]) + (room - total) / n) if total <= room else floorf(room * float(want[k]) / total)
+		xs.append(x)
+		cws.append(cw)
+		x += cw
+	return {"first": first, "xs": xs, "cws": cws}
 
 ## The table's columns by position: [heading, stat key].
 static func stat_cols(q: PoloPlayer) -> Array:

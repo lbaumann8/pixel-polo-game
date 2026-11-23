@@ -26,6 +26,8 @@ func run(runner) -> void:
 	print("formations: the pistons")
 	_piston(F.FOUR_FIVE, "4", "5")
 	_piston(F.THREE_FOUR, "3", "4")
+	_drop_side(F.FOUR_FIVE)
+	_drop_side(F.THREE_FOUR)
 	print("formations: ordinary fouls")
 	_fouls()
 	print("formations: centre entries and the dropper")
@@ -42,8 +44,6 @@ func run(runner) -> void:
 ## `f` picked (-1: left on PRESS, unpicked). Nobody drives.
 func _settled(seed_value: int, f: int = -1, tag: String = "3", defending := true) -> Play:
 	var p: Play = r._center_play(seed_value, defending)
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.give_ball(PlaySetup._by_tag(p, tag))
 	if f >= 0:
 		p.select_formation(f)
@@ -570,6 +570,36 @@ func _piston(f: int, t1: String, t2: String) -> void:
 		min_gap = minf(min_gap, changes[i] - changes[i - 1])
 	r.check(changes.size() >= 2 and min_gap >= DefenseFormation.PISTON_COMMIT - 0.02,
 		"%s: quick passing, the pistons change at most every %.2f s (%d changes, closest %.2f s)" % [name, DefenseFormation.PISTON_COMMIT, changes.size(), min_gap])
+
+## Where the piston drop's dropper sets up, in real play, the ball with every perimeter man in turn,
+## for your defence and the computer's (turned round): 4-5 DROP, never round on the far side of the
+## centre from his own man; 3-4 DROP, always straight out in front of him (never up beside him).
+func _drop_side(f: int) -> void:
+	var name: String = DefenseFormation.NAMES[f]
+	for defending in [true, false]:
+		var n := {"frames": 0, "bad": 0, "worst": 0.0}   # (a lambda's ints are copies: a dictionary is shared)
+		for tag in ["1", "2", "3", "4", "5"]:
+			var p := _settled(760 + f + int(tag) * 3, f, tag, defending)
+			_steps(p, 4.0, func():
+				var dr := p.f_dropper
+				var c := _a(p, "C")
+				if dr == null or c == null or dr.duty != D.DROP:
+					return
+				var m := _a(p, dr.dtag)
+				n.frames += 1
+				var off := dr.fspot.y - c.pos.y
+				if f == F.THREE_FOUR:
+					if absf(off) > 0.05 or dr.fspot.x >= c.pos.x:
+						n.bad += 1
+						n.worst = maxf(n.worst, absf(off))
+				else:
+					var side := signf(m.home.y - c.home.y)
+					if side != 0.0 and off * side < -0.05:
+						n.bad += 1
+						n.worst = maxf(n.worst, absf(off)))
+		var who := "your defence" if defending else "the computer's"
+		var rule := "straight out in front of the centre" if f == F.THREE_FOUR else "on his own man's side of the centre"
+		r.check(n.frames > 0 and n.bad == 0, "%s (%s): the dropper sets up %s (%d frames set, %d off, worst %.2f m)" % [name, who, rule, n.frames, n.bad, n.worst])
 
 # ------------------------------------------------------------------ 7. fouls
 func _fouls() -> void:

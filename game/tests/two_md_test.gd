@@ -70,7 +70,6 @@ func _sums() -> void:
 ## His Defense set to `v` (a DEV Recruit's, past 10).
 static func _set_dfn(p: PoloPlayer, v: float) -> void:
 	p.dev_recruit = "blake" if v > Attributes.MAX else ""
-	p.trait_id = ""
 	Attributes.set_ceiling(p, "dfn", maxf(v, Attributes.ceiling(p, "dfn")))
 	Attributes.set_value(p, "dfn", v)
 

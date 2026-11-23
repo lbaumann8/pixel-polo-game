@@ -13,6 +13,11 @@ extends Control
 ## while the door covers it. Display only: nothing here reads or writes anything but the team.
 ##   Reduce motion: the same picture, no drop, shake, wipes or roll (it simply lifts away).
 ##   Tests (Game.test_mode): no door, straight to the page, unless a test asks for it.
+## The sound is a giant steel vault door, cued from this timeline so it moves with the picture
+## (tools/gen_audio.py renders each to these exact lengths: re-render them if T_LAND, ROLL or
+## RETRACT change): garage_drop as it falls, garage_slam as it lands, garage_open for the whole
+## roll up (its motor and gears follow the door's speed), garage_stop as it reaches the housing
+## (its second latch as the housing leaves). A skip fades whatever is still moving.
 
 signal finished
 
@@ -58,7 +63,7 @@ var t := 0.0
 var loaded := false          # the Scout screen is under the door
 var done := false
 var go_screen := true        # load the Scout screen (tests can show the door alone)
-var _sounds := {}
+var _sounds := {}            # sound name -> t it was cued at (one each per door)
 
 var clip: Control            # the door's opening: everything on the door is clipped to it
 var face: Control            # the door itself, slid up through `clip`
@@ -86,7 +91,7 @@ static func scout(motion_override: Variant = null) -> void:
 	if opp == null or Game.overlay == null or (Game.test_mode and motion_override == null):
 		Game.goto("scout")
 		return
-	var with_motion: bool = (not bool(Game.settings.get("reduce_motion", false))) if motion_override == null else bool(motion_override)
+	var with_motion: bool = (not Game.reduce_motion()) if motion_override == null else bool(motion_override)
 	play(Game.overlay, opp, with_motion)
 
 ## Developer Mode's PREVIEW SCOUT GARAGE ANIMATION: the very same door, timing and skip, over
@@ -101,7 +106,7 @@ static func preview(motion_override: Variant = null) -> ScoutReveal:
 	var opp: PoloTeam = ScoutScreen.next_opponent(Game.career)
 	if opp == null:
 		opp = League.make_team(1)
-	var with_motion: bool = (not bool(Game.settings.get("reduce_motion", false))) if motion_override == null else bool(motion_override)
+	var with_motion: bool = (not Game.reduce_motion()) if motion_override == null else bool(motion_override)
 	return play(Game.overlay, opp, with_motion, false)
 
 static func play(parent: Node, opp: PoloTeam, with_motion: bool = true, load_screen: bool = true) -> ScoutReveal:
@@ -164,6 +169,11 @@ func _build() -> void:
 	frame.draw.connect(_draw_frame)
 	add_child(frame)
 	resized.connect(_place)
+	# a door's sound never stacks on the last one's tail (pressed again straight after)
+	for n in ["garage_drop", "garage_open", "garage_stop", "garage_slam"]:
+		Sfx.stop(n, 0.05)
+	if motion:
+		_sound("garage_drop", 1.0, -1.0)
 	if not motion:
 		t = T_LAND
 		_land()
@@ -187,7 +197,9 @@ func _process(dt: float) -> void:
 		_finish()
 		return
 	if motion and was < open_at and t >= open_at:
-		_sound("gear_up", 0.8, -4.0)
+		_sound("garage_open", 1.0, -3.0)
+	if motion and was < open_at + ROLL and t >= open_at + ROLL:
+		_sound("garage_stop", 1.0, -1.0)
 	if motion and t >= open_at + ROLL + RETRACT:
 		_finish()
 		return
@@ -198,9 +210,9 @@ func _process(dt: float) -> void:
 			_sound("score_tick", 1.0, -4.0)
 	_place()
 
-## The door's down: the shake, its thud, and the Scout screen loads beneath.
+## The door's down: the shake, its slam, and the Scout screen loads beneath.
 func _land() -> void:
-	_sound("clang", 0.55, -8.0)
+	_sound("garage_slam", 1.0, 0.0 if motion else -5.0)   # (Reduce motion: no drop, a softer close)
 	if go_screen and not loaded:
 		loaded = true
 		Game.goto("scout")
@@ -208,7 +220,7 @@ func _land() -> void:
 func _sound(n: String, pitch: float, db: float) -> void:
 	if _sounds.has(n):
 		return
-	_sounds[n] = true
+	_sounds[n] = t
 	Sfx.play(n, pitch, db)
 
 ## Skip: straight to the page (the screen loaded first if the door wasn't down yet).
@@ -218,6 +230,11 @@ func skip() -> void:
 	if go_screen and not loaded:
 		loaded = true
 		Game.goto("scout")
+	# the door's gone: nothing keeps falling or rolling (a slam or stop rings out as it would)
+	if _sounds.has("garage_drop") and not _sounds.has("garage_slam"):
+		Sfx.stop("garage_drop")
+	if _sounds.has("garage_open") and not _sounds.has("garage_stop"):
+		Sfx.stop("garage_open")
 	_finish()
 
 func _finish() -> void:

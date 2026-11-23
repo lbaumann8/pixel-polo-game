@@ -1,5 +1,5 @@
 class_name AttrBench
-## Developer Mode's ATTRIBUTE TEST LAB (AttrLab) and the tests (tests/attr_test.gd) measure what
+## The tests (tests/attr_test.gd) measure what
 ## each attribute does here, with the game's own code: ShotModel.resolve for shots (the same ctx
 ## Play._shoot builds), KeeperDuel and KeeperDive for your keeper, a real Play for the 2 m battle,
 ## interceptions and the press. Every player and team is made up on the spot: nothing touches a
@@ -33,7 +33,7 @@ static func shot_ctx(shooter: PoloPlayer, passer: PoloPlayer, keeper: PoloPlayer
 		"release": Attributes.release_read(shooter),
 		"lunge": Attributes.lunge_mult(keeper), "leg": Attributes.leg_reach(keeper), "block": Attributes.block_mod(keeper),
 		"lunge_k": Attributes.keeper_skill(keeper, "lun"), "leg_k": Attributes.keeper_skill(keeper, "leg"),
-		"window": Attributes.dive_window(keeper), "wall": Traits.has(keeper, "wall"), "skill_top": Attributes.rating_top(shooter)}
+		"window": Attributes.dive_window(keeper), "skill_top": Attributes.rating_top(shooter)}
 
 ## `n` shots by `shooter` at their AI keeper `keeper` (ShotModel.resolve, nobody in the way),
 ## from SHOT_FROM aimed SHOT_AIM off the middle (alternating corners), `catch_t` after a catch from

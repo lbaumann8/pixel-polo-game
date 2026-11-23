@@ -90,7 +90,6 @@ func _identity() -> void:
 		"7: Blake 7.00 now (4 stars), 8.25 potential (5 stars)")
 	r.check(is_equal_approx(l.rating10(), 7.0) and is_equal_approx(l.potential10(), 8.0) and l.stars == 4.0 and l.pot_stars == 5.0,
 		"7: Logan 7.00 now (4 stars), 8.00 potential (5 stars): no six stars, nothing forced")
-	r.check(b.trait_id == "" and l.trait_id == "" and Traits.best_for(b) == "" and Traits.best_for(l) == "", "no trait: nothing but their attributes")
 	r.check(Recruiting.price_of(b) == 200 and Recruiting.price_of(l) == 200 and DevRecruits.PRICE == 200, "8/9: 200 PP each, never the formula's (nor its 110 cap)")
 	r.check(DevArt.value_text(15.0) == "15/10" and DevArt.value_text(14.0) == "14/10" and DevArt.value_text(2.0) == "2/10", "10/11: 15/10 and 14/10")
 	var plain := PoloPlayer.new()

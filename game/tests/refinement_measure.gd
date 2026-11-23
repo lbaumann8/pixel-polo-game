@@ -30,8 +30,6 @@ func swing(n: int, from: String, to: String, wait: float, defending: bool) -> Di
 	for sd in n:
 		var p: Play = r._center_play(66000 + sd, defending)
 		p.set_level(1.0)
-		for s in p.attackers + p.defenders:
-			s.player.trait_id = ""
 		p.give_ball(PlaySetup._by_tag(p, from))
 		p._exclusion(p.defenders[sd % 5 + 1], null)
 		p.drive_timer = 99.0
@@ -71,8 +69,6 @@ func wing(n: int, from: String, to: String, defending: bool) -> Dictionary:
 	var out := {}
 	for sd in n:
 		var p: Play = r._center_play(77000 + sd, defending)
-		for s in p.attackers + p.defenders:
-			s.player.trait_id = ""
 		p.give_ball(PlaySetup._by_tag(p, from))
 		p._exclusion(p.defenders[sd % 5 + 1], null)
 		p.freeze = 0.0
@@ -112,8 +108,6 @@ func entry(n: int, f: int, tag: String, wait: float, defending: bool) -> Diction
 	var out := {}
 	for sd in n:
 		var p: Play = r._center_play(88000 + sd, defending)
-		for s in p.attackers + p.defenders:
-			s.player.trait_id = ""
 		var holder := PlaySetup._by_tag(p, tag)
 		p.give_ball(holder if wait > 1.0 else PlaySetup._by_tag(p, "3" if tag != "3" else "2"))
 		if p.has_method("instant_drop"):

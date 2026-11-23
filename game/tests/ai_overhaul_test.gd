@@ -645,11 +645,6 @@ func _t12_locked_in_match() -> void:
 				levels["your defence %.3f" % f.play.level] = true
 				f.auto_defense(0.5)
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()
 		levels["flow %.3f" % f.level] = true
@@ -734,11 +729,6 @@ func _t14_team_overall() -> void:
 					f.auto_defense(0.5)
 					out.append(String(f.play.result.get("outcome", "")))
 					f.defense_done()
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 		out.append(str(f.state.score))
@@ -968,11 +958,6 @@ func _balance(matches: int) -> void:
 					MatchFlow.Phase.DEFENSE:
 						f.auto_defense(0.5)
 						f.defense_done()
-					MatchFlow.Phase.SHOOTOUT_THEM:
-						f.their_ball_done()
-					MatchFlow.Phase.THEIR_SHOT:
-						f.auto_duel(0.5)
-						f.duel_done()
 					MatchFlow.Phase.BREAK:
 						f.break_done()
 		print("  your bot attack vs their AI %.1f: goals/game %.2f, shots %.1f, steals %.2f, penalties %.2f, exclusions %.2f, challenges %.2f, pulls %.2f a game; answer frames %s" % [

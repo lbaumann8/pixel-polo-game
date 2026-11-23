@@ -169,6 +169,11 @@ const PISTON_SAG := 0.55
 const DOUBLE_SIDE := 1.6
 const DOUBLE_SAG := 0.95
 const DOUBLE_SEP := 1.3
+## 3-4 DROP's dropper fronts the centre straight out (dropper_spot), which leaves the entry lane
+## open; to keep it level with the other drops, the centre's catch against it is an ordinary foul
+## by the dropper THREE_FOUR_FOUL of the time (Play._three_four_foul), before any shot or exclusion.
+## Invisible: nothing shows it but the foul itself.
+const THREE_FOUR_FOUL := 0.55
 ## 5 DROP's perimeter (D1-D4, nobody helping or recovering, his man without the ball and no pass
 ## on its way to him) sags in: FIVE_SAG of the way from goal side of his man to the front of the
 ## centre but never more than FIVE_SAG_MAX in off that spot (still within a closeout of his man,
@@ -234,7 +239,7 @@ static func defense(p: PoloPlayer) -> float:
 static func hot_capped(d: PoloPlayer, comm: float) -> float:
 	if d == null or d.is_keeper():
 		return clampf(5.0 + comm, 0.0, Attributes.MAX)
-	return clampf(defense(d) - Attributes.hot_bonus(d) + comm, 0.0, Attributes.cap(d)) + Attributes.hot_bonus(d)
+	return (clampf(Attributes.base_play_value(d, "dfn") + comm, 0.0, Attributes.cap(d)) + Attributes.hot_bonus(d)) * Attributes.scout_mult(d)   # (+ the secret scouted-drop boost)
 
 static func passing(p: PoloPlayer) -> float:
 	if p == null or p.is_keeper():
@@ -294,10 +299,26 @@ static func drops(f: int) -> bool:
 ## The centre's guard plays behind him (a drop formation, running, its dropper there): the 2 m
 ## battle holds still.
 static func center_behind(p: Play) -> bool:
-	if not drops(p.formation) or not active(p):
+	if not (drops(p.formation) or short_spare(p) != null) or not active(p):
 		return false
 	var g := by_tag(p.defenders, "C", true)
 	return g != null and g.duty == Duty.BEHIND
+
+## PLAYING SHORT, 5 on 6 (Play.attack_short): the defender whose man isn't there (a ROLLED place
+## nobody could fill), or null. Every other defender stays on his own man and this one doubles the
+## centre: he fronts him (the dropper's spot, crashing him on the catch) and the centre's own guard
+## plays behind him, so the centre has two on him. It's the only 5 on 6 defence: no drop is called.
+static func short_spare(p: Play) -> Swimmer:
+	if p.defenders.size() != 6 or not p.attack_short():
+		return null
+	var c := by_tag(p.attackers, "C")
+	if c == null or c.out:
+		return null
+	for s in p.defenders:
+		var m := by_tag(p.attackers, s.dtag)
+		if not s.out and s.dtag != "C" and m != null and m.out:
+			return s
+	return null
 
 static func valid(f: int) -> bool:
 	return f >= 0 and f < COUNT
@@ -311,9 +332,9 @@ const DEFAULT_DROP := F.M_DROP     # a new career's, and an older save's
 ## What each drop is for, in words (Coaching and the halftime adjustment). Words only: the
 ## formations themselves are the code above, unchanged by any of this.
 const DROP_TEXT := {
-	F.M_DROP: "D3 collapses onto the center, D2 and D4 split the shooting lanes and both wings stay pressed hard.",
-	F.FOUR_FIVE: "D4 and D5 both collapse: one fronts the center, the other helps beside him, while the rest hold the perimeter.",
-	F.FIVE_DROP: "D5 fronts the center and the whole perimeter sags in to protect it, staying closer to the best shooters.",
+	F.M_DROP: "X3 collapses onto the center, X2 and X4 split the shooting lanes and both wings stay pressed hard.",
+	F.FOUR_FIVE: "X4 and X5 both collapse: one fronts the center, the other helps beside him, while the rest hold the perimeter.",
+	F.FIVE_DROP: "X5 fronts the center and the whole perimeter sags in to protect it, staying closer to the best shooters.",
 	F.THREE_FOUR: "A defender drops from the 3-4 side to protect the center while both wings stay pressed hard.",
 }
 
@@ -406,7 +427,10 @@ static func update(p: Play, dt: float) -> void:
 			_five_drop(p, a, d, h, dt)
 		F.FOUR_FIVE, F.THREE_FOUR:
 			_piston(p, a, d, h)
-	if drops(p.formation):
+	var spare := short_spare(p)
+	if spare != null and not drops(p.formation):
+		p.f_dropper = spare   # 5 on 6: the man with nobody to guard doubles the centre, in front of him
+	if drops(p.formation) or spare != null:
 		var c: Swimmer = a["C"]
 		# the centre's own man goes behind him once there's a dropper there to front him; until
 		# then (the swim-in, a piston on his way back) he fronts him as in PRESS, on his own
@@ -728,13 +752,16 @@ static func drop_spot(p: Play, c: Swimmer) -> Vector2:
 	return Geo.clamp_in_pool(c.pos + dir * DROP_FRONT)
 
 ## Where this formation's dropper `dr` sits: in front of the centre on the ball's line (drop_spot).
-## 3-4 DROP's dropped piston comes from one side of the centre and stays on it: the ball over on
-## the far side, he fronts the centre straight out (towards the point, the centre's axis), never
-## swimming round to the other side of him.
+## 3-4 DROP's dropped piston always fronts the centre straight out (towards the point, the centre's
+## axis), never up beside him on either side. 4-5 DROP's comes from one side of the centre and stays
+## on it: the ball over on the far side, he fronts him straight out, never swimming round to the
+## other side of him.
 static func dropper_spot(p: Play, dr: Swimmer, c: Swimmer) -> Vector2:
 	var spot := drop_spot(p, c)
-	if p.formation != F.THREE_FOUR or dr == null or c == null:
+	if not (p.formation in [F.THREE_FOUR, F.FOUR_FIVE]) or dr == null or c == null:
 		return spot
+	if p.formation == F.THREE_FOUR:
+		return Geo.clamp_in_pool(Vector2(c.pos.x - DROP_FRONT, c.pos.y))   # 3-4: always straight out in front of him
 	var m := by_tag(p.attackers, dr.dtag)
 	if m == null:
 		return spot
@@ -905,8 +932,8 @@ static func interference(p: Play) -> bool:
 
 # ------------------------------------------------------------------ passes
 ## The chance `d` gets a hand to a pass thrown by `passer` that goes right through his reach.
-static func tip_chance(d: PoloPlayer, passer: PoloPlayer, comm: float = 0.0, playmaker := false) -> float:
-	var pas := passing(passer) + (1.5 if playmaker else 0.0)
+static func tip_chance(d: PoloPlayer, passer: PoloPlayer, comm: float = 0.0) -> float:
+	var pas := passing(passer)
 	var def := hot_capped(d, comm)
 	return clampf(TIP_BASE + TIP_PER_DEF * def - TIP_PER_PASS * (pas - 5.0), TIP_RANGE.x, TIP_RANGE.y)
 

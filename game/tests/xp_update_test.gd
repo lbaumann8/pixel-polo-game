@@ -238,11 +238,6 @@ func _play_match(f: MatchFlow) -> void:
 			MatchFlow.Phase.DEFENSE:
 				_possession(f, false)
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()
 
@@ -290,7 +285,7 @@ func _classes() -> void:
 		var p := _field(5.0)
 		p.year = y
 		tr.append([Development.training_xp(p, "balanced", 2), Development.training_xp(p, "shooting", 3), Development.training_xp(p, "recovery", 2)])
-	r.check(tr[0] == tr[1] and tr[0] == [12, 27, 0], "T5: training XP the same for a freshman and a senior (%s)" % [tr])
+	r.check(tr[0] == tr[1] and tr[0] == [10, 12, 0], "T5: training XP the same for a freshman and a senior (%s)" % [tr])
 	# moving up a class changes only future game XP
 	var m := _field(5.0)
 	m.year = 1
@@ -326,7 +321,7 @@ func _postgame_order() -> void:
 			scr._reveal_done()
 		stages.append(scr.stage)
 		await _frames(1)
-	r.check(stages[0] == Summary.Stage.FINAL and stages.has(Summary.Stage.LEAGUE) and stages.back() == Summary.Stage.NEXT, "T6: final score, then every summary stage (%s)" % [stages])
+	r.check(stages[0] == Summary.Stage.FINAL and stages.back() == Summary.Stage.NEXT, "T6: final score, then every summary stage (%s)" % [stages])
 	r.check(_cur() == "game_summary", "T6: no upgrade screen interrupts the summary")
 	scr._continue()
 	await _frames()

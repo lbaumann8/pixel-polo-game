@@ -82,7 +82,6 @@ static func make_teams(clubs: Array, equal: bool, seed_value: int) -> Array:
 				p.attr_pot = src.attr_pot.duplicate()
 				Attributes.sync(p)
 				p.lefty = src.lefty
-				p.trait_id = src.trait_id
 	return [a, b]
 
 func is_host() -> bool:

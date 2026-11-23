@@ -21,7 +21,6 @@ func run(runner) -> void:
 	_real_counters()
 	_rotations()
 	_interrupts()
-	await _lab()
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("counter_curl")
 	_matches(int(args[i + 1]) if i >= 0 and args.size() > i + 1 else 6)
@@ -453,89 +452,6 @@ func _match(f: MatchFlow, tot: Dictionary) -> void:
 					f.attack_done()
 				else:
 					f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()
 	tot.goals += f.state.score[0] + f.state.score[1]
-
-# ------------------------------------------------------------------ Developer Mode
-## The COUNTERATTACK CURL TEST: opens from Developer Mode, START runs the real thing (the same
-## routes a match lays out), RESET puts the ball back with the keeper, REVERSE runs it the other
-## way, REPEAT goes again by itself.
-func _lab() -> void:
-	var dev_was: bool = Game.settings.get("dev_mode", false)
-	Game.settings.dev_mode = true
-	Game.goto("counter_lab")
-	await r.get_tree().process_frame
-	await r.get_tree().process_frame
-	var lab = Game.current_screen
-	r.check(lab != null and lab.has_method("start_counter"), "COUNTERATTACK CURL TEST opens (Settings > Developer Mode)")
-	if lab == null or not lab.has_method("start_counter"):
-		Game.settings.dev_mode = dev_was
-		return
-	r.check(lab.phase == "ready" and lab.play.holder == null and lab.paused, "RESET: the ball with the keeper, nobody moving")
-	for rev in [false, true]:
-		if rev:
-			lab.reverse()
-		lab.start_counter()
-		var p: Play = lab.play
-		r.check(p.kind == Play.Kind.COUNTER and p.carry and p.holder != null, "START COUNTERATTACK: the outlet, the counter on (%s)" % ("reversed" if rev else "normal"))
-		var seen := {}
-		for i in 60 * 20:
-			lab._process(DT)
-			for a in p.attackers:
-				seen[CounterCurl.state_of(p, a)] = true
-			if lab.phase == "set":
-				break
-		r.check(lab.phase == "set", "...it runs to the set attack (%s)" % ("reversed" if rev else "normal"))
-		r.check(seen.has("ROTATING") and (seen.has("HOLDING POSITION") or seen.has("INCOMING TEAMMATE")) and seen.has("FORMATION READY") and lab.events.size() >= 1,
-			"...men holding spots moved on by men coming in, into the formation (%d rotations, %s)" % [lab.events.size(), "reversed" if rev else "normal"])
-		var R: CounterCurl.Rotation = p.rot
-		r.check(R.done.get(PlaySetup._by_tag(p, "C"), "") == "SET", "...the centre on 2 m (%s)" % ("reversed" if rev else "normal"))
-		r.check(lab.view.mirror == rev, "REVERSE DIRECTION draws it attacking the other way (%s)" % rev)
-	lab.toggle_repeat()
-	var first: Play = lab.play
-	for i in 60 * 30:
-		lab._process(DT)
-		if lab.play != first:
-			break
-	r.check(lab.play != first and lab.phase == "running", "REPEAT TEST: it goes again by itself")
-	lab.toggle_repeat()
-	lab.reset_test()
-	r.check(lab.phase == "ready" and lab.play.holder == null and lab.events.is_empty(), "RESET TEST: back to the start")
-	Game.settings.dev_mode = dev_was
-	Game.goto("title")
-	await r.get_tree().process_frame
-
-## godot --path game -- --test counter_curl_png <outdir>: the lab at its moments (needs a window).
-static func shots(runner, dir: String) -> void:
-	DirAccess.make_dir_recursive_absolute(dir)
-	var save := func(name: String) -> void:
-		await RenderingServer.frame_post_draw
-		runner.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
-	Game.settings.dev_mode = true
-	Game.goto("counter_lab")
-	await runner.get_tree().process_frame
-	await runner.get_tree().process_frame
-	var lab = Game.current_screen
-	await save.call("curl_ready")
-	for rev in [false, true]:
-		if rev:
-			lab.reverse()
-			await runner.get_tree().process_frame
-		lab.start_counter()
-		var tag := "rev_" if rev else ""
-		var marks := {90: "sprint", 200: "hold", 300: "rotate", 420: "rotate2", 560: "chain", 800: "set"}
-		for i in 801:
-			lab._process(DT)
-			if marks.has(i):
-				lab.paused = true
-				lab.stage_cv.queue_redraw()
-				await runner.get_tree().process_frame
-				await save.call("curl_%s%s" % [tag, marks[i]])
-				lab.paused = false
-	Game.settings.dev_mode = false

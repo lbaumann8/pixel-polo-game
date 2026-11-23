@@ -459,7 +459,7 @@ func _screens() -> void:
 	c.queue.clear()
 	var bad := {}
 	var visits: Array = []
-	for scr in ["hub", "matchup", "more", "roster", "training", "facilities", "schedule", "top20", "careers", "new_career"]:
+	for scr in ["hub", "matchup", "more", "roster", "training", "schedule", "top20", "careers", "new_career"]:
 		visits.append([scr, ""])
 	for tab in ["MARKET", "INCOMING"]:
 		visits.append(["recruiting", tab])

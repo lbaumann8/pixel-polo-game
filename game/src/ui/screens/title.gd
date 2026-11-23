@@ -1,7 +1,8 @@
 extends BaseScreen
 ## Title: a HIGHLIGHT REEL in the pool behind the logo (the Main Menu Polish update), and a short menu: CONTINUE
-## (the career played last) and NEW CAREER (the five career slots; a new career opens with the
-## tutorial), help and settings in the top corners.
+## (the career played last), NEW CAREER (the five career slots) and LEARN WP (the learning academy,
+## open to anyone, career or not), help and settings in the top corners. Until a first lesson is
+## finished, NEW TO PIXEL POLO? START HERE! points at LEARN WP.
 
 const TITLE_Y := 104     # PIXEL POLO's baseline; WATER POLO DYNASTY sits under it
 const MENU_Y := 136     # the top of CONTINUE
@@ -29,9 +30,11 @@ const SHOT_ZOOM := 1.14
 const MAX_SCENE := 9.0
 const HOLD := 1.3
 const WIPE := 0.35
+const REEL_BRIGHT := 0.35   # the reel's brightness behind the menu (1 = full, 0 = black)
 
 var t := 0.0
 var art: Control
+var reel: Control
 var demo: Play
 var view := PoolView.new()
 var rng := RandomNumberGenerator.new()
@@ -44,11 +47,19 @@ var wipe := 0.0      # >0: the cut to the next scene under way (s left)
 var flash := 0.0     # a goal's soft flash
 var scored := false
 var scene_no := 0
+var learn: Button
+var learn_hint := false
 
 func _ready() -> void:
 	theme = UI.theme
 	rng.seed = 7
 	_new_demo()
+	# the reel on its own canvas, darkened by multiplying (modulate), not by a veil over it: a
+	# veil lifts the blacks and reads as fog, a multiply keeps the contrast
+	reel = UI.canvas(0, 0, _draw_reel)
+	reel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	reel.modulate = Color(REEL_BRIGHT, REEL_BRIGHT, REEL_BRIGHT)
+	add_child(reel)
 	art = UI.canvas(0, 0, _draw_art)
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(art)
@@ -61,10 +72,17 @@ func _ready() -> void:
 	var cc := CenterContainer.new()
 	cc.add_child(menu)
 	v.add_child(cc)
-	var cont := _big("CONTINUE", _continue, "primary")
+	var cont := _big("CONTINUE", _continue, "normal")
+	cont.name = "Continue"
 	cont.disabled = not Game.has_save()
 	menu.add_child(cont)
-	menu.add_child(_big("NEW CAREER", _new_career, "normal"))
+	var nc := _big("NEW CAREER", _new_career, "normal")
+	nc.name = "NewCareer"
+	menu.add_child(nc)
+	learn = _big("HOW TO PLAY", _learn, "primary")
+	learn.name = "LearnWP"
+	menu.add_child(learn)
+	learn_hint = LearnProgress.count() == 0
 	for i in menu.get_child_count():
 		Juice.enter(menu.get_child(i), i)
 	var ins := safe_insets()
@@ -72,6 +90,7 @@ func _ready() -> void:
 	# position set before the button is on screen takes its direction from the language alone,
 	# and in Arabic, Hebrew or Urdu would land mirrored, off the screen)
 	var help := Deck.icon_button("help", func(): Game.goto("howto"), 26, 22)
+	help.name = "Help"
 	help.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	help.offset_left = EDGE + ins.x
 	help.offset_top = EDGE + ins.y
@@ -79,6 +98,7 @@ func _ready() -> void:
 	help.offset_bottom = help.offset_top + 22
 	add_child(help)
 	var gear := Deck.icon_button("gear", func(): Game.goto("settings"), 26, 22)
+	gear.name = "Gear"
 	gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	gear.offset_left = -26 - EDGE - 1 - ins.z   # 1 more for the drop shadow
 	gear.offset_top = EDGE + ins.y
@@ -122,6 +142,11 @@ func _continue() -> void:
 func _new_career() -> void:
 	Game.goto("careers")
 
+## LEARN WP: the learning academy. No career needed.
+func _learn() -> void:
+	Sfx.play("confirm")
+	Game.goto("learn_wp")
+
 ## The next scene: a new pair of teams, a counter or a set attack.
 func _new_demo() -> void:
 	plan = {}
@@ -146,7 +171,7 @@ func _process(dt: float) -> void:
 		if wipe <= WIPE * 0.5 and hold > 0.0:
 			hold = 0.0
 			_new_demo()   # (at the wipe's darkest)
-		art.queue_redraw()
+		reel.queue_redraw()
 		return
 	# a shot in the air: the reel slows and leans in
 	var shooting := demo.ball.state == Ball.State.SHOT
@@ -175,9 +200,10 @@ func _process(dt: float) -> void:
 		hold += dt
 		if hold > (HOLD if demo.over else 0.01):
 			wipe = WIPE   # cut to the next scene
-	art.queue_redraw()
+	reel.queue_redraw()
+	art.queue_redraw()   # (the START HERE! arrow bobs)
 
-func _draw_art(ci: Control) -> void:
+func _draw_reel(ci: Control) -> void:
 	var sz := ci.get_viewport_rect().size
 	PoolArt.draw_pool(ci, view, t, sz, 0.0)
 	var bodies := demo.bodies()
@@ -192,11 +218,13 @@ func _draw_art(ci: Control) -> void:
 	PoolArt.draw_net_splash(ci, view, demo.ball)
 	if flash > 0.0:
 		ci.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, 0.5 * flash))
-	ci.draw_rect(Rect2(Vector2.ZERO, sz), Color(UI.BG2, 0.4))
 	if wipe > 0.0:
 		# the cut: dark in, dark out
 		var k := 1.0 - absf(wipe / WIPE * 2.0 - 1.0)
 		ci.draw_rect(Rect2(Vector2.ZERO, sz), Color(UI.INK, 0.85 * k))
+
+func _draw_art(ci: Control) -> void:
+	var sz := ci.get_viewport_rect().size
 	var title := Game.TITLE.to_upper()
 	for d in [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 3), Vector2(2, 3), Vector2(-2, 3)]:
 		UI.text(ci, Vector2(0, TITLE_Y) + d, title, 60, UI.INK, "big", HORIZONTAL_ALIGNMENT_CENTER, sz.x)
@@ -208,3 +236,28 @@ func _draw_art(ci: Control) -> void:
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(1, 1)]:
 		UI.text(ci, Vector2(0, TITLE_Y + 15) + d, sub, SUB_SIZE, UI.INK, "caps", HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	UI.text(ci, Vector2(0, TITLE_Y + 15), sub, SUB_SIZE, UI.TEXT, "caps", HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_draw_learn_hint(ci)
+
+## NEW TO PIXEL POLO? START HERE!: two short lines beside LEARN WP, a gold arrow bobbing at it
+## (until the first lesson is finished; only where there's room beside the menu).
+func _draw_learn_hint(ci: Control) -> void:
+	if not learn_hint or learn == null or not learn.is_visible_in_tree():
+		return
+	var r := learn.get_global_rect()
+	var sz := ci.get_viewport_rect().size
+	var lines := [Loc.t("NEW TO PIXEL POLO?"), Loc.t("START HERE!")]
+	var w := 0.0
+	for l in lines:
+		w = maxf(w, UI.text_width(String(l), 8, "caps"))
+	var x := r.end.x + 16.0
+	if x + w > sz.x - EDGE - safe_insets().z:
+		return   # (no room beside it on this screen: the button speaks for itself)
+	var bob := roundf(absf(sin(t * 5.0)) * 2.0) if Juice.enabled() else 0.0
+	var mid := roundf(r.get_center().y)
+	var ax := r.end.x + 4.0 + bob
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(ax, mid), Vector2(ax + 7, mid - 5), Vector2(ax + 7, mid + 5)]), UI.INK)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(ax + 1.5, mid), Vector2(ax + 6, mid - 3), Vector2(ax + 6, mid + 3)]), UI.GOLD)
+	for i in lines.size():
+		var y := mid - 2.0 + i * 10.0
+		UI.text(ci, Vector2(x + 1, y + 1), String(lines[i]), 8, UI.INK, "caps")
+		UI.text(ci, Vector2(x, y), String(lines[i]), 8, UI.GOLD if i == 1 else UI.TEXT, "caps")

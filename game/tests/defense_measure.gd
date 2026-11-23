@@ -86,11 +86,6 @@ static func _report(matches: int) -> void:
 					if counted:
 						tot.def_poss += 1
 						tot.def_goals += int(f.state.score[1]) - before
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 		for side in 2:

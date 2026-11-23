@@ -325,10 +325,6 @@ func _commitment_and_attributes() -> void:
 ## `ahead` m out from him towards the ball and `wide` m off that line. First pass not yet thrown.
 func _entry_play(seed_value: int, from_tag: String, ahead: float, wide: float) -> Play:
 	var p: Play = r._center_play(seed_value, false)
-	for a in p.attackers:
-		a.player.trait_id = ""
-	for d in p.defenders:
-		d.player.trait_id = ""
 	p.give_ball(PlaySetup._by_tag(p, from_tag))
 	var c := PlaySetup._by_tag(p, "C")
 	var g := p._center_guard(c)
@@ -579,11 +575,6 @@ static func balance(runner, matches: int) -> void:
 					MatchFlow.Phase.DEFENSE:
 						f.auto_defense(0.5)
 						f.defense_done()
-					MatchFlow.Phase.SHOOTOUT_THEM:
-						f.their_ball_done()
-					MatchFlow.Phase.THEIR_SHOT:
-						f.auto_duel(0.5)
-						f.duel_done()
 					MatchFlow.Phase.BREAK:
 						f.break_done()
 		var m := float(matches)

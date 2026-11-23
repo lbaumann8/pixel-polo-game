@@ -100,18 +100,31 @@ func _timing() -> void:
 		r.check(UI.text_width("GAME WINNER!", s, "big") + 4.0 <= w, "GAME WINNER! fits a %d px wide screen" % int(w))
 
 func _shootout_rule() -> void:
-	r.check(MatchFlow.shootout_decided(3, 0, 3) and not MatchFlow.shootout_decided(3, 1, 3), "shootout: decided once it can't be caught")
-	r.check(MatchFlow.shootout_decided(4, 3, 5) and not MatchFlow.shootout_decided(4, 4, 5), "...and in sudden death")
+	r.check(Shootout.decided([3, 0], [3, 3]) and not Shootout.decided([3, 1], [3, 3]), "shootout: decided once it can't be caught")
+	r.check(not Shootout.decided([3, 0], [3, 2]), "...never while the side behind could still level with its kicks left")
+	r.check(Shootout.decided([4, 3], [5, 5]) and not Shootout.decided([4, 4], [5, 5]), "...and in sudden death")
+	r.check(not Shootout.decided([5, 4], [6, 5]), "...where the side kicking second always gets its answer")
 	var f := MatchFlow.new(League.make_team(2, 1), League.make_team(3, 1), 5, 2.0)
-	f.state.in_shootout = true
-	f.shootout_round = 4
+	f._setup_shootout()
+	f.state.so_first = 0
+	f.state.kicks = [[true, true, true, false, false], [true, true, true, false]]
 	f.state.shootout = [3, 3]
-	r.check(f.their_penalty_wins(), "their 5th penalty to go 4-3: the game winner")
+	r.check(f.kick_side() == 1 and f.kick_wins(1), "their 5th penalty to go 4-3: the game winner")
+	f.state.kicks = [[true, true, true, false, false], [true, true, false, false]]
 	f.state.shootout = [3, 2]
-	r.check(not f.their_penalty_wins(), "their 5th to level at 3-3: not")
-	f.shootout_round = 1
+	r.check(not f.kick_wins(1), "their 5th to level at 3-3: not")
+	f.state.kicks = [[false], [true]]
 	f.state.shootout = [0, 1]
-	r.check(not f.their_penalty_wins(), "their 2nd to lead 2-0: not yet")
+	r.check(f.kick_side() == 0 and not f.kick_wins(0), "your 2nd: not yet")
+	# kicking second, your kick can win it now
+	f.state.so_first = 1
+	f.state.kicks = [[true, true, true, false], [true, true, true, false, false]]
+	f.state.shootout = [3, 3]
+	r.check(f.kick_side() == 0 and f.kick_wins(0), "kicking second, your 5th to go 4-3: the game winner")
+	var st := Shootout.stakes([3, 3], [4, 5], 0)
+	r.check(bool(st.win) and not bool(st.lose), "...a goal wins it and a miss doesn't lose it (3-3, sudden death next)")
+	st = Shootout.stakes([2, 3], [4, 5], 0)
+	r.check(not bool(st.win) and bool(st.lose), "2-3, your 5th: MUST SCORE (a goal only levels it)")
 
 # ------------------------------------------------------------------ in a real match screen
 func _screen(seed_v: int = 9) -> Variant:
@@ -339,42 +352,44 @@ func _screen_goals() -> void:
 	st.quarter = 4
 	st.score = [4, 4]
 	st.clock = 0.0
-	st.in_shootout = true
-	f._start_attack(Play.Kind.PENALTY)
+	f._setup_shootout()
+	st.so_first = 0
+	f.phase = MatchFlow.Phase.BREAK
+	f.break_done()   # (the line-up's START: your first kick)
 	ms._process(DT)
 	p = f.play
+	r.check(p.shootout and p.taker.player == f.so_order[0][0], "TEST 10: your first taker in the order steps up")
 	p._finish("goal", "GOAL!", {"scorer": p.taker.player if p.taker != null else p.attackers[0].player})
 	r._feed(ms, p)
 	r.check(ms.goal_show.shootout and ms.goal_show.total() < 2.2 and ms.goal_show.kind == "", "TEST 10: your penalty: the short show (%.2f s)" % ms.goal_show.total())
 	r.check(ms.goal_show.hero == null or ms.goal_show.mates.is_empty(), "...the taker on his own")
 	_frames(ms, ms.goal_show.total() + 0.1)
-	r.check(st.shootout == [1, 0] and st.score == [4, 4], "TEST 10: the shootout goal counted once, the score unchanged")
-	r.check(f.phase == MatchFlow.Phase.SHOOTOUT_THEM, "...and on to their penalty")
-	# their shootout penalty that wins it: you're in goal and nobody dives (a kick at the keeper
-	# can still be saved: take it again until one goes in)
-	ms.autoplay = false
+	r.check(st.shootout == [1, 0] and st.score == [4, 4] and st.kicks == [[true], []], "TEST 10: the shootout goal counted once, the score unchanged")
+	r.check(f.phase == MatchFlow.Phase.DEFENSE and f.play.shootout and f.play.taker.player == f.so_order[1][0],
+		"...and on to their first kick, live: their first taker against your keeper")
+	# their kick that wins it: you're in goal and nobody dives (a kick at the keeper can still be
+	# saved: take it again until one goes in)
+	f.auto_keeper = -1.0
+	var their_goal := false
 	for _try in 12:
+		st.kicks = [[true, true, true, false, false], [true, true, true, false]]
 		st.shootout = [3, 3]
-		f.shootout_round = 4
-		f.duel = null
-		f.opp = f._their_penalty()
-		f.phase = MatchFlow.Phase.SHOOTOUT_THEM
+		f._next_kick()
 		ms._process(DT)
-		f.their_ball_done()
 		var guard := 0
-		while f.duel != null and not f.duel.done() and guard < 600:
+		while not f.play.over and guard < 900:
 			ms._process(DT)
 			guard += 1
-		if f.duel != null and f.duel.outcome == "goal":
+		if String(f.play.result.get("outcome", "")) == "goal":
+			their_goal = true
 			break
-	ms.autoplay = true
-	if f.duel != null and f.duel.outcome == "goal":
-		r.check(ms.goal_show.active() and ms.goal_show.kind == "winner" and ms.goal_show.shootout, "TEST 10: their winning penalty: GAME WINNER!, the short show")
-		r.check(ms.goal_show.scorer == f.opp.shooter and ms.goal_show.keeper == ms.duel_bodies[0], "...their taker named, your keeper beaten")
+	if their_goal:
+		r.check(ms.goal_show.active() and ms.goal_show.kind == "winner" and ms.goal_show.shootout, "TEST 10: their winning penalty: GAME WINNER!")
+		r.check(ms.goal_show.scorer == f.so_order[1][4], "...their 5th taker named")
 		_frames(ms, ms.goal_show.total() + 0.2)
 		r.check(st.shootout == [3, 4] and f.phase == MatchFlow.Phase.FINAL and st.winner() == 1, "...counted once: lost 3-4 on penalties")
 	else:
-		r.check(f.duel != null and f.duel.done(), "their penalty played out (%s): no goal to check" % (f.duel.outcome if f.duel else "-"))
+		r.check(false, "their penalty never went in in 12 tries with nobody diving")
 	# TEST 13: a frame of the show costs next to nothing
 	ms = await _screen(9)
 	f = ms.flow

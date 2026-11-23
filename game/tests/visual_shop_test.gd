@@ -211,9 +211,11 @@ func _category(cd: Dictionary) -> void:
 	await _press(_node("Tier_%d" % VisualUpgrades.top(id)))
 	if id == "goal":
 		r.check(String(_node("DetailAction").text).begins_with("PURCHASE") and not (_node("DetailAction") as Button).disabled and _node("Tier_4").get_meta("state") == "PURCHASE",
-			"14: GOALPOST FIREWORKS is on sale from the start: nothing to unlock first")
+			"14: GOALPOST FIRE BLAST is on sale from the start: nothing to unlock first")
 		r.check(_node("Tier_1").get_meta("state") == "EQUIPPED" and _node("Tier_2").get_meta("state") == "PURCHASE" and _node("Tier_3").get_meta("state") == "PURCHASE",
 			"CLASSIC owned and equipped; the other three for sale")
+	elif VisualUpgrades.top(id) == 2:   # (PREGAME: two levels, its top is the next one up)
+		r.check(String(_node("DetailAction").text).begins_with("UNLOCK") and not (_node("DetailAction") as Button).disabled, "14: a two-level upgrade's top is on sale at once")
 	else:
 		r.check(String(_node("DetailAction").text) == "UNLOCK LEVEL 2 FIRST" and (_node("DetailAction") as Button).disabled and _labels().contains("PREVIEW AVAILABLE"), "14: the top level says to unlock level 2 first")
 	d.on_back()
@@ -275,8 +277,8 @@ func _team_previews() -> void:
 func _buying() -> void:
 	await _page("goal")
 	var was: int = Wallet.yellow(Game.career)
-	# any one first, in any order: GOALPOST FIREWORKS straight from CLASSIC, then CONFETTI POPPERS
-	for row in [[4, 150, "GOALPOST FIREWORKS"], [2, 50, "CONFETTI POPPERS"]]:
+	# any one first, in any order: GOALPOST FIRE BLAST straight from CLASSIC, then CONFETTI POPPERS
+	for row in [[4, 150, "GOALPOST FIRE BLAST"], [2, 50, "CONFETTI POPPERS"]]:
 		var n: int = row[0]
 		var price: int = row[1]
 		await _press(_node("Tier_%d" % n))
@@ -405,9 +407,9 @@ func _dev_tools() -> void:
 	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
 	Game.goto("dev_settings")
 	await _frames()
-	for lab in [["CoinLab", "coin_lab"], ["VisualLab", "visual_lab"], ["RefineLab", "refine_lab"]]:
+	for lab in [["CoinLab", "coin_lab"]]:
 		r.check(_node(lab[0]) != null, "25: %s in Developer Mode" % lab[1])
-	for scr in ["coin_lab", "visual_lab", "refine_lab"]:
+	for scr in ["coin_lab", "visual_lab"]:
 		Game.goto(scr)
 		await _frames()
 		r.check(Game.current_name == scr, "25: %s opens" % scr)

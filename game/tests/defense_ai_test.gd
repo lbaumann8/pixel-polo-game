@@ -58,8 +58,6 @@ func _d(p: Play, tag: String) -> Swimmer:
 ## A settled possession against the computer's defence (Play.ai_drop `drop`), the point with the ball.
 func _cpu(seed_value: int, drop: int = F.M_DROP, holder := "3") -> Play:
 	var p: Play = r._center_play(seed_value, false)
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.give_ball(_a(p, holder))
 	p.ai_drop = drop
 	p.pf = {}
@@ -272,8 +270,6 @@ func _scenario_e() -> void:
 	for defending in [false, true]:
 		for level in [0.5, 1.0]:
 			var p: Play = r._center_play(3700, defending)
-			for s in p.attackers + p.defenders:
-				s.player.trait_id = ""
 			p.set_level(level)
 			p.give_ball(_a(p, "1"))   # (the right wing)
 			var weak := DefenseFormation.slot(p, "5")
@@ -378,8 +374,6 @@ func _halftime_flow() -> void:
 	f.sprint_done(true)
 	var p := f.play
 	r.check(p.ai_drop == second and p.formation == F.PRESS and not p.formation_locked, "F6: Q3: PRESS to start, and the new drop is the one it has")
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	_settle(p)
 	_centre_wins(p)
 	var ok := false
@@ -451,11 +445,6 @@ func _matches() -> void:
 						t += DT
 					f.events.clear()
 					f.defense_done()
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 		decided += 0 if f.their_half.is_empty() else 1
@@ -475,8 +464,6 @@ func _matches() -> void:
 ## A possession with their keeper's legs `leg`, in formation `f` (picked: no call), the point with the ball.
 func _legs_play(seed_value: int, f: int, leg: float, defending := false) -> Play:
 	var p: Play = r._center_play(seed_value, defending)
-	for s in p.attackers + p.defenders:
-		s.player.trait_id = ""
 	p.keeper.player = _keeper(leg)
 	p.give_ball(_a(p, "5"))   # (the computer's spot 1: no piston or dropper of any of the four on him)
 	p.drive_timer = 99.0

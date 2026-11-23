@@ -10,7 +10,7 @@ class_name SimFinish
 ## to lose. Nothing that already happened changes: the score, the box score, the fouls and who's
 ## rolled out stand, and the new events are added to the same MatchState lists a played game
 ## fills (goals, assists, shots, saves, blocks, steals, turnovers, exclusions), on the same rules
-## (three personal fouls roll a man out; his sub plays on). Level after the fourth: the shootout,
+## (three exclusions roll a man out; his sub plays on). Level after the fourth: the shootout,
 ## as in every played game, carried on from where it is if it's already under way. Then full time.
 
 ## The share of regulation left (1 at kickoff, 0 at the end of the fourth): the clock of the
@@ -52,15 +52,12 @@ static func run(flow: MatchFlow, neutral: bool, seed_value: int) -> Dictionary:
 		st.quarter = MatchState.QUARTERS
 		st.clock = 0.0
 		if st.tied():
-			st.in_shootout = true
-			st.shootout = [0, 0]
-			flow.shootout_round = 0
+			flow._setup_shootout()
 	if st.in_shootout:
 		out.shootout = true
 		_finish_shootout(flow, rng)
 	flow.play = null
 	flow.duel = null
-	flow.opp = {}
 	flow.opp_plan = {}
 	flow.keeper_anim = null
 	flow.events.clear()   # (nothing for the screen to announce: full time comes straight up)
@@ -72,7 +69,7 @@ static func _ball_side(flow: MatchFlow) -> int:
 	match flow.phase:
 		MatchFlow.Phase.ATTACK:
 			return 0
-		MatchFlow.Phase.DEFENSE, MatchFlow.Phase.THEIR_SHOT:
+		MatchFlow.Phase.DEFENSE:
 			return 1
 	return -1
 
@@ -168,23 +165,22 @@ static func _appear(st: MatchState, side: int, seven: Array) -> void:
 		if not p in st.appeared[side]:
 			st.appeared[side].append(p)
 
-## The shootout to its end, from where it is: your penalty then theirs each round
-## (MatchFlow.shootout_decided after each full round, as in play), GameSim's penalty odds.
+## The shootout to its end, from where it is (a kick under way is taken again here): the same
+## takers in the same order, the sides in turn from the coin toss (Shootout, as in play), each
+## kick on GameSim's penalty odds.
 static func _finish_shootout(flow: MatchFlow, rng: RandomNumberGenerator) -> void:
 	var st := flow.state
+	if (flow.so_order[0] as Array).is_empty() or (flow.so_order[1] as Array).is_empty():
+		flow.so_order = [Shootout.order(flow.us), Shootout.order(flow.them)]
 	var teams := [flow.us, flow.them]
-	# yours already taken this round (their card or their shot is up): theirs is next
-	var theirs_next := flow.phase in [MatchFlow.Phase.SHOOTOUT_THEM, MatchFlow.Phase.THEIR_SHOT]
 	var guard := 0
-	while guard < 60:
+	while not Shootout.decided(st.shootout, st.kicks_taken()):
 		guard += 1
-		if not theirs_next:
-			if GameSim.penalty_scores(OppSim._pick_shooter(teams[0], rng), teams[1].keeper(), rng):
-				st.shootout[0] += 1
-		theirs_next = false
-		if GameSim.penalty_scores(OppSim._pick_shooter(teams[1], rng), teams[0].keeper(), rng):
-			st.shootout[1] += 1
-		flow.shootout_round += 1
-		if MatchFlow.shootout_decided(st.shootout[0], st.shootout[1], flow.shootout_round):
+		if guard > 120:
+			st.shootout[rng.randi() % 2] += 1   # (never in practice: sudden death that never ends)
 			return
-	st.shootout[rng.randi() % 2] += 1   # (never in practice: sudden death that never ends)
+		var side := flow.kick_side()
+		var goal := GameSim.penalty_scores(flow.kick_taker(side), (teams[1 - side] as PoloTeam).keeper(), rng)
+		(st.kicks[side] as Array).append(goal)
+		if goal:
+			st.shootout[side] += 1

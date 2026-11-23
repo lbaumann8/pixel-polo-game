@@ -64,7 +64,7 @@ static func level_of(s: Swimmer) -> int:
 
 ## Reduce Motion is on: the effects stand still.
 static func calm() -> bool:
-	return bool(Game.settings.get("reduce_motion", false))
+	return Game.reduce_motion()
 
 ## A fixed 0..1 for (`seed`, `k`): the flicker and the sparks' places.
 static func _n(seed: int, k: int) -> float:

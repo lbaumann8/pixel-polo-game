@@ -850,6 +850,178 @@ def s_bang():
     return layer(0.75, [(ring, 0.0, 1.0), (thump, 0.0, 0.9), (body, 0.0, 0.5)])
 
 
+# ----------------------------------------------------------------------------- the scouting garage door
+# SCOUT OPPONENT (src/ui/scout_reveal.gd): a huge steel roll-up door drops over Coaching, slams
+# shut, holds, then rolls up into its housing. Each sound is authored to the door's own motion
+# curve in scout_reveal.gd (drop T_LAND = 0.24 s accelerating; roll ROLL = 1.0 s smoothstep;
+# housing RETRACT = 0.16 s), so they must be re-timed here if that timeline changes. The weight
+# is hard steel CLANKs (strong modes 150 Hz - 4 kHz, where phone and iPad speakers are
+# strong), with a thud and sub layer under them for headphones.
+
+GARAGE_DROP = 0.24     # scout_reveal.gd T_LAND
+GARAGE_ROLL = 1.0      # scout_reveal.gd ROLL
+GARAGE_RETRACT = 0.16  # scout_reveal.gd RETRACT
+
+
+def _unit(x):
+    """Peak-normalise to 1 (filtered noise comes out far quieter than its source)."""
+    m = peak(x) or 1.0
+    return [v / m for v in x]
+
+
+def _tick(f, seed, tau=0.004, ring=0.02, dur=0.04):
+    """One gear tooth / chain link: a tiny noise crack over a short metal ping."""
+    n = secs(dur)
+    crack = mul(highpass(white(n, seed), 1500.0), perc(n, 0.0002, tau))
+    ping = mul(osc(n, f, wave='sine'), perc(n, 0.0003, ring))
+    return [a * 0.8 + b * 0.5 for a, b in zip(crack, ping)]
+
+
+def _rand_steps(n, rate, seed, smooth):
+    """Random 0..1 levels changing `rate` times a second, smoothed (rattle / judder)."""
+    r = random.Random(seed)
+    step = max(1, int(SR / rate))
+    raw = [0.0] * n
+    v = 0.0
+    for i in range(n):
+        if i % step == 0:
+            v = r.random()
+        raw[i] = v
+    return lowpass(raw, smooth)
+
+
+def _hall(x, tail, seed, lp=1400.0, t60=0.55, first=0.045):
+    """The hangar: the dry sound, then a scatter of darkened reflections dying away."""
+    out = list(x) + zeros(secs(tail))
+    wet = lowpass(lowpass(x, lp), lp * 1.4)
+    r = random.Random(seed)
+    t = first
+    while t < tail:
+        g = 0.42 * math.exp(-6.9 * t / t60) * r.uniform(0.7, 1.0)
+        mix_into(out, wet, secs(t), g if r.random() < 0.6 else -g, 'clip')
+        t += r.uniform(0.03, 0.07)
+    return out
+
+
+def _thump(dur, f0, f1, glide, tau):
+    """The bass impact: a sine dropping in pitch, plus its octave so small speakers feel it."""
+    n = secs(dur)
+    sub = mul(osc(n, f0, f1, 'sine', glide=glide), perc(n, 0.001, tau))
+    body = mul(osc(n, f0 * 2.0, f1 * 2.0, 'tri', glide=glide, steps=0), perc(n, 0.001, tau * 0.5))
+    return [a + b * 0.6 for a, b in zip(sub, body)]
+
+
+# steel modes (ratio, gain, decay as a share of the clank's `ring`): a thick plate's close modes
+# plus a bar's wide ones -- the hard, pitched CLANK of heavy steel on steel
+_CLANK = ((1.0, 1.0, 1.0), (1.59, 0.75, 0.8), (2.14, 0.55, 0.65), (2.76, 0.7, 0.55),
+          (3.91, 0.4, 0.4), (5.40, 0.35, 0.28), (8.93, 0.18, 0.15))
+
+
+def _clank(f0, seed, ring=0.25, dur=None, hard=1.0, grit=2.2, body=0.5):
+    """One metal CLANK: a hard contact crack exciting a few steel modes, a quick low body knock
+    under it, then a little saturation for the industrial bite. f0 sets how big the steel is."""
+    r = random.Random(seed)
+    n = secs(dur or ring * 2.2 + 0.05)
+    out = zeros(n)
+    for ratio, g, k in _CLANK:
+        f = f0 * ratio * r.uniform(0.985, 1.015)
+        if f > SR * 0.42:
+            continue
+        mix_into(out, mul(osc(n, f, wave='sine', ), perc(n, 0.0003, ring * k)), 0, g, 'clip')
+    c = secs(0.012)
+    crack = mul(highpass(white(c, seed), 900.0 + 1500.0 * hard), perc(c, 0.0001, 0.0018 + 0.001 / hard))
+    mix_into(out, crack, 0, 1.4 * hard, 'clip')
+    if body:
+        b = secs(0.09)
+        knock = mul(osc(b, f0 * 0.5, f0 * 0.3, 'sine', glide=0.05), perc(b, 0.0005, 0.025))
+        mix_into(out, knock, 0, body, 'clip')
+    # the grit only on the hit (the first ~40 ms), so the ring still dies away fast and clean
+    m = peak(out) or 1.0
+    t = math.tanh(grit)
+    hn = secs(0.04)
+    return [(math.tanh(grit * v / m) / t) * (1.0 - min(1.0, i / hn)) + (v / m) * min(1.0, i / hn)
+            for i, v in enumerate(out)]
+
+
+def _clanks(n, rate, gain, seed, f_lo, f_hi, ring, at0=0, body=0.3):
+    """A run of clanks, one every ~1/rate(i) s, each its own piece of steel, scaled by gain(i)."""
+    r = random.Random(seed)
+    out = zeros(n)
+    ph = 0.0
+    for i in range(at0, n):
+        ph += rate(i) / SR
+        if ph >= 1.0:
+            ph -= r.uniform(0.8, 1.0)
+            ck = _clank(r.uniform(f_lo, f_hi), r.randint(1, 10 ** 6), ring * r.uniform(0.8, 1.2), body=body)
+            mix_into(out, ck, i, gain(i) * r.uniform(0.75, 1.0), 'clip')
+    return out
+
+
+@sound('garage_drop', -6.0)
+def s_garage_drop():
+    # the door falling (accelerating, lift = 1 - k^2): the bottom rail clanking past the rail
+    # joints, faster and faster, a steel scrape building under them to the landing
+    d = GARAGE_DROP
+    n = secs(d + 0.12)
+    nd = secs(d)
+    clanks = _clanks(nd, lambda i: 14.0 + 40.0 * i / nd, lambda i: 0.35 + 0.65 * (i / nd) ** 2, 301,
+                     700.0, 1100.0, 0.06, body=0.15)
+    env = [((i / nd) ** 2 if i < nd else max(0.0, 1.0 - (i - nd) / secs(0.02))) for i in range(n)]
+    scrape = mul(_unit(svf(osc(n, 3000.0, wave='metal', seed=302), 1500.0, 5.0, 'bp', fc1=2400.0)), env)
+    return layer(d + 0.12, [(clanks, 0.0, 0.85), (scrape, 0.0, 0.12)])
+
+
+@sound('garage_slam', -2.0)
+def s_garage_slam():
+    # the steel door hitting the floor: one huge CLANK, a smaller one as it bounces and settles,
+    # two lock bolts clanking home, a short ring round the hangar
+    big = _clank(250.0, 311, ring=0.2, hard=1.3, grit=2.4, body=0.9)
+    bounce = _clank(290.0, 312, ring=0.12, hard=1.0, grit=2.0, body=0.4)
+    bolt1 = _clank(880.0, 313, ring=0.07, hard=1.4, grit=1.6, body=0.0)
+    bolt2 = _clank(820.0, 314, ring=0.07, hard=1.4, grit=1.6, body=0.0)
+    thump = _thump(0.3, 100.0, 40.0, 0.1, 0.1)
+    dry = layer(1.2, [(big, 0.0, 1.0), (thump, 0.0, 0.5), (bounce, 0.085, 0.4),
+                      (bolt1, 0.15, 0.4), (bolt2, 0.2, 0.35)])
+    return _hall(dry, 0.35, 316, lp=2600.0, t60=0.35)
+
+
+@sound('garage_open', -5.0)
+def s_garage_open():
+    # the roll-up (lift = smoothstep over ROLL): KA-CHUNK as the bolts let go, then the slats
+    # clanking over the drum one by one -- slow, quicker, slow again, with the door's real
+    # speed -- over a quiet motor and chain
+    d = GARAGE_ROLL
+    nd = secs(d)
+    n = secs(d + 0.15)
+    sp = [0.0] * n            # the door's speed, normalised 0..1 (4k(1-k): smoothstep's slope)
+    for i in range(min(n, nd)):
+        k = i / nd
+        sp[i] = 4.0 * k * (1.0 - k)
+    run = [0.0] * n
+    for i in range(n):
+        run[i] = min(1.0, i / secs(0.05)) if i < nd else max(0.0, 1.0 - (i - nd) / secs(0.06))
+    slats = _clanks(nd, lambda i: 4.0 + 14.0 * sp[i], lambda i: 0.45 + 0.55 * sp[i], 321,
+                    380.0, 560.0, 0.09, at0=secs(0.12), body=0.35)
+    mf = [(46.0 + 34.0 * x) / SR for x in sp]
+    hum = _unit(highpass(lowpass(pulse(mf, 0.3), 900.0), 110.0))
+    chain = _unit(svf(osc(n, 2600.0, wave='metal', seed=325), 1600.0, 4.0, 'bp'))
+    motor = [(h * (0.4 + 0.6 * x) + c * 0.25 * x) * g for h, c, x, g in zip(hum, chain, sp, run)]
+    ka = _clank(700.0, 326, ring=0.06, hard=1.4, grit=1.8, body=0.0)
+    chunk = _clank(320.0, 327, ring=0.1, hard=1.0, grit=2.2, body=0.8)
+    return layer(d + 0.15, [(slats, 0.0, 0.7), (motor, 0.0, 0.25), (ka, 0.0, 0.5), (chunk, 0.045, 0.8)])
+
+
+@sound('garage_stop', -3.0)
+def s_garage_stop():
+    # the door home in its housing: a big CLANK as it stops dead, then (RETRACT later, as the
+    # housing and rails leave) a sharp latch CLANK locking it away
+    stop = _clank(300.0, 331, ring=0.16, hard=1.2, grit=2.2, body=0.7)
+    latch = _clank(620.0, 332, ring=0.1, hard=1.4, grit=2.0, body=0.2)
+    thump = _thump(0.25, 105.0, 42.0, 0.1, 0.08)
+    dry = layer(0.85, [(stop, 0.0, 1.0), (thump, 0.0, 0.45), (latch, GARAGE_RETRACT, 0.6)])
+    return _hall(dry, 0.3, 335, lp=2600.0, t60=0.3)
+
+
 @sound('score_tick', -9.0)
 def s_score_tick():
     # the scoreboard's number going up: two soft blips

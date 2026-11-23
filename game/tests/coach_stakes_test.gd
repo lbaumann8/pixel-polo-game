@@ -38,8 +38,8 @@ func _xp(p: PoloPlayer) -> int:
 # ------------------------------------------------------------------ 26
 func _values() -> void:
 	var X: Dictionary = CoachEvents.XP
-	r.check([X.star_praise, X.backup_reward, X.backup_ok, X.leader, X.team_win, X.keeper, X.rough_encourage, X.rough_ok, X.def_star,
-		X.rivalry_calm, X.learn, X.private, X.recovery, X.cost_ok] == [80, 40, 150, 90, 30, 50, 60, 160, 90, 40, 60, 40, 30, 120],
+	r.check([X.star_praise, X.leader, X.team_win, X.keeper, X.rough_encourage, X.rough_ok, X.def_star,
+		X.rivalry_calm, X.learn, X.private, X.recovery, X.cost_ok] == [80, 90, 30, 50, 60, 160, 90, 40, 60, 40, 30, 120],
 		"26.1: every event XP value the spec gives")
 	r.check(CoachEvents.COINS == {"ripple_now": 20, "ripple_cost": 15, "ripple_win": 50, "private": 15, "recovery": 15}, "26.6-11: credits 20 / -15 / +50 / -15 / -15, nothing doubled")
 	r.check(X.pmw_safe == 25 and CoachEvents.PMW_WIN == 1.5 and CoachEvents.PMW_LOSS == 0.75 and CoachEvents.MULT_2X == 2.0, "26.13: PROVE ME WRONG unchanged (+25, 1.5X / 2X, 0.75X)")
@@ -58,11 +58,6 @@ func _instant() -> void:
 	var kb: float = PlayerForm.momentum(k).bar
 	CoachEvents.apply(c, ce._ev(c, "keeper_confidence", k), 0)
 	r.check(_xp(k) - k0 == 50 and is_equal_approx(float(PlayerForm.momentum(k).bar) - kb, 0.3), "BUILD CONFIDENCE: +50 XP and +30 points")
-	var q: PoloPlayer = c.team().starters()[4]
-	ce._dev(c)
-	var q0 := _xp(q)
-	CoachEvents.apply(c, ce._ev(c, "backup_breakout", q), 0)
-	r.check(_xp(q) - q0 == 40, "26.3: THE BACKUP BREAKOUT, REWARD HIM: exactly +40 XP (%d)" % (_xp(q) - q0))
 	c.credits = 40
 	var w0 := c.wallet()
 	var d: PoloPlayer = c.team().starters()[5]
@@ -82,20 +77,6 @@ func _instant() -> void:
 		"the paid options are disabled when 15 credits can't be afforded")
 
 func _fixed_xp() -> void:
-	# THE BACKUP BREAKOUT made: +150 on top of his game XP; missed: 0.5X
-	var c: Career = ce._career(402)
-	var p: PoloPlayer = ce._dev(c)
-	var i: int = c.team().starters().find(p)
-	CoachEvents.apply(c, ce._ev(c, "backup_breakout", p), 1)
-	var x0 := _xp(p)
-	var sm: Dictionary = ce._play(c, true, [i, i, 1, 2, 3, 4])
-	r.check(_xp(p) - x0 == int(sm.xp[p.id].xp) + 150 and not sm.xp[p.id].has("mult"), "26.4: PROVE IT AGAIN made: exactly +150 XP, no multiplier")
-	var c2: Career = ce._career(403)
-	var q: PoloPlayer = ce._dev(c2)
-	CoachEvents.apply(c2, ce._ev(c2, "backup_breakout", q), 1)
-	var o := 1 if c2.team().starters()[1] != q else 2
-	var sm2: Dictionary = ce._play(c2, true, [o, o, o])
-	r.check(float(sm2.xp[q.id].get("mult", 1.0)) == 0.5 and c2.coach_results.back().outcome == "fail", "PROVE IT AGAIN missed: 0.5X game XP")
 	# A ROUGH NIGHT missed: 0.5X
 	var c3: Career = ce._career(404)
 	var s: PoloPlayer = ce._dev(c3)
@@ -366,7 +347,7 @@ func _readability() -> void:
 			if n > 42 or n < 18:
 				long += 1
 	r.check(long == 0, "28.1: every story short (2-3 sentences, about 25-45 words with its numbers)")
-	r.check(CoachEvents.EVENTS.size() == 12, "29.8: all 12 events")
+	r.check(CoachEvents.EVENTS.size() == 11, "29.8: all 11 events")
 
 func _screen() -> void:
 	var c: Career = ce._career(427)
@@ -381,8 +362,13 @@ func _screen() -> void:
 	r.check(tag.size() == 2, "28.5: SPECIAL CHALLENGE - 3X GAME XP, by the headline and on the choice (%d)" % tag.size())
 	var ch1: Control = s.find_child("Choice1", true, false)
 	var labels: Array = ch1.find_children("*", "Label", true, false).map(func(l): return (l as Label).text)
-	r.check("PROVE HE'S ELITE" in labels and labels.any(func(t): return "5 GOALS NEXT GAME" in t) and labels.has("SUCCESS: 3X GAME XP") and labels.has("FAILURE: 0.75X GAME XP"),
-		"22: the task and both consequences, exactly (%s)" % str(labels))
+	# (the stakes are drawn: the target and its bar, then a chip each for a hit and a miss)
+	var art: Dictionary = CoachEvents.stakes_art(c, c.pending_event, 1)
+	var hits: Array = art.rows.filter(func(x): return String(x[1]) == "up").map(func(x): return String(x[0]))
+	var misses: Array = art.rows.filter(func(x): return String(x[1]) == "down").map(func(x): return String(x[0]))
+	r.check("PROVE HE'S ELITE" in labels and ch1.find_child("Stakes", true, false) != null and String(art.goal).ends_with("5 GOALS") and String(art.stat) == "g" and int(art.n) == 5
+		and hits.has("3X XP") and misses.has("0.75X XP"),
+		"22: the task (its bar) and both consequences, exactly (%s %s)" % [str(labels), str(art)])
 	r.check(not labels.any(func(t): return "2X" in t), "22: never 2X on a 3X challenge")
 	var pr: Array = s.find_children("Portrait", "", true, false)
 	r.check(pr.size() == 1 and int(pr[0].get_meta("pid")) == p.id, "28.7: his own portrait")

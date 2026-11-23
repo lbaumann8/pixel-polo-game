@@ -23,11 +23,6 @@ extends Control
 ## an arrow, his burning red stars outlined, the rest dimmed: what HOT means (NEXT), HEATING UP
 ## BONUSES (his own attributes at HOT and VERY HOT), the HOT_SLOTS limit, and KEEP THE FIRE GOING!
 ## (GOT IT!). REDUCE MOTION: nothing bobs, pulses or flickers.
-##
-## PREVIEW (Settings > DEV > Developer Tools: PREVIEW HOT STAR TUTORIAL, preview()): the same walk
-## on the dynasty that's loaded, from its home screen, whether or not anyone is HOT. Nothing is
-## saved or marked: no seen flag, no hot_tip, and nobody's heat changes. A player who isn't HOT is
-## shown HOT on his card only (the Roster's own display-only test form, dev_forms).
 
 const NODE_NAME := "HotTutorial"
 const DIM := Color(0.0, 0.02, 0.1, 0.5)   # "slightly darken"
@@ -48,7 +43,7 @@ const RosterScreen := preload("res://src/ui/screens/roster.gd")
 const HotBadge := preload("res://src/ui/hot_badge.gd")
 
 ## Screens where it stops for now (not marked seen: it comes back at home).
-const END_ON := ["title", "match", "matchup", "mp_match", "drill", "new_career", "careers"]
+const END_ON := ["title", "match", "matchup", "mp_match", "lesson", "learn_wp", "learn_done", "new_career", "careers"]
 
 const STEPS := [
 	{"id": "intro", "screen": "hub"},
@@ -68,8 +63,6 @@ static var force_in_tests := false
 var step := 0
 var uid := ""
 var pid := -1
-var preview_mode := false
-var preview_heat := 0         # the heat the preview shows (his own, or HOT)
 var t := 0.0
 var clear_frames := 0
 var shown_step := -1
@@ -154,33 +147,6 @@ static func start(p: PoloPlayer) -> HotTutorial:
 	Game.overlay.add_child(tut)
 	return tut
 
-## The developer preview: the whole tutorial on the loaded dynasty, nothing saved or changed.
-static func preview() -> HotTutorial:
-	if Game.career == null or Game.overlay == null:
-		Game.toast("LOAD A DYNASTY TO PREVIEW", UI.BAD)
-		return null
-	var old := current()
-	if old != null:
-		old.get_parent().remove_child(old)
-		old.free()
-	var c := Game.career
-	var p := pick_player(c)
-	if p == null:
-		var seven := c.team().starters()
-		if seven.is_empty():
-			Game.toast("NO PLAYERS TO PREVIEW", UI.BAD)
-			return null
-		p = seven[mini(3, seven.size() - 1)]
-	var tut := HotTutorial.new()
-	tut.name = NODE_NAME
-	tut.uid = c.uid
-	tut.pid = p.id
-	tut.preview_mode = true
-	tut.preview_heat = maxi(1, p.heat)
-	Game.overlay.add_child(tut)
-	Game.goto("hub")
-	return tut
-
 static func current() -> HotTutorial:
 	if Game.overlay == null:
 		return null
@@ -248,8 +214,6 @@ func _process(dt: float) -> void:
 		_hide_all()
 		return
 	clear_frames += 1
-	if preview_mode:
-		_preview_card()
 	if clear_frames < SETTLE_FRAMES:
 		return
 	if step != shown_step:
@@ -261,27 +225,15 @@ func _process(dt: float) -> void:
 		return
 	_layout(s)
 
-## The preview's player shown at its heat on his roster card: the Roster's display-only test
-## form (Developer Mode's dev_forms, never saved), cleared again when the screen goes.
-func _preview_card() -> void:
-	if Game.current_name != "roster" or heat_of(player()) == player().heat:
-		return
-	var forms = Game.current_screen.get("dev_forms")
-	if forms is Dictionary and String((forms as Dictionary).get(pid, "")) != state_of(player()):
-		(forms as Dictionary)[pid] = state_of(player())
-		var cd := card()
-		if cd != null:
-			cd.queue_redraw()
-
 ## Any dialog (or other tap-taking layer) over the screens hides it until it's gone: the overlay's
 ## dialogs, a celebration drawn on the screen itself (WeeklyAwardShow, ChallengeShow), and the home
 ## screen's queue (awards, cards, achievements...) until every item in it has been clicked through.
 func _dialog_up() -> bool:
-	if not preview_mode and Game.current_name == "hub" and Game.career != null and not Game.career.queue.is_empty():
+	if Game.current_name == "hub" and Game.career != null and not Game.career.queue.is_empty():
 		return true
 	if Game.current_screen != null:
 		for ch in Game.current_screen.get_children():
-			if (ch is WeeklyAwardShow or ch is ChallengeShow) and (ch as Control).visible and not ch.is_queued_for_deletion():
+			if (ch is WeeklyAwardShow or ch is ChallengeShow or ch is RecordShow) and (ch as Control).visible and not ch.is_queued_for_deletion():
 				return true
 	for ch in Game.overlay.get_children():
 		if ch == self or not ch is Control or ch is CareerTour:
@@ -326,15 +278,13 @@ func _back() -> void:
 
 func _skip() -> void:
 	Sfx.play("back")
-	if not preview_mode:
-		mark_seen(Game.career)
+	mark_seen(Game.career)
 	_close()
-	Game.toast("PREVIEW ENDED" if preview_mode else "TUTORIAL SKIPPED")
+	Game.toast("TUTORIAL SKIPPED")
 
 func _done() -> void:
 	Sfx.play("confirm")
-	if not preview_mode:
-		mark_seen(Game.career)
+	mark_seen(Game.career)
 	_close()
 
 func _close() -> void:
@@ -532,9 +482,9 @@ func _box_title(text: String) -> Label:
 func _state_word(p: PoloPlayer) -> String:
 	return "VERY HOT" if p != null and heat_of(p) >= 2 else "HOT"
 
-## His heat as the tutorial shows it: his own, or in a preview the one it shows.
+## His heat as the tutorial shows it.
 func heat_of(p: PoloPlayer) -> int:
-	return preview_heat if preview_mode else p.heat
+	return p.heat
 
 func state_of(p: PoloPlayer) -> String:
 	return PlayerForm.state_of(heat_of(p))

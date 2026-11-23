@@ -8,10 +8,7 @@ extends BaseScreen
 ##                     a change is for the next game.
 ##   AUDIO & FEEDBACK  SOUND EFFECTS, MUSIC, VIBRATION, REDUCE MOTION, DISABLE
 ##                     COACHING REMINDERS: ON (yellow) / OFF (navy)
-##   TUTORIALS         under them: CAREER TOUR (the first career's guided tour, CareerTour,
-##                     replayed on the loaded dynasty, else the one played last) and GAMEPLAY
-##                     TUTORIAL (the drills, DrillScreen, from part 1; BACK returns here)
-##   LANGUAGE          beside TUTORIALS: a globe, the word, the language now in its own script;
+##   LANGUAGE          under them: a globe, the word, the language now in its own script;
 ##                     it opens SELECT LANGUAGE (language.gd, Loc)
 ## The small DEV button at the top right asks for the developer code (DevPad, checked by DevGate);
 ## DEVELOPER MODE, its tools and RESET EVERYTHING live on that screen (dev_settings.gd, which
@@ -21,24 +18,45 @@ const DevPad := preload("res://src/ui/dev_pad.gd")
 
 const NAVY_HI := Color("1a2f86")
 const RED := Color("ff5a5a")
-## Small pixel icons (the panels' and the rows').
+## Small pixel icons (the panels' and the rows'), ~11 px, shaded from one tint:
+##   o the tint   w lit (tint lightened)   d shade (tint darkened)   k ink (screens, hands)
+## each gets a 1 px ink drop shadow down-right, like the panels.
 const ICONS := {
-	"ball": ["..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.", "..###.."],
-	"clock": ["..###..", ".#...#.", "#..#..#", "#..##.#", "#.....#", ".#...#.", "..###.."],
-	"sound": ["...#...", "..##.#.", "###..#.", "###..#.", "###..#.", "..##.#.", "...#..."],
-	"music": ["..####", "..#..#", "..#..#", "..#..#", "###.##", "###.##", "......"],
-	"vibe": ["#.###.#", "#.#.#.#", "..#.#..", "#.#.#.#", "..#.#..", "#.#.#.#", "#.###.#"],
-	"motion": ["...#...", "..###..", ".#.#.#.", "...#...", ".#.#.#.", "..###..", "...#..."],
-	"dev": ["##...##", "#.#.#.#", ".#...#.", "..#.#..", ".#...#.", "#.#.#.#", "##...##"],
-	"wrench": ["...##", "..#..", "..#.#", ".#.##", "#.#..", ".#...", "#...."],
-	"warn": ["...#...", "..#.#..", "..#.#..", ".#.#.#.", ".#...#.", "#..#..#", "#######"],
-	"speaker": [".......", "##.....", "###.#..", "###..#.", "###.#..", "##.....", "......."],
-	"book": ["##.##..", "#.#.#..", "#.#.#..", "#.#.#..", "#.#.#..", "##.##..", "......."],
-	"bell": ["...#...", "..###..", ".#####.", ".#####.", ".#####.", "#######", "...#..."],
-	"play": ["#......", "##.....", "###....", "####...", "###....", "##.....", "#......"],
-	"globe": ["..###..", ".#.#.#.", "#######", "#..#..#", "#######", ".#.#.#.", "..###.."],
-	"more": ["#....", "##...", ".##..", "..##.", ".##..", "##...", "#...."],
+	"pad": ["..ooooooo..", ".owwwwwwwo.", "owkoooookoo", "okkkoookood", "ookoooooood",
+		"oooodddoood", ".ood...ood.", "..d.....d.."],
+	"bars": ["........www", "........ooo", "........ooo", "....www.ooo", "....ooo.ooo",
+		"....ooo.ooo", "www.ooo.ooo", "ooo.ooo.ooo", "ooo.ooo.ooo", "ddd.ddd.ddd"],
+	"clock": ["....ooo....", ".....o.....", "...ooooo...", "..owwwwwo..", ".owwwkwwwo.",
+		".owwwkwwwo.", ".owwwkkkwd.", ".owwwwwwwd.", "..owwwwwd..", "...odddd..."],
+	"headphones": ["...ooooo...", "..o.....o..", ".o.......o.", ".o.......o.", "ooo.....ooo",
+		"owo.....owo", "owo.....owo", "ooo.....ooo", ".d.......d."],
+	"sound": ["....o......", "...oo...o..", "owwoo.o..o.", "owooo..o..o", "owooo..o..o",
+		"ooooo..o..o", "dddoo.o..o.", "...do...o..", "....d......"],
+	"music": ["...wwwwwww", "...ooooooo", "...o.....o", "...o.....o", "...o.....o",
+		"...o.....o", ".ooo...ooo", "owoo..owoo", "oooo..oooo", ".dd....dd."],
+	"vibe": ["...ooooo...", "...owkko...", ".o.okkko.o.", "o..okkko..o", ".o.okkko.o.",
+		"o..okkko..o", ".o.okkko.o.", "...ooooo...", "...oowoo...", "....ddd...."],
+	"motion": ["......ooo..", "..do.owwoo.", "....owwoooo", "ddo.owooooo", "....ooooood",
+		"..do.ooood.", "......ddd.."],
+	"bell": ["....o....", "...ooo...", "..owood..", "..owood..", "..owood..", ".owooood.",
+		"owooooood", "ddddddddd", "...ooo..."],
+	"globe": ["...oodoo...", "..wodddoo..", ".wwdododoo.", "wwdoodoodoo", "owdoodoodod",
+		"ddddddddddd", "oodoodoodod", "oodoodoodod", ".oodododod.", "..oodddod..", "...odddd..."],
+	"more": ["oo...", ".oo..", "..oo.", "...oo", "..oo.", ".oo..", "oo..."],
+	"dev": ["ooooooooooo", "okkkkkkkkko", "okwkkkkkkko", "okkwkkkkkko", "okwkkwwwkko",
+		"okkkkkkkkko", "ddddddddddd"],
+	"wrench": [".......oo..", "......ow...", "......ow..o", "......owooo", ".....wooood",
+		"....woo....", "...woo.....", "..woo......", ".woo.......", "ooo........", "dd........."],
+	"warn": [".....o.....", "....ooo....", "....oko....", "...ookoo...", "...ookoo...",
+		"..oookooo..", "..ooooooo..", ".ooookoooo.", ".ooooooooo.", "ddddddddddd"],
+	"book": [".oo.....oo.", "owwoo.oowwo", "owwwwowwwwo", "owwwwowwwwo", "owwwwowwwwo",
+		"owwwwowwwwo", "ooooodooooo", ".dddd.dddd."],
+	"play": ["oo......", "owoo....", "owoooo..", "ooooooo.", "oooooooo", "ooooood.",
+		"oooodd..", "oodd....", "dd......"],
 }
+## The faint balls in the background's corners.
+const BG_BALL := ["..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.", "..###.."]
+static var _icon_tex := {}
 
 var _pop := ""   # the control just changed: it pops once it's rebuilt (Reduce Motion: never)
 
@@ -95,7 +113,6 @@ func _refresh() -> void:
 	var bottom := UI.hbox(5)
 	bottom.name = "Bottom"
 	bottom.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	bottom.add_child(_tutorials())
 	bottom.add_child(_language())
 	body.add_child(bottom)
 	_pop_changed()
@@ -130,12 +147,38 @@ func _underline() -> Control:
 # ------------------------------------------------------------------ the pieces
 static func icon(name: String, col: Color = Color.WHITE) -> TextureRect:
 	var tr := TextureRect.new()
-	tr.texture = Deck._pattern_texture("set_%s_%s" % [name, col.to_html()], ICONS[name], col)
+	tr.texture = icon_texture(name, col)
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return tr
+
+## An icon's texture in one tint (cached): its shades from ICONS' letters, an ink shadow under it.
+static func icon_texture(name: String, col: Color) -> Texture2D:
+	var key := "%s_%s" % [name, col.to_html()]
+	if _icon_tex.has(key):
+		return _icon_tex[key]
+	var rows: Array = ICONS[name]
+	var pal := {"o": col, "w": col.lightened(0.6), "d": col.darkened(0.4), "k": UI.INK}
+	var w := 0
+	for r in rows:
+		w = maxi(w, String(r).length())
+	var img := Image.create(w + 1, rows.size() + 1, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for pass_i in 2:   # (the shadow first, the icon over it)
+		for y in rows.size():
+			var row: String = rows[y]
+			for x in row.length():
+				var ch := row[x]
+				if ch != ".":
+					if pass_i == 0:
+						img.set_pixel(x + 1, y + 1, UI.INK)
+					else:
+						img.set_pixel(x, y, pal[ch])
+	var tex := ImageTexture.create_from_image(img)
+	_icon_tex[key] = tex
+	return tex
 
 ## A section: a navy panel, a white pixel border and shadow, its icon and heading on top.
 func _section(title: String, ic: String, nm: String, border: Color = UI.BORDER, head_col: Color = UI.TEXT) -> Array:
@@ -206,11 +249,11 @@ const DIFF_NOTES := {
 }
 
 func _gameplay() -> Control:
-	var s := _section("GAMEPLAY", "ball", "Gameplay")
+	var s := _section("GAMEPLAY", "pad", "Gameplay")
 	(s[1] as VBoxContainer).add_theme_constant_override("separation", 6)
 	var v := UI.vbox(3)
 	(s[1] as VBoxContainer).add_child(_plate("DifficultyPlate", v))
-	v.add_child(_sub("ball", "DIFFICULTY"))
+	v.add_child(_sub("bars", "DIFFICULTY"))
 	var row := UI.hbox(3)
 	row.name = "Difficulty"
 	v.add_child(row)
@@ -300,9 +343,9 @@ func _cycle_quarter() -> void:
 
 # ------------------------------------------------------------------ AUDIO & FEEDBACK
 func _audio() -> Control:
-	var s := _section("AUDIO & FEEDBACK", "speaker", "Audio")
+	var s := _section("AUDIO & FEEDBACK", "headphones", "Audio")
 	var v: VBoxContainer = s[1]
-	v.add_theme_constant_override("separation", 2)   # (five rows: tight, so TUTORIALS stays on screen)
+	v.add_theme_constant_override("separation", 2)   # (five rows: tight, so LANGUAGE stays on screen)
 	var first := true
 	for key in [["sfx", "SOUND EFFECTS", "sound"], ["music", "MUSIC", "music"], ["haptics", "VIBRATION", "vibe"], ["reduce_motion", "REDUCE MOTION", "motion"], ["no_reminders", "DISABLE COACHING REMINDERS", "bell"]]:
 		var k: String = key[0]
@@ -320,50 +363,8 @@ func _audio() -> Control:
 			_refresh(), "Toggle_" + k))))
 	return s[0]
 
-# ------------------------------------------------------------------ TUTORIALS
-## One slim strip (the two panels leave little room under them): its icon and heading, then a
-## button for each tutorial. (REPLAY ANY TIME after the heading while the row has the room.)
-func _tutorials() -> Control:
-	var p := PanelContainer.new()
-	p.name = "Tutorials"
-	p.add_theme_stylebox_override("panel", UI.chunky(Deck.NAVY, UI.BORDER, false, false, 6, 3))
-	p.size_flags_vertical = Control.SIZE_FILL   # (as tall as the LANGUAGE box beside it)
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var h := UI.hbox(5)
-	p.add_child(h)
-	var ic := icon("book", UI.GOLD)
-	h.add_child(ic)
-	# the heading with REPLAY ANY TIME under it, as LANGUAGE has its language under it
-	var hv := UI.vbox(0)
-	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(hv)
-	# (a LANGUAGE whose word is long: the heading in the small caps, as a page title would go)
-	var long := UI.text_width("TUTORIALS", 16, "big") > 96.0
-	var l := UI.label("TUTORIALS", 8 if long else 16, UI.TEXT, "caps" if long else "big")
-	l.name = "Heading"
-	hv.add_child(l)
-	var note := UI.wrap(UI.label("REPLAY ANY TIME", 8, UI.ACCENT, "caps"), 40)   # (long: two lines)
-	note.name = "TutorialsNote"
-	hv.add_child(note)
-	var can_tour := Game.career != null or Game.last_slot() != 0
-	var tour := Deck.button("CAREER TOUR", _play_tour, "tab_on", 92, 16)
-	tour.name = "PlayTour"
-	tour.disabled = not can_tour
-	tour.tooltip_text = "A guided walk through your dynasty's screens." if can_tour else "Start a dynasty first."
-	tour.size_flags_vertical = Control.SIZE_FILL   # (as tall as the strip)
-	tour.autowrap_mode = TextServer.AUTOWRAP_WORD   # (a long LANGUAGE: two lines, never wider)
-	h.add_child(tour)
-	var drills := Deck.button("GAMEPLAY TUTORIAL", _play_drills, "tab_on", 120, 16)
-	drills.name = "PlayDrills"
-	drills.tooltip_text = "Practice passing, counters, shooting and goalkeeping, from part 1."
-	drills.size_flags_vertical = Control.SIZE_FILL
-	drills.autowrap_mode = TextServer.AUTOWRAP_WORD
-	h.add_child(drills)
-	return p
-
 # ------------------------------------------------------------------ LANGUAGE
-## The LANGUAGE button: a strip like TUTORIALS' (navy, white pixel border), the globe, LANGUAGE
+## The LANGUAGE button: a navy strip with a white pixel border, the globe, LANGUAGE
 ## and under it the language now, in its own script; a chevron says it opens a list.
 func _language() -> Control:
 	var b := Button.new()
@@ -410,27 +411,6 @@ func open_language() -> void:
 	Sfx.play("confirm")
 	Game.goto("language")
 
-## CAREER TOUR: on the loaded dynasty's home screen (none loaded: the one played last).
-func _play_tour() -> void:
-	if Game.career == null:
-		var n := Game.last_slot()
-		if n == 0 or not Game.load_career(n):
-			Sfx.play("error")
-			Game.toast(Loc.t("START A DYNASTY FIRST"), UI.WARN)
-			return
-	Sfx.play("confirm")
-	var cur := CareerTour.current()
-	if cur != null:
-		cur.queue_free()   # (a tour already under way starts over)
-	Game.history.clear()
-	Game.goto("hub", {}, false)
-	CareerTour.start()
-
-## GAMEPLAY TUTORIAL: the drills from part 1; their BACK (and MAIN MENU) come back here.
-func _play_drills() -> void:
-	Sfx.play("confirm")
-	Game.goto("drill", {"id": Drill.ORDER[0], "from": "settings"})
-
 func on_back() -> void:
 	var pad := _dev_pad()
 	if pad != null:   # (the phone's Back: the code popup closes first)
@@ -449,6 +429,6 @@ func _draw_bg(ci: Control) -> void:
 	ci.draw_rect(Rect2(0, 26, s.x, 1), Color(1, 1, 1, 0.12))
 	ci.draw_rect(Rect2(0, s.y - 18, s.x, 18), Color(0.02, 0.08, 0.3, 0.16))
 	ci.draw_rect(Rect2(0, s.y - 19, s.x, 1), Color(1, 1, 1, 0.08))
-	var ball: Texture2D = Deck._pattern_texture("set_bgball", ICONS.ball, Color(1, 1, 1, 0.1))
+	var ball: Texture2D = Deck._pattern_texture("set_bgball", BG_BALL, Color(1, 1, 1, 0.1))
 	for p in [Vector2(6, s.y - 13), Vector2(s.x - 13, s.y - 13)]:
 		ci.draw_texture(ball, p)

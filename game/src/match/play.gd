@@ -15,12 +15,6 @@ const SHOT_CLOCK := 30.0
 const MAN_UP_TIME := 20.0
 const PASS_SPEED := 14.0
 const ASSIST_R := 2.0          # aim this close to a teammate and the pass finds him
-const WALL_BONUS := 6.0        # a WALL keeper plays this much better
-const PLAYMAKER_PASS := 1.15   # a PLAYMAKER's passes are this much faster...
-                              # ...and harder to pick off (DefenseFormation.tip_chance: +1.5 Passing)
-const HAWK_REACH := 0.15       # a BALL HAWK reaches this much further for a pass...
-const HAWK_PICK := 1.5         # ...and picks it off this much more often
-const WRESTLER_EDGE := 0.1     # a WRESTLER center draws (or his guard concedes) exclusions this much more
 ## Your play call (DRIVE▾): who drives on each side, first choice first. "left" is the
 ## attack's left, the top of the screen; "right" the bottom; "middle" the point, so it's off
 ## while he has the ball.
@@ -152,7 +146,7 @@ const DROP_FOUL_R := 1.4
 const DROP_FOUL_FREEZE := 1.5
 const DROP_CATCH_WAIT := 0.25  # he's had it this long: nobody's fouled in the same frame he catches it
 ## The centre who caught a real entry (center_fed) is held by his beaten man: an exclusion this
-## often (a WRESTLER either side shifting it), whistled CENTER_FOUL_T after the catch (as he turns
+## often, whistled CENTER_FOUL_T after the catch (as he turns
 ## with it: before anybody can get up to shoot) while he still has the ball down (_center_hold_foul).
 ## Up to shoot (or rid of it) before the whistle and it's just a shot: nothing that happens on or
 ## after a shot is ever an exclusion.
@@ -239,6 +233,40 @@ var man_up := 0.0
 var man_up_live := false
 var excluded: Swimmer = null
 var excl_player: PoloPlayer = null   # who the 6 on 5 is against (kept after he's back in: carry-over)
+## PLAYING SHORT: a team with so many ROLLED it can't make seven (four, from a ten-man roster) is a
+## man down for the rest of the game. Defending, it's a PERMANENT 6 on 5 (perm_man_up: man_up held at
+## PERM_MAN_UP, never counting down; the attack in its 4-2, the defence in its zone, no man-up clock
+## on the screen and no push-in or shake). Attacking, it's 5 on 6 (attack_short: the spare defender
+## doubles the centre, DefenseFormation.short_spare, and no drop can be called).
+const PERM_MAN_UP := 9999.0
+var perm_man_up := false
+
+## Is the permanent 6 on 5 all that's on (no exclusion's 20 s on top of it)?
+func perm_on() -> bool:
+	return perm_man_up and excluded == null
+
+## The defence is playing short: one of its places has nobody to fill it.
+func defense_short() -> bool:
+	return _short(defenders)
+
+## The attack is playing short (5 on 6).
+func attack_short() -> bool:
+	return kind != Kind.PENALTY and _short(attackers)
+
+static func _short(list: Array[Swimmer]) -> bool:
+	for s in list:
+		if s.out and s.player != null and not s.player.is_available():
+			return true
+	return false
+
+## The defence is short for good: the permanent 6 on 5 (PlaySetup.build at the start of a
+## possession; _end_man_up when a rolled man's place can't be filled).
+func start_perm_man_up() -> void:
+	perm_man_up = true
+	man_up = PERM_MAN_UP
+	man_up_live = false
+	zone_set = false
+	PlaySetup.apply_formation(self, true)
 var pressure := 0.0
 var free_throw := false      # after a foul inside 6 m the ball must be passed first
 ## A FOUL RESTART: every whistle (an ordinary foul, an exclusion) stops the shot clock and keeps
@@ -515,8 +543,11 @@ func bodies() -> Array[Swimmer]:
 		out.append(taker)
 		out.append(keeper)
 		return out
-	out.append_array(attackers)
-	out.append_array(defenders)
+	# (PLAYING SHORT: a place nobody can fill isn't in the water at all: not drawn, not moved.
+	# The man sitting out an exclusion still is, in the box.)
+	for s in attackers + defenders:
+		if not (s.out and s != excluded and s.player != null and not s.player.is_available()):
+			out.append(s)
 	if keeper_in:
 		out.append(keeper)
 	return out
@@ -558,8 +589,21 @@ func raise_ball(on: bool) -> void:
 func shooting_pull(target: Vector2) -> bool:
 	return not carry or (holder != null and target.x > holder.pos.x)
 
+## SECRET: your defence's scouted drop (DropCall.scouted_drop; -1: none, not your defence).
+## While that drop is on the water your defenders play their Defense x DropCall.SCOUT_BOOST.
+var scout_drop := -1
+
+func _scout_boost() -> void:
+	Attributes.scouted.clear()
+	if scout_drop < 0 or not defending or over or formation != scout_drop:
+		return
+	for d: Swimmer in defenders:
+		if d.player != null:
+			Attributes.scouted[d.player] = true
+
 # ------------------------------------------------------------------ loop
 func step(dt: float) -> void:
+	_scout_boost()
 	release_t += dt
 	ball.secure_t += dt
 	if keeper.pose != null and not defending:
@@ -603,7 +647,7 @@ func step(dt: float) -> void:
 			hold_t += dt
 	if carry:
 		_watch_break(dt)
-	if man_up > 0.0 and man_up_live:
+	if man_up > 0.0 and man_up_live and not perm_on():
 		man_up -= dt
 		if man_up <= 0.0:
 			_end_man_up()
@@ -933,22 +977,21 @@ func _shoot(cross_y: float, power: float, exact: bool = false) -> void:
 	# scales it by the bonus), the shooter's release, the keeper's four
 	var passer: Swimmer = ball.passer if ball.passer != shooter else null
 	var skill := shot_skill(shooter, mods)
-	# the keeper's body is his attributes' and his form's (a WALL's reach), whatever the difficulty;
+	# the keeper's body is his attributes' and his form's, whatever the difficulty;
 	# the difficulty is only how he reads it (iq), from what he can see (KeeperAI)
-	var keeping := keeper.player.live("keeping") + (WALL_BONUS if Traits.has(keeper.player, "wall") else 0.0)
+	var keeping := keeper.player.live("keeping")
 	var ctx := {"catch_t": catch_t, "cs_k": cs_k, "home_keeper": home_keeper, "exact": exact,
 		"pass_mod": Attributes.pass_mod(passer.player) if passer != null and catch_t < INF else 0.0,
 		"release": Attributes.release_read(shooter.player) + keeper_late,
 		"lunge": Attributes.lunge_mult(keeper.player), "leg": Attributes.leg_reach(keeper.player),
 		"lunge_k": Attributes.keeper_skill(keeper.player, "lun"), "leg_k": Attributes.keeper_skill(keeper.player, "leg"),
 		"block": Attributes.block_mod(keeper.player), "window": Attributes.dive_window(keeper.player),
-		"wall": Traits.has(keeper.player, "wall"),
 		"iq": level, "memory": gk_memory, "close": close_chance(shooter), "contact": contact_on(shooter),
 		"pace": shot_pace(shooter), "skill_top": Attributes.rating_top(shooter.player),
 		"seen": raise_t if raised else 0.0, "hold": gk_hold() if not defending else 0.0, "arms": _arms(shooter),
 		"gk_k": gk_shot_k(shooter), "gk_dive": gk_dive_k(),
 		# the CPU's shot (their attack, at your goal): its pace at the difficulty, fixed here at the release
-		"speed_k": cpu_speed_k(power)}
+		"speed_k": cpu_speed_k(power), "no_keeper": not keeper_in}
 	if gk_read != KeeperAI.NO_READ and not defending:
 		ctx["read_side"] = gk_read   # (the read he made watching him: KeeperAI, the lean you saw)
 		ctx["lean_y"] = gk_lean_y if not is_nan(gk_lean_y) else keeper.pos.y
@@ -1037,7 +1080,7 @@ func dev_goal(cross_y: float, height: float, speed: float = 14.0) -> bool:
 	return true
 
 func shot_mods(shooter: Swimmer) -> Dictionary:
-	return Traits.shot_mods(shooter.player, shooter.pos, clutch or shot_clock < 6.0)
+	return {"speed": 1.0, "spread": 1.0, "full_spread": 1.0, "skill": 0.0}
 
 ## The shot's pace rating: the shooter's own SHOOTING as he plays it, Hot Stars and all
 ## (Attributes.shot_pace); the same for you and the CPU, never his team's overall or form.
@@ -1045,7 +1088,7 @@ func shot_pace(shooter: Swimmer) -> float:
 	return Attributes.shot_pace(shooter.player)
 
 ## The shooter's rating for this shot (its accuracy): form (HOT) moves it for this game (PoloPlayer.live), and
-## his trait.
+## nothing else.
 func shot_skill(shooter: Swimmer, mods: Dictionary) -> float:
 	return shooter.player.live("shoot") + float(mods.skill)
 
@@ -1061,6 +1104,10 @@ func _arms(shooter: Swimmer) -> Array:
 			var z := DefenseFormation.arm_zone(d, i, arm_k())
 			if not z.is_empty():
 				out.append(z)
+		elif d.zblock:
+			var w := ManDownZone.arm_zone(d, shooter, i)   # (6 on 5: the flat's block in the wing's lane)
+			if not w.is_empty():
+				out.append(w)
 	return out
 
 ## The aim guide's red X: would the man with the ball's shot crossing at `cross_y`, pulled to
@@ -1149,12 +1196,11 @@ func _fly_pass(dt: float) -> void:
 		for d in _pickers():
 			if ball.checked.has(d) or _entry_guard(d):
 				continue
-			var hawk := Traits.has(d.player, "ball_hawk")
 			if d == drop_entry.get("by"):
 				continue   # (the drop's man: already decided, _drop_entry_plan)
 			var swing := swing_pass()
 			var reach_z := 1.9 if d.keeper else (SWING_REACH_Z if swing and d in swing_lane else 1.35)
-			var reach_r := ((SWING_KEEPER_R if swing else 0.9) if d.keeper else DefenseFormation.TIP_REACH) + (HAWK_REACH if hawk else 0.0)
+			var reach_r := ((SWING_KEEPER_R if swing else 0.9) if d.keeper else DefenseFormation.TIP_REACH)
 			var at := Geometry2D.get_closest_point_to_segment(d.pos, a, b)
 			var dd := d.pos.distance_to(at)
 			var ua := ball.from.distance_to(at) / maxf(0.01, ball.from.distance_to(ball.to))
@@ -1197,8 +1243,7 @@ static func pass_z(u: float, peak: float) -> float:
 ## frame rate). Whether it's a clean pick or a deflection is DefenseFormation.tip_outcome's.
 func _intercept_chance(d: Swimmer, reach_r: float) -> float:
 	var passer: PoloPlayer = ball.passer.player if ball.passer != null else null
-	var maker := passer != null and Traits.has(passer, "playmaker")
-	var chance := DefenseFormation.tip_chance(d.player, passer, comm(), maker)
+	var chance := DefenseFormation.tip_chance(d.player, passer, comm())
 	var line_d := d.pos.distance_to(Geometry2D.get_closest_point_to_segment(d.pos, ball.from, ball.to))
 	var off := clampf((line_d - INTERCEPT_LINE) / maxf(0.01, reach_r - INTERCEPT_LINE), 0.0, 1.0)
 	chance *= lerpf(1.0, INTERCEPT_EDGE, off)
@@ -1206,8 +1251,6 @@ func _intercept_chance(d: Swimmer, reach_r: float) -> float:
 		chance *= SWING_CONTEST if d in swing_lane else SWING_LATE   # (the same rule for both teams)
 	else:
 		chance *= _steal_edge()
-	if Traits.has(d.player, "ball_hawk"):
-		chance *= HAWK_PICK
 	return chance
 
 ## A SWING, thrown now: on the power play, one perimeter man to another across the pool.
@@ -1376,7 +1419,7 @@ func _first_entry_plan(c: Swimmer) -> Dictionary:
 	var at := Geometry2D.get_closest_point_to_segment(g.pos, ball.from.lerp(ball.to, 0.2), ball.from.lerp(ball.to, 0.95))
 	var u := ball.from.distance_to(at) / span
 	var dfn := Attributes.unit(Attributes.eff_defense(g.player, comm()))
-	var reach_r := DefenseFormation.TIP_REACH + (HAWK_REACH if Traits.has(g.player, "ball_hawk") else 0.0)
+	var reach_r := DefenseFormation.TIP_REACH
 	var perp := g.pos.distance_to(at)
 	if perp > reach_r or pass_z(u, ball.peak) > lerpf(FIRST_REACH_Z.x, FIRST_REACH_Z.y, dfn):
 		return {}   # round him, or over his hands
@@ -1404,7 +1447,7 @@ func _drop_entry_plan(c: Swimmer) -> void:
 	var u := ball.from.distance_to(at) / span
 	var perp := dr.pos.distance_to(at)
 	var dfn := Attributes.unit(Attributes.eff_defense(dr.player, comm()))
-	var reach_r := DefenseFormation.TIP_REACH + (HAWK_REACH if Traits.has(dr.player, "ball_hawk") else 0.0)
+	var reach_r := DefenseFormation.TIP_REACH
 	var arm := reach_r + DROP_ARM
 	var control := 1.0 - clampf((perp - DROP_LINE) / maxf(0.01, arm - DROP_LINE), 0.0, 1.0)
 	if perp > arm or pass_z(u, ball.peak) > lerpf(FIRST_REACH_Z.x, FIRST_REACH_Z.y, dfn):
@@ -1736,6 +1779,15 @@ func _catch(s: Swimmer, from_pass: bool) -> void:
 ## on, whistled before he can shoot (_center_hold_foul). Anybody else caught in the box with his
 ## man behind him can draw one on the catch. Penalties only come on the shot (CenterDefense.foul_on_shot).
 func _catch_foul(s: Swimmer) -> void:
+	if s.tag == "C" and s == ball.receiver and _three_four_foul():
+		# 3-4 DROP's quiet edge: its dropper fouls the centre on the catch, an ordinary foul (in front
+		# of him: never a penalty), instead of the shot or the exclusion (DefenseFormation.THREE_FOUR_FOUL)
+		center_fed = s
+		center_foul = true
+		center_foul_excl = false
+		center_foul_by = f_dropper
+		drop_catch_foul = null
+		return
 	if s.tag == "C" and s == ball.receiver and drop_catch_foul != null:
 		# through a contested drop, with the dropper on him as he catches it: an ordinary foul
 		center_fed = s
@@ -1753,6 +1805,15 @@ func _catch_foul(s: Swimmer) -> void:
 		return
 	if in_goalie_box(s.pos) and d.pos.x < s.pos.x and rng.randf() < CATCH_EXCL:
 		_exclusion(d, s)
+
+## Does the 3-4 DROP's dropper get the centre's catch whistled as an ordinary foul (no sign of it
+## anywhere: just the foul)? Only in the settled 6 on 6 with the 3-4 on, its dropper in the water.
+func _three_four_foul() -> bool:
+	if formation != DefenseFormation.F.THREE_FOUR or not DefenseFormation.active(self) or man_up > 0.0 or kind == Kind.PENALTY:
+		return false
+	if f_dropper == null or f_dropper.out:
+		return false
+	return rng.randf() < DefenseFormation.THREE_FOUR_FOUL
 
 ## The goalie box: inside the 5 m line, in front of the goal.
 static func in_goalie_box(at: Vector2) -> bool:
@@ -1773,8 +1834,7 @@ func has_inside_water(s: Swimmer) -> bool:
 	var d := _fouler(s)
 	return d != null and behind(s.pos, d.pos, Geo.goal_center())
 
-## The fed centre catches it and his beaten man hangs on (CENTER_EXCL, a WRESTLER either side
-## shifting it): decided on the catch, whistled CENTER_FOUL_T later (_center_hold_foul).
+## The fed centre catches it and his beaten man hangs on (CENTER_EXCL): decided on the catch, whistled CENTER_FOUL_T later (_center_hold_foul).
 func _roll_center_foul(s: Swimmer) -> void:
 	var d := _center_guard(s)
 	if d == null or man_up > 0.0 or kind == Kind.PENALTY:
@@ -1788,12 +1848,7 @@ func _roll_center_foul(s: Swimmer) -> void:
 	if DefenseFormation.dropper_near(self, s):
 		return   # the dropper's there to get to him: no exclusion (DefenseFormation.interference)
 	center_foul_excl = true
-	var chance := CENTER_EXCL
-	if Traits.has(s.player, "wrestler"):
-		chance += WRESTLER_EDGE
-	if Traits.has(d.player, "wrestler"):
-		chance -= WRESTLER_EDGE
-	center_foul = rng.randf() < chance
+	center_foul = rng.randf() < CENTER_EXCL
 
 ## The whistle on the fed centre's man: only while the centre still has the ball down in his
 ## hands. Once he's up to shoot it's gone (a foul on the shot never sends anybody out), and so it
@@ -1998,6 +2053,15 @@ func _end_man_up() -> void:
 			excluded.out = false
 			excluded.rejoin = true
 		excluded = null
+	if kind != Kind.PENALTY and defense_short():
+		# a place nobody can fill (the roll just now, or the team was short already): it's 6 on 5
+		# for good, no clock
+		var was := perm_man_up
+		start_perm_man_up()
+		PlayAI.restore_marks(self)
+		if not was:
+			events.append({"k": "perm_short"})
+		return
 	PlaySetup.apply_formation(self, false)
 	PlayAI.restore_marks(self)
 	_reopen_call()
@@ -2071,7 +2135,7 @@ func open_path(s: Swimmer, d: Swimmer = null) -> bool:
 			return false
 	return true
 
-## A 5 m penalty for `s`, fouled by `by` (his personal foul: MatchFlow).
+## A 5 m penalty for `s`, fouled by `by` (it counts as one of his exclusions: MatchFlow).
 func _penalty(s: Swimmer, by: Swimmer = null) -> void:
 	events.append({"k": "penalty"})
 	_finish("penalty", "PENALTY!", {"fouled": s.player, "fouled_by": by.player if by != null else null})
@@ -2227,8 +2291,17 @@ func _start_breakout() -> void:
 	r.seed = hash([elapsed, ball.pos, attackers.size()])
 	var lost_by: Variant = result.get("lost_by")
 	if excluded != null:
-		excluded.out = false   # his team has the ball: an excluded man comes straight back in
-		excluded.rejoin = true
+		# his team has the ball: an excluded man comes straight back in (a ROLLED one's sub, if
+		# there's anybody left to come in; nobody: the place stays empty)
+		if excluded.player.rolled:
+			var sub := _roll_sub(excluded)
+			if sub != null:
+				excluded.player = sub
+				excluded.out = false
+				excluded.rejoin = true
+		else:
+			excluded.out = false
+			excluded.rejoin = true
 		excluded = null
 	for d in defenders:
 		d.react = 0.0 if d == holder else r.randf_range(PlaySetup.ATTACK_REACT.x, PlaySetup.ATTACK_REACT.y)
@@ -2400,13 +2473,11 @@ func call_drive(side: String) -> Swimmer:
 	events.append({"k": "drive", "side": side, "tag": a.tag})
 	return a
 
-## How fast `s` passes: his passing sets the pace, never his team's OVR (Tempo.pass_mult), and a
-## PLAYMAKER's are quicker still.
+## How fast `s` passes: his passing sets the pace, never his team's OVR (Tempo.pass_mult).
 func pass_speed(s: Swimmer) -> float:
 	if s == null:
 		return PASS_SPEED
-	return PASS_SPEED * Tempo.pass_mult(s.player.live("passing")) \
-		* (PLAYMAKER_PASS if Traits.has(s.player, "playmaker") else 1.0)
+	return PASS_SPEED * Tempo.pass_mult(s.player.live("passing"))
 
 ## How high a pass of `dist` metres loops (the flight, the aim guide and pass_risk share it).
 ## Never higher than PASS_PEAK_MAX: a long ball right across the pool sails over a man in the

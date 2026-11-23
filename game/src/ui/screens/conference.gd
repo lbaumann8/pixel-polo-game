@@ -167,7 +167,7 @@ func _team_row(i: int, id: String, played: bool) -> Control:
 	for tag in _badges(i, id, played):
 		who.add_child(tag)
 	h.add_child(_num("%d-%d" % [rec.cw, rec.cl], COL_REC, txt))
-	h.add_child(_num("%d-%d" % [rec.w, rec.l], COL_REC, txt))
+	h.add_child(_num(c.record_text(id), COL_REC, txt))   # (overall: the postseason too)
 	h.add_child(_num("%d-%d" % [rec.gf, rec.ga], COL_GOALS, UI.DIM))
 	var ovr := t.overall_display()
 	var rt := UI.hbox(4)

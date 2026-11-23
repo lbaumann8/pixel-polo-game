@@ -54,11 +54,19 @@ static func build(p: Play, snap: Dictionary = {}) -> void:
 	mark_gone(p)
 	p.keeper.pos = Vector2(Geo.KEEPER_X, Geo.GOAL_Y)
 	apply_formation(p, false)
+	if p.kind != Play.Kind.PENALTY and p.defense_short():
+		# PLAYING SHORT (Play.perm_man_up): their defence is a man down for good, so this is the
+		# permanent 6 on 5, set up in the 4-2 from the start. No counter: the 6 on 5 is set up
+		# (MatchFlow makes a fresh half court of a counter that didn't happen).
+		p.start_perm_man_up()
+		if p.kind == Play.Kind.COUNTER:
+			p.kind = Play.Kind.HALF_COURT
+			p.counter_t = 0.0
 	match p.kind:
 		Play.Kind.COUNTER:
 			_counter(p, snap)
 		Play.Kind.PENALTY:
-			_penalty(p, bool(snap.get("shootout", false)))
+			_penalty(p, bool(snap.get("shootout", false)), snap.get("taker"))
 		_:
 			_half_court(p)
 	for s in p.bodies():
@@ -78,10 +86,11 @@ static func seven(t: PoloTeam) -> Array:
 			out.append(q)
 	return out
 
-## Keeps every ROLLED stand-in (seven) out of the water for the possession.
+## Keeps every stand-in who can't play (seven: ROLLED, or suspended) out of the water for the
+## possession.
 static func mark_gone(p: Play) -> void:
 	for s in p.attackers + p.defenders:
-		if s.player.rolled:
+		if not s.player.is_available():
 			s.out = true
 
 ## Who marks whom (defender i on attacker TAGS[i]): the best wrestler (never a lefty, while
@@ -353,9 +362,9 @@ const PEN_HALF_X := Vector2(16.15, 16.5)     # the half-pool line-up: staggered 
 const PEN_HALF_ROW := Vector2(3.0, 17.0)     # ...wall to wall...
 const PEN_HALF_DEF := [1, 4, 7]              # ...with the spare defenders in these slots
 
-static func _penalty(p: Play, shootout: bool = false) -> void:
+static func _penalty(p: Play, shootout: bool = false, named: PoloPlayer = null) -> void:
 	if shootout:
-		_shootout(p)
+		_shootout(p, named)
 		return
 	var shooter := _pen_shooter(p)
 	var beside: Array[Swimmer] = []
@@ -386,20 +395,24 @@ static func _penalty(p: Play, shootout: bool = false) -> void:
 ## A shootout kick: just the shooter and their keeper (Play.bodies). Nobody else is in the
 ## water: bodies() leaves the rest out of drawing, moving, catching and the snapshot, and they're
 ## parked at the far end of the pool, nowhere near the shot or the camera, all the same.
+## `named`: the order's taker (Shootout); the best shooter if he isn't in the water.
 const SHOOTOUT_PARK_X := 3.0
 
-static func _shootout(p: Play) -> void:
-	var shooter := _pen_shooter(p)
+static func _shootout(p: Play, named: PoloPlayer = null) -> void:
+	var shooter := _pen_shooter(p, named)
 	p.shootout = true
 	var parked := (p.attackers + p.defenders).filter(func(s): return s != shooter)
 	for i in parked.size():
 		parked[i].pos = Vector2(SHOOTOUT_PARK_X, lerpf(PEN_HALF_ROW.x, PEN_HALF_ROW.y, i / maxf(1.0, parked.size() - 1.0)))
 	_pen_settle(p, shooter)
 
-static func _pen_shooter(p: Play) -> Swimmer:
+static func _pen_shooter(p: Play, named: PoloPlayer = null) -> Swimmer:
 	var shooter := p.attackers[0]
 	for a in p.attackers:
 		if a.player.shoot > shooter.player.shoot:
+			shooter = a
+	for a in p.attackers:
+		if named != null and a.player == named and not a.out:
 			shooter = a
 	shooter.pos = Vector2(Geo.FIVE_M, Geo.GOAL_Y)
 	p.taker = shooter

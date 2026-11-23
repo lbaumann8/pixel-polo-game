@@ -31,7 +31,7 @@ const RED := Color("ff5a5a")
 const TABS := [["EVENTS", "EVENTS"], ["ACTIVE", "ACTIVE CHALLENGES"], ["ANIM", "CHALLENGE ANIMATIONS"], ["HISTORY", "HISTORY"], ["GENERATION", "GENERATION"]]
 ## CHALLENGE ANIMATIONS: the events whose risky choice sets a statistical objective (THE BIG
 ## RIVALRY only in its special version), [id, special only].
-const ANIM_EVENTS := [["star_in_making", false], ["backup_breakout", false], ["keeper_confidence", false], ["rough_night", false],
+const ANIM_EVENTS := [["star_in_making", false], ["keeper_confidence", false], ["rough_night", false],
 	["defensive_masterclass", false], ["big_rivalry", true], ["learning_experience", false], ["cost_of_victory", false]]
 const INPUT_NAMES := {"g": "GOALS", "a": "ASSISTS", "sv": "SAVES", "st": "STEALS", "bl": "BLOCKS"}
 const CLS := ["", "FR", "SO", "JR", "SR"]
@@ -119,8 +119,6 @@ static func candidates(c: Career, id: String) -> Array:
 		match id:
 			"keeper_confidence":
 				ok = p.is_keeper()
-			"backup_breakout":
-				ok = not p in seven and not p.is_injured()
 			"practice_discipline":
 				ok = p in seven and not p.is_keeper() and CoachEvents.suspension_ok(t, p) != null
 			"prove_me_wrong":
@@ -201,7 +199,7 @@ static func _dev_ctx(c: Career, id: String, p: PoloPlayer, rv: Dictionary) -> Di
 			ctx["opp"] = opp
 		"learning_experience":
 			var bad := p.form.filter(func(x): return int(x) == PlayerForm.BAD).size()
-			vars["form"] = "%d BAD grade%s in his last %d games" % [bad, "" if bad == 1 else "s", p.form.size()]
+			vars["form"] = "%d BAD game%s in his last %d games" % [bad, "" if bad == 1 else "s", p.form.size()]
 		"cost_of_victory":
 			var others: Array = t.starters().filter(func(q: PoloPlayer): return q != p and not q.is_suspended())
 			others.sort_custom(func(a: PoloPlayer, b: PoloPlayer): return a.overall() > b.overall())
@@ -266,6 +264,24 @@ static func preview_params(id: String, pid: int, sp: bool, ignore: bool) -> Dict
 		ev = build_event(c2, id, (mc[0] as PoloPlayer).id if not mc.is_empty() else -1, sp, true)
 	ev.erase("dev")   # (a preview is never a triggered event)
 	return {"preview": ev, "career": c2, "mock": is_mock, "back_to": "coach_lab"}
+
+## PREVIEW ALL SCREENS: every event's screen in order, [id, special]: each event, then its special
+## version straight after it (the four that have one).
+static func screen_tour() -> Array:
+	var out: Array = []
+	for e in CoachEvents.EVENTS:
+		out.append([String(e.id), false])
+		if CoachEvents.SPECIAL.has(String(e.id)):
+			out.append([String(e.id), true])
+	return out
+
+## Stop `i` of the tour as the event screen's preview parameters (the game picks the player).
+static func tour_params(i: int) -> Dictionary:
+	var tour := screen_tour()
+	i = posmod(i, tour.size())
+	var p := preview_params(String(tour[i][0]), -1, bool(tour[i][1]), true)
+	p["tour"] = i
+	return p
 
 ## A sample of event `id` to read its stakes from (the selected player's, else the first who can).
 static func sample(c: Career, id: String, pid: int, sp: bool) -> Dictionary:
@@ -342,7 +358,7 @@ static func simulate(c: Career, eid: int, success: bool) -> Dictionary:
 static func stat_challenge(id: String, sp: bool) -> bool:
 	if id == "big_rivalry":
 		return sp
-	return id in ["star_in_making", "backup_breakout", "keeper_confidence", "rough_night", "defensive_masterclass", "learning_experience", "cost_of_victory"]
+	return id in ["star_in_making", "keeper_confidence", "rough_night", "defensive_masterclass", "learning_experience", "cost_of_victory"]
 
 ## PREVIEW SUCCESS / FAILURE / 3X SUCCESS: the risky choice made and settled on a throwaway copy
 ## of your career (or the mock one), from labelled test inputs (simulate): the very result the
@@ -471,9 +487,6 @@ static func penalty_of(e: Dictionary) -> String:
 static func target_of(e: Dictionary) -> String:
 	match String(e.get("k", "")):
 		"susp": return "YOUR NEXT GAME (HE SITS IT)"
-		"chal":
-			if bool(e.get("wait", false)):
-				return "THE NEXT GAME HE PLAYS (%d OF %d WAITED)" % [int(e.get("games", 0)), CoachEvents.WAIT_GAMES]
 	return "YOUR NEXT GAME"
 
 static func player_text(p: PoloPlayer) -> String:
@@ -681,6 +694,9 @@ func _controls() -> Control:
 	var pv := UI.button("PREVIEW EVENT", func(): Game.goto("coach_event", preview_params(sel, pick_pid, special, ignore_reqs)), "primary", 84, 18)
 	pv.name = "Preview"
 	r2.add_child(pv)
+	var pa := UI.button("PREVIEW ALL", func(): Game.goto("coach_event", tour_params(0)), "primary", 74, 18)
+	pa.name = "PreviewAll"
+	r2.add_child(pa)
 	var tg := UI.button("TRIGGER EVENT", _confirm_trigger, "danger", 84, 18)
 	tg.name = "Trigger"
 	tg.disabled = why != ""
@@ -1025,4 +1041,3 @@ func _generation_tab() -> void:
 	add.call("SPECIAL CHALLENGE: %d%% OF %s (ROLLED ONCE WHEN THE EVENT IS MADE, ITS OWN DIE, SAVED WITH IT)." % [roundi(CoachEvents.SPECIAL_CHANCE * 100.0),
 		", ".join(CoachEvents.SPECIAL.keys().map(func(id): return String(CoachEvents.scenario(id).headline)))], UI.GOLD)
 	add.call("ONE MULTIPLIER PER PLAYER PER GAME: PROVE ME WRONG'S FIRST, ELSE THE BIGGEST BONUS, ELSE THE SMALLEST PENALTY.")
-	add.call("BACKUP BREAKOUT'S CHALLENGE WAITS UP TO %d GAMES FOR HIM TO PLAY." % CoachEvents.WAIT_GAMES)

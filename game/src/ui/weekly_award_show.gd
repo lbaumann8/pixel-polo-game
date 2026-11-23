@@ -102,7 +102,7 @@ func _next() -> void:
 	_start()
 
 func _panel() -> Rect2:
-	return Rect2(Vector2(14, 10), size - Vector2(28, 20))
+	return UI.inset_rect(size, 14, 10, 14, 10)   # (clear of the notch / home indicator)
 
 # ------------------------------------------------------------------ the picture
 func _draw() -> void:

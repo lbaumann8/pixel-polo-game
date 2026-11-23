@@ -19,16 +19,14 @@ extends RefCounted
 ##   3.3 - 4.5   the matchup: YOURS vs THEIRS (each labelled HOME / AWAY) with their logos and the game's designation (REGULAR
 ##               SEASON / CONFERENCE TOURNAMENT / NCSA CHAMPIONSHIP), then it slides away
 ## The Pregame Presentation levels (the entrance progression update):
-##   Level 1, free: a plain aquatic-center entrance. The same timeline as above, but light concrete
-##            walls, clear glass doors with no logos and no sign, a still reflection, no light
-##            spilling in, no arena lights.
-##   Level 2: all of the above as it was (the navy hall, the logo doors, the venue's sign, the
-##            glint): the entrance that used to be Level 1, unchanged.
-##   Level 3: first the walk down a dark blue-grey corridor (HALL_TIME, under ceiling lights) up to
-##            Level 2's logo doors, then the doors, the walk through and a flash of the bright pool,
-##            arena lights on the reveal, a livelier crowd, the logos popping in. The top level.
+##   Level 1, free: GAMEDAY ENTRANCE, all of the above (the navy hall, the logo doors, the venue's
+##            sign, the glint).
+##   Level 2: PRIMETIME ENTRANCE: first the walk down a dark blue-grey corridor (HALL_TIME, under
+##            ceiling lights) up to Level 1's logo doors, then the doors, the walk through and a
+##            flash of the bright pool, arena lights on the reveal, a livelier crowd, the logos
+##            popping in. The top level.
 ## The corridor runs first, so `t` is the whole entrance's clock and _s() the doors-and-pool clock
-## the constants below are written in (the same as `t` at Levels 1-2). The clock holds through all
+## the constants below are written in (the same as `t` at Level 1). The clock holds through all
 ## of this (the match waits as it always does) and every level skips at a tap.
 ## Reduce Motion (calm): the doors, then open, then the pool already at the game's camera and the
 ## matchup: no corridor, no swing, no walk, no pan (2.6 s).
@@ -61,24 +59,20 @@ const LIGHT := Color("dff4ff")
 const HANDLE := Color("c9d3dd")
 const SPILL := Color(0.55, 0.85, 1.0, 0.12)
 
-const HALL_TIME := 1.4             # Level 3: the corridor walk before the doors' timeline
+const HALL_TIME := 1.4             # Level 2: the corridor walk before the doors' timeline
 const HALL_FROM := 0.3             # how small the far end (the doors) starts, its scale
 const HALL_ARRIVE := 0.45          # (the doors' clock) when the walk reaches them, before they open
 const BLOOM := 0.32                # the bright pool's flash as we come through (alpha at its peak)
 
-## The walls and the doors, by level. Level 2's are the constants above, exactly as they were.
-const LOOK_BASIC := {"wall": Color("6e7a87"), "wall_lo": Color("616c78"), "floor_a": Color("56616c"),
-	"floor_b": Color("4f5963"), "line": Color("65707b"), "seam": Color("626d79"), "metal": Color("3b4350"),
-	"metal_hi": Color("a3afbc"), "glass": Color(0.60, 0.78, 0.88, 0.5), "glint": Color(1, 1, 1, 0.45),
-	"light": Color("eef3f6"), "spill": 0.0, "logos": false, "sign": false, "still_glint": true}
+## The walls and the doors, by level. Level 1's are the constants above.
 const LOOK_GAMEDAY := {"wall": WALL, "wall_lo": WALL_LO, "floor_a": FLOOR_A, "floor_b": FLOOR_B,
 	"line": FLOOR_LINE, "seam": SEAM, "metal": METAL, "metal_hi": METAL_HI, "glass": GLASS, "glint": GLINT,
-	"light": LIGHT, "spill": 1.0, "logos": true, "sign": true, "still_glint": false}
-## Level 3: Level 2's doors (frame, glass, logos, sign) at the end of a dark blue-grey corridor.
+	"light": LIGHT, "spill": 1.0, "logos": true, "sign": true}
+## Level 2: Level 1's doors (frame, glass, logos, sign) at the end of a dark blue-grey corridor.
 const LOOK_DARK := {"wall": Color("131a26"), "wall_lo": Color("0e141e"), "floor_a": Color("1a2230"),
 	"floor_b": Color("161d2a"), "line": Color("273143"), "seam": Color("0c111a"), "metal": METAL,
 	"metal_hi": METAL_HI, "glass": GLASS, "glint": GLINT, "light": Color("cfe3f2"), "spill": 1.6,
-	"logos": true, "sign": true, "still_glint": false, "ceil": Color("0a0e16"), "side": Color("10161f"),
+	"logos": true, "sign": true, "ceil": Color("0a0e16"), "side": Color("10161f"),
 	"side_lo": Color("0c1119")}
 
 var home: PoloTeam
@@ -117,7 +111,7 @@ func _init(us: PoloTeam, them: PoloTeam, home_is_us: bool, p_label: String = "",
 	label = p_label
 	venue = p_venue
 	pool = p_pool
-	calm = bool(Game.settings.get("reduce_motion", false))
+	calm = Game.reduce_motion()
 	_line = Sprint.new(us, them, 0.0)
 	_us = us
 	_them = them
@@ -125,14 +119,14 @@ func _init(us: PoloTeam, them: PoloTeam, home_is_us: bool, p_label: String = "",
 ## The worn level (1 .. the category's top).
 func set_level(lv: int) -> void:
 	level = clampi(lv, 1, VisualUpgrades.top("pregame"))
-	_fx.level = level
+	_fx.level = level + 1   # (ShowFx's arena lights: PRIMETIME is its Level 3 look)
 	_fx.calm = calm
 	_fx.c1 = home.c1
 	_fx.c2 = home.c2
 
-## How long the corridor walk runs before the doors' timeline (Level 3; never in Reduce Motion).
+## How long the corridor walk runs before the doors' timeline (Level 2; never in Reduce Motion).
 static func lead_for(lv: int, p_calm: bool) -> float:
-	return HALL_TIME if lv >= 3 and not p_calm else 0.0
+	return HALL_TIME if lv >= 2 and not p_calm else 0.0
 
 func lead() -> float:
 	return lead_for(level, calm)
@@ -143,7 +137,7 @@ func _s() -> float:
 
 ## The walls and doors this level is drawn with.
 func _look() -> Dictionary:
-	return LOOK_BASIC if level <= 1 else (LOOK_GAMEDAY if level == 2 else LOOK_DARK)
+	return LOOK_GAMEDAY if level <= 1 else LOOK_DARK
 
 func length() -> float:
 	return CALM_TOTAL if calm else lead() + TOTAL
@@ -202,8 +196,8 @@ func open_amount() -> float:
 	return _ease((_s() - DOORS_AT) / (OPEN_END - DOORS_AT))
 
 ## How far in we've walked: the hallway's scale (1 .. DOLLY_ZOOM), easing in like a step forward.
-## Level 3 first walks the corridor: the far end grows from HALL_FROM to 1 (the doors filling
-## the view as at Level 2's start), the distance closing at an even walk that eases to a stop.
+## Level 2 first walks the corridor: the far end grows from HALL_FROM to 1 (the doors filling
+## the view as at Level 1's start), the distance closing at an even walk that eases to a stop.
 func dolly() -> float:
 	if calm:
 		return 1.0
@@ -218,7 +212,7 @@ func dolly() -> float:
 func through() -> bool:
 	return (_s() >= 1.0) if calm else (dolly() >= DOLLY_ZOOM - 0.01)
 
-## Level 3: the bright pool's flash as we step out of the dark (0 none .. BLOOM).
+## Level 2: the bright pool's flash as we step out of the dark (0 none .. BLOOM).
 func bloom() -> float:
 	if lead() <= 0.0:
 		return 0.0
@@ -270,7 +264,7 @@ func draw(ci: CanvasItem, size: Vector2) -> void:
 	_pool(ci, size)
 	if not through():
 		_hallway(ci, size)
-	elif level >= 3 and not calm:
+	elif level >= 2 and not calm:
 		_fx.lights(ci, size, t, 0.7)
 	var b := bloom()
 	if b > 0.0:
@@ -284,10 +278,14 @@ func draw(ci: CanvasItem, size: Vector2) -> void:
 ## The pool and the sevens, through the doors and then the whole screen: from the whole pool
 ## (the wide view) down to the game's own opening camera.
 func _pool(ci: CanvasItem, size: Vector2) -> void:
-	_rv.width = size.x
-	_rv.height = size.y
+	# (a tall screen's zoom, PoolView.base, comes in with the reveal: it lands on the game's view)
+	var bz := lerpf(1.0, end_view.base if end_view != null else 1.0, reveal())
+	_rv.base = bz
+	_rv.width = size.x / bz
+	_rv.height = PoolView.HUD_H + (size.y - PoolView.HUD_H) / bz
 	_rv.mirror = false
-	var wide := size.x / ((Geo.LENGTH + PoolView.WIDE_MARGIN * 2.0) * PoolView.SX)
+	ci.draw_set_transform_matrix(_rv.base_xform())
+	var wide := _rv.width / ((Geo.LENGTH + PoolView.WIDE_MARGIN * 2.0) * PoolView.SX)
 	var k := reveal()
 	var end_zoom := end_view.zoom if end_view != null else 1.0
 	_rv.zoom = lerpf(wide, end_zoom, k)
@@ -295,7 +293,7 @@ func _pool(ci: CanvasItem, size: Vector2) -> void:
 	var from := _rv._want(Vector2(Geo.HALF, Geo.GOAL_Y))
 	var to := end_view.cam if end_view != null else _rv._want(_line.focus())
 	_rv.cam = from.lerp(to, k)
-	PoolArt.draw_pool(ci, _rv, t, size, 0.2 if level < 3 else 0.8, pool, crowd, {}, style)
+	PoolArt.draw_pool(ci, _rv, t, Vector2(_rv.width, _rv.height), 0.2 if level < 2 else 0.8, pool, crowd, {}, style)
 	var bodies: Array[Swimmer] = _line.bodies().duplicate()
 	bodies.sort_custom(func(a: Swimmer, b: Swimmer): return a.pos.y < b.pos.y)
 	for s in bodies:
@@ -306,10 +304,11 @@ func _pool(ci: CanvasItem, size: Vector2) -> void:
 	var b := Ball.new()
 	b.pos = _line.ball
 	PoolArt.draw_ball(ci, _rv, b)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 ## The hallway around the doorway, scaled about the centre by the walk (dolly), in this level's
-## look. Below scale 1 (Level 3's corridor walk) the same picture is the corridor's far end,
-## the corridor drawn round it; from 1 up it's the whole screen, exactly as Level 2 always was.
+## look. Below scale 1 (Level 2's corridor walk) the same picture is the corridor's far end,
+## the corridor drawn round it; from 1 up it's the whole screen, exactly as Level 1 always was.
 func _hallway(ci: CanvasItem, size: Vector2) -> void:
 	var z := dolly()
 	var L := _look()
@@ -364,7 +363,7 @@ func _hallway(ci: CanvasItem, size: Vector2) -> void:
 		if z < 1.0:   # (stopping at the far end's edge: the corridor's own floor carries on)
 			far = foot.lerp(far, (hi.y - floor_top) / (far.y - floor_top))
 		ci.draw_line(foot, far, L.line, 1.0)
-	# light from the pool across the floor, more as the doors open (not at Level 1); down the
+	# light from the pool across the floor, more as the doors open; down the
 	# corridor, the faint glow of the pool through the shut glass
 	var a := open_amount()
 	var spill: float = L.spill
@@ -374,8 +373,8 @@ func _hallway(ci: CanvasItem, size: Vector2) -> void:
 	if z < 1.0:
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(o.position.x, floor_top), Vector2(o.end.x, floor_top),
 			Vector2(o.end.x + o.size.x * 1.2, size.y), Vector2(o.position.x - o.size.x * 1.2, size.y)]), Color(SPILL, 0.05))
-	# ceiling lights and the sign over the doors (none at Level 1; down the corridor its plate
-	# glows and the name comes clear as we close in)
+	# ceiling lights and the sign over the doors (down the corridor its plate glows and the
+	# name comes clear as we close in)
 	for i in 3:
 		var lx: float = P.call(Vector2(c.x - 120 + i * 120, 0)).x
 		var ly: float = P.call(Vector2(0, o0.y - 34)).y
@@ -399,7 +398,7 @@ func _hallway(ci: CanvasItem, size: Vector2) -> void:
 	_door(ci, o, -1, left, a, z, L)
 	_door(ci, o, 1, right, a, z, L)
 
-## Level 3's corridor, from the screen's edges in to the far end (`lo`..`hi`, the doors' wall
+## Level 2's corridor, from the screen's edges in to the far end (`lo`..`hi`, the doors' wall
 ## at scale `z`): a dark ceiling and floor, two side walls, and fixed things along it (tile
 ## joints, pilasters, ceiling lights with their soft pools below) that pass us as we walk.
 ## A thing `g` from the far end (in units of the walk) is at scale 1 / (1 / z - g).
@@ -461,8 +460,8 @@ func _corridor(ci: CanvasItem, size: Vector2, z: float, c: Vector2, lo: Vector2,
 		k += 1
 
 ## One door: `side` -1 the left (hinged on the doorway's left), +1 the right; `a` how open.
-## It turns towards us on its hinge: its free edge comes in and grows a little taller. Level 1's
-## glass is clear and plain (no logo, a still reflection); the others' carry the school's logo.
+## It turns towards us on its hinge: its free edge comes in and grows a little taller, the
+## school's logo on its glass.
 func _door(ci: CanvasItem, o: Rect2, side: int, team: PoloTeam, a: float, z: float, L: Dictionary) -> void:
 	var th := deg_to_rad(OPEN_ANGLE) * a
 	var half := o.size.x * 0.5
@@ -480,8 +479,8 @@ func _door(ci: CanvasItem, o: Rect2, side: int, team: PoloTeam, a: float, z: flo
 		return
 	var poly := PackedVector2Array([h0, f0, f1, h1])
 	ci.draw_colored_polygon(poly, L.glass)
-	# the glint running across the glass (Level 1: a reflection that stays put)
-	var g := 0.22 if bool(L.still_glint) else fposmod(t * 0.6 + (0.0 if side < 0 else 0.5), 1.0)
+	# the glint running across the glass
+	var g := fposmod(t * 0.6 + (0.0 if side < 0 else 0.5), 1.0)
 	for k in 2:
 		var u := clampf(g + k * 0.12, 0.0, 1.0)
 		var top := h0.lerp(f0, clampf(u + 0.15, 0.0, 1.0))
@@ -525,7 +524,7 @@ func _matchup(ci: CanvasItem, size: Vector2) -> void:
 		Deck.ctext(ci, Rect2(x, top, w, 10), label, 8, UI.ACCENT)
 		top += 10
 	var lw := 40.0
-	var pop := 0.0 if level < 3 or calm else roundf(sin(clampf((_s() - MATCHUP_AT) / 0.3, 0.0, 1.0) * PI) * 3.0)
+	var pop := 0.0 if level < 2 or calm else roundf(sin(clampf((_s() - MATCHUP_AT) / 0.3, 0.0, 1.0) * PI) * 3.0)
 	TeamLogo.draw_in(ci, Rect2(x + 6, top + 2 - pop, lw, 36), left)
 	TeamLogo.draw_in(ci, Rect2(x + w - 6 - lw, top + 2 - pop, lw, 36), right)
 	var col_w := (w - lw * 2 - 12 - 30) * 0.5

@@ -6,8 +6,9 @@ extends RefCounted
 ## Level 1 of each is free and always owned; a tier is bought after the one below it; any owned
 ## level can be worn. Developer Mode makes its own, so a test never touches the real one.
 ## Each has its own shape: four levels, Crowd, Broadcast, Pregame and Scoreboard three (top()). SCOREBOARD has its own prices (SCOREBOARD_PRICES); its old Level 4 ELITE is gone.
-## PREGAME PRESENTATION's old Level 4 (the lineup showcase) is gone too: Level 3 PRIMETIME ENTRANCE
-## is its top, the prices below it unchanged.
+## PREGAME PRESENTATION is two levels now (pregame_v 1): the old Level 1 (THE ENTRANCE, plain
+## doors) and Level 4 (the lineup showcase) are gone; GAMEDAY ENTRANCE is the free Level 1 and
+## PRIMETIME ENTRANCE Level 2 (PREGAME_FROM_OLD).
 ## CROWD ATMOSPHERE's old four levels are three now (CROWD_FROM_OLD).
 ## GOAL CELEBRATIONS are the exception: four separate celebrations (CELEBS, Level 0 CLASSIC free
 ## and always owned), each bought on its own, in any order, none needing another; any owned one
@@ -18,13 +19,14 @@ extends RefCounted
 
 const PRICES := [0, 125, 250, 500]    # Level 1 .. 4, each bought separately (incremental)
 const SCOREBOARD_PRICES := [0, 100, 200]   # SCOREBOARD: Level 1 .. 3 (its own; incremental too)
+const PREGAME_PRICES := [0, 175]           # PREGAME PRESENTATION: GAMEDAY free, PRIMETIME 175
 const MAX_LEVEL := 4                  # the most levels any category has (top(): this one's)
 const CATS := [
 	{"id": "goal", "name": "GOAL CELEBRATIONS", "tiers": [
 		["CLASSIC", "The standard GOAL! show, BAR-DOWN! and BAR-IN! included. Always yours.", "CLASSIC"],
 		["CONFETTI POPPERS", "Poppers on both back posts fire bursts of colourful confetti up over the goal, drifting down to the water.", "CONFETTI"],
 		["WATER EXPLOSION", "Water cannons on both back posts blast thick jets up and out over the pool, raining back down as ripples roll out.", "WATER BLAST"],
-		["GOALPOST FIREWORKS", "Rockets launch from both back posts and burst huge over the goal in your team's colours, more following.", "FIREWORKS"]]},
+		["GOALPOST FIRE BLAST", "Flame cannons on both back posts blast roaring columns of fire high over the goal, again and again.", "FIRE BLAST"]]},
 	{"id": "crowd", "name": "CROWD ATMOSPHERE", "tiers": [
 		["SPARSE CROWD", "A quiet college game: about a quarter of the seats taken, fans in everyday clothes scattered round the stands. Always yours."],
 		["FULL CROWD", "A packed house: nearly every seat taken, half the fans in your school's colours, and a lot more cheering."],
@@ -34,7 +36,6 @@ const CATS := [
 		["GAMEDAY BROADCAST", "Animated logos, better scoreboard transitions and scoring notices."],
 		["ENHANCED BROADCAST", "Player stat popups, save graphics, lower-thirds and portraits."]]},
 	{"id": "pregame", "name": "PREGAME PRESENTATION", "tiers": [
-		["THE ENTRANCE", "Walk through the aquatic center's plain glass doors, out to the pool and the matchup."],
 		["GAMEDAY ENTRANCE", "The arena hallway, both schools' logos on the glass doors and the venue's sign over them."],
 		["PRIMETIME ENTRANCE", "Walk a dark hallway up to the logo doors, then out into the bright, lit-up pool."]]},
 	{"id": "scoreboard", "name": "SCOREBOARD", "tiers": [
@@ -50,13 +51,18 @@ const RETIRED := ["victory", "replay"]
 const THEME_DEFAULT := "classic"      # (a save field from the retired broadcast themes)
 
 ## The highest tier of each category whose effects exist so far.
-const BUILT := {"goal": 4, "crowd": 3, "broadcast": 3, "pregame": 3, "scoreboard": 3}
+const BUILT := {"goal": 4, "crowd": 3, "broadcast": 3, "pregame": 2, "scoreboard": 3}
 
 ## CROWD ATMOSPHERE went from four levels to three (crowd_v 1): an older save's levels move to
 ## the new ones, owned and worn: 1 SMALL CROWD -> 1 SPARSE, 2 HOME SUPPORT and 3 STUDENT SECTION
 ## -> 2 FULL CROWD, 4 SOLD OUT! -> 3 MAXIMUM ATMOSPHERE (the same thing, renamed).
 const CROWD_V := 1
 const CROWD_FROM_OLD := [1, 1, 2, 2, 3]   # old level -> new (index 0 unused)
+
+## PREGAME PRESENTATION went from three levels (four before that) to two (pregame_v 1): 1 THE
+## ENTRANCE and 2 GAMEDAY ENTRANCE -> 1 GAMEDAY ENTRANCE, 3 PRIMETIME (and the old 4) -> 2 PRIMETIME.
+const PREGAME_V := 1
+const PREGAME_FROM_OLD := [1, 1, 1, 2, 2]   # old level -> new (index 0 unused)
 
 var unlocked := {}       # category id -> highest level owned (2-4; absent: 1)
 var equipped := {}       # category id -> level worn
@@ -127,7 +133,7 @@ func equip_celeb(n: int) -> bool:
 
 ## An older save's Goal Celebrations tiers (1 CLASSIC .. 4 LEGENDARY, each needing the last) into
 ## the celebrations: every tier paid for above CLASSIC is the celebration in the same place
-## (SHOWTIME: CONFETTI POPPERS, SUPERSTAR: + WATER EXPLOSION, LEGENDARY: + GOALPOST FIREWORKS),
+## (SHOWTIME: CONFETTI POPPERS, SUPERSTAR: + WATER EXPLOSION, LEGENDARY: + GOALPOST FIRE BLAST),
 ## worn the same way. The old tiers' keys go.
 func _convert_old_goal() -> void:
 	var had := clampi(int(unlocked.get("goal", 1)), 1, 4)
@@ -158,6 +164,8 @@ static func price_of(id: String, n: int) -> int:
 		return 0
 	if id == "scoreboard":
 		return int(SCOREBOARD_PRICES[n - 1])
+	if id == "pregame":
+		return int(PREGAME_PRICES[n - 1])
 	return int(PRICES[n - 1])
 
 ## What a whole category costs.
@@ -173,7 +181,7 @@ func level(id: String) -> int:
 		return 1 + (int(celebs.max()) if not celebs.is_empty() else 0)
 	return clampi(int(unlocked.get(id, 1)), 1, top(id))
 
-## The level worn (GOAL CELEBRATIONS: the equipped one, 1 CLASSIC .. 4 GOALPOST FIREWORKS).
+## The level worn (GOAL CELEBRATIONS: the equipped one, 1 CLASSIC .. 4 GOALPOST FIRE BLAST).
 func worn(id: String) -> int:
 	if id == "goal":
 		return worn_celeb() + 1
@@ -228,7 +236,7 @@ func equip(id: String, lv: int) -> bool:
 func to_dict() -> Dictionary:
 	return {"unlocked": unlocked.duplicate(), "equipped": equipped.duplicate(), "packs": packs.duplicate(),
 		"enabled": enabled.duplicate(), "theme": theme, "retired_packs": retired_packs.duplicate(), "bought": bought.duplicate(true),
-		"celebs": celebs.duplicate(), "celeb": celeb, "celeb_v": CELEB_V, "crowd_v": CROWD_V}
+		"celebs": celebs.duplicate(), "celeb": celeb, "celeb_v": CELEB_V, "crowd_v": CROWD_V, "pregame_v": PREGAME_V}
 
 static func from_dict(d: Dictionary) -> VisualUpgrades:
 	var v := VisualUpgrades.new()
@@ -244,11 +252,15 @@ static func from_dict(d: Dictionary) -> VisualUpgrades:
 		v.unlocked.erase(gone)
 		v.equipped.erase(gone)
 	for m: Dictionary in [v.unlocked, v.equipped]:
-		# (the retired Level 4s, SCOREBOARD's ELITE and PREGAME's lineup showcase: owned or worn,
-		# Level 3, every level below still owned; the purchase stays in `bought`, as the record)
-		for id in ["scoreboard", "pregame"]:
-			if m.has(id):
-				m[id] = clampi(int(m[id]), 1, top(id))
+		# (SCOREBOARD's retired ELITE Level 4: owned or worn, Level 3, every level below still
+		# owned; the purchase stays in `bought`, as the record)
+		if m.has("scoreboard"):
+			m["scoreboard"] = clampi(int(m["scoreboard"]), 1, top("scoreboard"))
+		if m.has("pregame"):   # (PREGAME PRESENTATION: an older save's levels into the two)
+			var p := int(m["pregame"])
+			if int(d.get("pregame_v", 0)) < PREGAME_V:
+				p = int(PREGAME_FROM_OLD[clampi(p, 1, 4)])
+			m["pregame"] = clampi(p, 1, top("pregame"))
 		if m.has("crowd"):   # (CROWD ATMOSPHERE: an older save's four levels into the three)
 			var n := int(m["crowd"])
 			if int(d.get("crowd_v", 0)) < CROWD_V:

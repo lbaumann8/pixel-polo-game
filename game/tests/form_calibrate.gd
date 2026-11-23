@@ -189,10 +189,5 @@ func _play(f: MatchFlow) -> void:
 					t += DT
 				f.events.clear()
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()

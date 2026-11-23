@@ -1,7 +1,7 @@
 extends RefCounted
 ## The HOT star animations (StarFx) and Developer Mode: which change plays which, the phases of
 ## each, particles that stay small and finish in time, the faint idle, once-per-change
-## on the real screens, no overlap, speed and loop, reduce motion, the form lab, and the roster's
+## on the real screens, no overlap, speed and loop, reduce motion, and the roster's
 ## DEV panel leaving the career exactly as it was; the roster's cards (the bigger star, open
 ## spots, the bench, every player's own looks), the formation they stand in, and dragging them
 ## to swap places (the lineup the match plays, saved).
@@ -22,11 +22,9 @@ func run(runner) -> void:
 	_slots()
 	await _playing()
 	await _watch()
-	await _lab()
 	await _roster_dev()
 	await _roster_cards()
 	await _roster_drag()
-	await _settings()
 	Game.test_mode = test_was
 
 func _kinds() -> void:
@@ -163,58 +161,6 @@ func _watch() -> void:
 	await tree.process_frame
 	r.check(e.playing() and e.kind == "heat", "first sight after a game that changed his form: it plays (started once on screen)")
 	host.queue_free()
-
-func _lab() -> void:
-	var tree: SceneTree = r.get_tree()
-	Game.career = null
-	Game.goto("form_lab")
-	await tree.process_frame
-	var lab = Game.current_screen
-	r.check(Game.current_name == "form_lab" and lab.fx != null, "the form lab opens")
-	UI.drawn_log = []
-	lab.card.queue_redraw()
-	await _frames()
-	var log: Array = UI.drawn_log
-	UI.drawn_log = null
-	r.check(log.has("SAM PIXEL") and log.has("CURRENT") and log.has("POTENTIAL") and log.has("FORM") and log.has("ADJUSTMENT"),
-		"the sample card: name, current, potential, form, adjustment")
-	lab.set_form(StarFx.step(lab.state, 1))
-	r.check(lab.state == PlayerForm.HOT and lab.fx.kind == "heat", "HEAT UP: HOT, heating plays")
-	lab.set_form(StarFx.step(lab.state, -1))
-	r.check(lab.state == PlayerForm.NORMAL and lab.fx.kind == "cool", "COOL DOWN from HOT: NORMAL, cooling plays")
-	lab.set_form(StarFx.step(lab.state, -1))
-	r.check(lab.state == PlayerForm.NORMAL, "COOL DOWN from NORMAL: nothing colder")
-	lab.set_form(PlayerForm.VERY_HOT)
-	r.check(lab.state == PlayerForm.VERY_HOT and lab.fx.kind == "heat", "VERY HOT: heating plays")
-	lab.set_form(PlayerForm.NORMAL)
-	r.check(lab.state == PlayerForm.NORMAL and lab.fx.kind == "cool", "RESET: NORMAL, cooling plays")
-	r.check(not _has_button(lab, "MAX COLD"), "no MAX COLD in the lab")
-	for i in 6:
-		var was: String = lab.state
-		lab.random_form()
-		r.check(lab.state != was and lab.fx.kind == StarFx.kind_of(was, lab.state), "RANDOM FORM %d: a new form and its animation" % i)
-	for i in 10:
-		lab.set_stars("cur", 0.5)
-	r.check(lab.cur == 5.0 and lab.pot == 5.0, "CURRENT tops out at 5 and takes POTENTIAL with it")
-	for i in 10:
-		lab.set_stars("pot", -0.5)
-	r.check(lab.cur == PlayerForm.MIN_STARS and lab.pot == PlayerForm.MIN_STARS, "POTENTIAL bottoms out at 0 and takes CURRENT with it")
-	lab.set_stars("pot", 1.5)
-	r.check(lab.cur == PlayerForm.MIN_STARS and lab.pot == PlayerForm.MIN_STARS + 1.5, "POTENTIAL moves on its own above CURRENT")
-	# every combination draws (nothing to crash on), big and at the game's size
-	for ci in range(2, 11, 2):
-		for s in StarFx.LADDER:
-			lab.cur = ci * 0.5
-			lab.pot = 5.0
-			lab.state = s
-			lab.card.queue_redraw()
-			await _frames()
-	r.check(is_instance_valid(lab), "every CURRENT and form drawn in the lab")
-	var lab_src := FileAccess.get_file_as_string("res://src/ui/screens/form_lab.gd")
-	var roster_src := FileAccess.get_file_as_string("res://src/ui/screens/roster.gd")
-	var card_src := roster_src.substr(roster_src.find("func _paint_card("), roster_src.find("func _paint_open(") - roster_src.find("func _paint_card("))
-	r.check(lab_src.count("fx.draw(ci") == 2 and card_src.contains("fx.draw(ci") and not lab_src.contains("Deck.star_bar(") and not lab_src.contains("Deck.star_place(") and not card_src.contains("Deck.star_bar("),
-		"the lab (big and IN GAME) and the roster cards draw stars through the one StarFx (the bench's small rows use the plain bar)")
 
 func _roster_dev() -> void:
 	var tree: SceneTree = r.get_tree()
@@ -547,22 +493,6 @@ func _move(card: Control, gp: Vector2) -> void:
 	ev.global_position = gp
 	ev.position = gp - card.global_position
 	card.gui_input.emit(ev)
-
-func _settings() -> void:
-	var tree: SceneTree = r.get_tree()
-	var dev_was: bool = Game.settings.get("dev_mode", false)
-	Game.settings.dev_mode = false
-	Game.goto("settings")
-	await tree.process_frame
-	r.check(not _has_button(Game.current_screen, "TEST PLAYER FORM"), "Settings: Developer Mode, off, no form lab")
-	Game.settings.dev_mode = true
-	DevGate.try_unlock("8008")   # (the developer tools: the DEV screen, behind its code)
-	Game.goto("dev_settings", {}, false)
-	await tree.process_frame
-	r.check(_has_button(Game.current_screen, "TEST PLAYER FORM"), "Developer Mode on: TEST PLAYER FORM")
-	Game.settings.dev_mode = dev_was
-	Game.goto("title")
-	await tree.process_frame
 
 func _rising(a: Array) -> bool:
 	for i in range(1, a.size()):

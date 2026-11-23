@@ -72,26 +72,26 @@ func _pro() -> void:
 # ------------------------------------------------------------------ 4: the wheel
 func _wheel_odds() -> void:
 	var seg := LuckySpin.SEGMENTS
-	r.check(seg.size() == 11 and LuckySpin.count(5) == 8 and LuckySpin.count(10) == 2 and LuckySpin.count(15) == 1, "11 slices: 8 x 5, 2 x 10, 1 x 15")
-	r.check(absf(LuckySpin.expected() - 6.818) < 0.001, "expected value %.3f PP a spin" % LuckySpin.expected())
-	r.check(absf(LuckySpin.probability(5) - 0.7273) < 0.0001 and absf(LuckySpin.probability(10) - 0.1818) < 0.0001 and absf(LuckySpin.probability(15) - 0.0909) < 0.0001, "72.73% / 18.18% / 9.09%")
+	r.check(seg.size() == 12 and LuckySpin.count(5) == 9 and LuckySpin.count(10) == 2 and LuckySpin.count(15) == 1, "12 slices: 9 x 5, 2 x 10, 1 x 15")
+	r.check(absf(LuckySpin.expected() - 80.0 / 12.0) < 0.001, "expected value %.3f PP a spin" % LuckySpin.expected())
+	r.check(absf(LuckySpin.probability(5) - 9.0 / 12.0) < 0.0001 and absf(LuckySpin.probability(10) - 2.0 / 12.0) < 0.0001 and absf(LuckySpin.probability(15) - 1.0 / 12.0) < 0.0001, "75% / 16.67% / 8.33%")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var hits := []
-	hits.resize(11)
+	hits.resize(12)
 	hits.fill(0)
-	var n := 110000
+	var n := 120000
 	for i in n:
 		hits[LuckySpin.pick(rng)] += 1
 	var worst := 0.0
 	for h in hits:
-		worst = maxf(worst, absf(float(h) / n - 1.0 / 11.0))
-	r.check(worst < 0.004, "every slice 1 in 11 (worst off by %.4f over %d draws)" % [worst, n])
+		worst = maxf(worst, absf(float(h) / n - 1.0 / 12.0))
+	r.check(worst < 0.004, "every slice 1 in 12 (worst off by %.4f over %d draws)" % [worst, n])
 	var pp := {5: 0, 10: 0, 15: 0}
-	for i in 11:
+	for i in 12:
 		pp[int(seg[i])] += hits[i]
 	print("  %d spins: 5 PP %.2f%%, 10 PP %.2f%%, 15 PP %.2f%%" % [n, pp[5] * 100.0 / n, pp[10] * 100.0 / n, pp[15] * 100.0 / n])
-	r.check(absf(pp[15] * 1.0 / n - 1.0 / 11.0) < 0.004 and absf(pp[5] * 1.0 / n - 8.0 / 11.0) < 0.006, "the prizes come up as the wheel shows them")
+	r.check(absf(pp[15] * 1.0 / n - 1.0 / 12.0) < 0.004 and absf(pp[5] * 1.0 / n - 9.0 / 12.0) < 0.006, "the prizes come up as the wheel shows them")
 
 func _wheel_lands() -> void:
 	var w := LuckyWheel.new(56)
@@ -99,14 +99,14 @@ func _wheel_lands() -> void:
 	var landed := []
 	w.landed.connect(func(s): landed.append(s))
 	var bad := 0
-	for k in 11:
+	for k in 12:
 		for off in [-0.45, 0.0, 0.45]:
 			if LuckyWheel.slice_at_top(LuckyWheel.rot_for(k, off)) != k:
 				bad += 1
 	r.check(bad == 0, "every slice's stopping turn puts it under the pointer")
 	var wrong := []
 	for trial in 33:
-		var k := trial % 11
+		var k := trial % 12
 		w.rot = randf() * 40.0
 		w.spin_to(k, trial % 3 == 0)
 		var steps := 0
@@ -185,28 +185,32 @@ func _cooldown() -> void:
 func _claims() -> void:
 	Store.reset_for_tests()
 	Store.bank.credit(40, "before")
-	var a := Store.claim_spin("ad-1", false)
+	var a := Store.claim_spin("ad-1")
 	r.check(not a.is_empty() and Store.vault == 40 + int(a.pp) and LuckySpin.SEGMENTS[a.seg] == a.pp, "a spin pays its slice into the shared wallet (+%d)" % int(a.get("pp", 0)))
-	r.check(Store.claim_spin("ad-1", false).is_empty() and Store.vault == 40 + int(a.pp), "the same ad pays once")
-	r.check(Store.claim_spin("", false).is_empty(), "no transaction, no spin")
+	r.check(Store.claim_spin("ad-1").is_empty() and Store.vault == 40 + int(a.pp), "the same ad pays once")
+	r.check(Store.claim_spin("").is_empty(), "no transaction, no spin")
 	r.check(Store.spin.pending.get("txn", "") == "ad-1", "paid before the wheel moves (shown later if the app stops mid-spin)")
-	var b := Store.claim_spin("ad-2", false)
-	r.check(not b.is_empty() and Store.claim_spin("ad-3", false).is_empty(), "the third ad in a window pays nothing")
+	var b := Store.claim_spin("ad-2")
+	r.check(not b.is_empty() and Store.claim_spin("ad-3").is_empty(), "the third ad in a window pays nothing")
 	r.check(Store.vault == 40 + int(a.pp) + int(b.pp) and Store.spin.total_pp == int(a.pp) + int(b.pp), "exactly what the two spins won")
-	# the test wheel: its own allowance, its own wallet
-	var before := Store.vault
-	Store.spin_test_force = LuckySpin.SEGMENTS.find(15)
-	var t := Store.claim_spin("test-1", true, Store.spin_test_force)
-	r.check(int(t.get("pp", 0)) == 15 and Store.spin_test_bank.balance == 15 and Store.vault == before, "a test spin: the test wallet, never the real Polo Points")
-	r.check(Store.spin_test.used == 1 and Store.spin.used == 2, "and its own allowance")
-	Store.spin_test_force = -1
-	Store.spin_test_skip = LuckySpin.COOLDOWN
-	r.check(Store.spin_test.available(Store.spin_now(true)) == 2 and Store.spin.available(Store.spin_now(false)) == 0, "the test clock runs ahead; the real one doesn't")
+	# no real ad network here: the free spin, on the same real allowance and wallet
+	Store.reset_for_tests()
+	r.check(not Ads.spins_need_ad(), "no real ad network: spins are free")
+	var paid := []
+	var on_paid := func(res): paid.append(res)
+	Store.spin_claimed.connect(on_paid)
+	Store.test_force = LuckySpin.SEGMENTS.find(15)
+	var f := Store.free_spin()
+	r.check(int(f.get("pp", 0)) == 15 and Store.vault == 15 and Store.spin.used == 1 and paid.size() == 1, "a free spin: the real Polo Points, the real allowance")
+	Store.test_force = -1
+	r.check(not Store.free_spin().is_empty() and Store.free_spin().is_empty() and paid.size() == 2, "2 free spins, then none")
+	r.check(Store.spin.available(Store.spin_now()) == 0 and Store.spin.seconds_left(Store.spin_now()) > LuckySpin.COOLDOWN - 60, "then the real 6-hour timer")
+	Store.spin_claimed.disconnect(on_paid)
 	Store.reset_for_tests()
 
 # ------------------------------------------------------------------ 11: the ads
 func _ads() -> void:
-	r.check(Ads.backend_name == "test" and Store.spin_testing(), "the editor: test ads (TEST AD & SPIN)")
+	r.check(Ads.backend_name == "test" and not Ads.spins_need_ad(), "the editor: test ads, which never gate the wheel")
 	r.check(Ads.PROD_UNITS.android == "" and Ads.PROD_UNITS.ios == "", "no production unit configured: no real ads can run")
 	Store.reset_for_tests()
 	var got := []
@@ -223,16 +227,13 @@ func _ads() -> void:
 		r.check(Ads.show_rewarded(), "a test ad starts (%s)" % mode)
 		r.check(not Ads.show_rewarded(), "never two at once")
 		await _until(func(): return not Ads.busy())
-		r.check(got.is_empty() and Store.spin_test.available(Store.spin_now(true)) == 2 and fin.back()[0] == false, "%s: no reward, no spin used" % mode)
+		r.check(got.is_empty() and Store.spin.available(Store.spin_now()) == 2 and fin.back()[0] == false, "%s: no reward, no spin used" % mode)
 	Ads.test_next = "none"
 	r.check(not Ads.ad_ready() and not Ads.show_rewarded(), "no ad loaded: nothing to show")
 	Ads.test_next = "reward"
 	Ads.show_rewarded()
 	await _until(func(): return not Ads.busy())
-	r.check(got.size() == 1 and Store.spin_test.used == 1 and Store.spin_test_bank.balance == int(got[0].pp), "a completed ad: one spin, paid once (the test ad repeats its callback)")
-	Ads._on_earned()
-	Ads._on_closed()
-	r.check(got.size() == 1, "late repeats pay nothing")
+	r.check(got.is_empty() and Store.spin.used == 0 and Store.vault == 0 and fin.back()[0] == true, "a test ad's reward never pays a spin (the wheel is free here)")
 	Store.spin_claimed.disconnect(on_claim)
 	Ads.ad_finished.disconnect(on_fin)
 	Store.reset_for_tests()
@@ -264,27 +265,27 @@ func _screens() -> void:
 	var p: LuckySpinPanel = Game.overlay.get_child(Game.overlay.get_child_count() - 1)
 	r.check(p is LuckySpinPanel, "SPIN THE WHEEL opens the wheel")
 	var btn := p.find_child("SpinButton", true, false) as Button
-	r.check(btn.text == "TEST AD & SPIN" and not btn.disabled, "the editor: TEST AD & SPIN")
-	r.check(p.find_child("SpinOdds", true, false).get_child_count() == 12 and p.find_child("SpinDev", true, false) != null, "the odds and the Developer row")
+	r.check(btn.text == "SPIN THE WHEEL" and not btn.disabled, "no real ads: SPIN THE WHEEL, free")
+	r.check(p.find_child("SpinOdds", true, false).get_child_count() == 12 and p.find_child("SpinDev", true, false) == null, "the odds, and no Developer row")
 	var box := p.find_child("LuckySpinPopup", true, false) as Control
 	var vr := Rect2(Vector2.ZERO, r.get_viewport().get_visible_rect().size)
 	r.check(vr.encloses(box.get_global_rect()), "the wheel's panel fits the page (%s in %s)" % [box.get_global_rect(), vr])
 	r.check(_overflow(box).is_empty(), "no text runs out of its box (%s)" % [_overflow(box)])
 	# the jackpot, through the real button
-	Store.spin_test_force = LuckySpin.SEGMENTS.find(15)
+	Store.test_force = LuckySpin.SEGMENTS.find(15)
 	var real := Store.vault
 	btn.pressed.emit()
 	await _until(func(): return p.wheel.spinning())
-	r.check(p.wheel.spinning() and btn.disabled, "the ad pays, the wheel spins, the button waits")
+	r.check(p.wheel.spinning() and btn.disabled, "the spin pays, the wheel spins, the button waits")
 	while p.wheel.spinning():
 		p.wheel._process(1.0 / 30.0)
 	await _frames()
 	var won := p.find_child("SpinWinText", true, false) as Label
 	r.check(won != null and won.text == "JACKPOT! +15 PP!", "JACKPOT! +15 PP! (%s)" % (won.text if won else "none"))
-	r.check(LuckyWheel.slice_at_top(p.wheel.rot) == Store.spin_test_force, "it stopped on the gold slice")
-	r.check(Store.spin_test_bank.balance == 15 and Store.vault == real, "the test wallet +15; the real Polo Points untouched")
+	r.check(LuckyWheel.slice_at_top(p.wheel.rot) == Store.test_force, "it stopped on the gold slice")
+	r.check(Store.vault == real + 15, "the real Polo Points +15")
 	r.check(String((p.find_child("SpinStatus", true, false) as Label).text) == "SPINS AVAILABLE: 1/2", "1/2 left")
-	Store.spin_test_force = LuckySpin.SEGMENTS.find(5)
+	Store.test_force = LuckySpin.SEGMENTS.find(5)
 	btn.pressed.emit()
 	await _until(func(): return p.wheel.spinning())
 	while p.wheel.spinning():
@@ -294,13 +295,12 @@ func _screens() -> void:
 	r.check(won != null and won.text == "YOU WON +5 PP!", "YOU WON +5 PP!")
 	p._refresh()
 	r.check(btn.disabled and String((p.find_child("SpinStatus", true, false) as Label).text).begins_with("NEXT SPINS IN: 0"), "both used: the countdown, no button")
-	for i in 6:
-		(p.find_child("DevHour", true, false) as Button).pressed.emit()
+	Store.spin.refill_at = Store.spin_now()   # (the 6 hours have passed)
 	p._refresh()
-	r.check(not btn.disabled and String((p.find_child("SpinStatus", true, false) as Label).text) == "SPINS AVAILABLE: 2/2", "six test hours later: 2/2")
+	r.check(not btn.disabled and String((p.find_child("SpinStatus", true, false) as Label).text) == "SPINS AVAILABLE: 2/2", "six hours later: 2/2")
 	p.close()
 	await _frames()
-	Store.spin_test_force = -1
+	Store.reset_for_tests()
 	win.size = was
 	Game.goto("title")
 	await _frames()
@@ -338,7 +338,7 @@ static func shots(runner, dir: String) -> void:
 	var p := LuckySpinPanel.open()
 	await _snap(runner, dir, "SPIN_OPEN")
 	for row in [[15, "SPIN_JACKPOT"], [10, "SPIN_10"]]:
-		Store.spin_test_force = LuckySpin.SEGMENTS.find(int(row[0]))
+		Store.test_force = LuckySpin.SEGMENTS.find(int(row[0]))
 		p._spin()
 		for i in 120:
 			await runner.get_tree().process_frame
@@ -354,14 +354,10 @@ static func shots(runner, dir: String) -> void:
 		await _snap(runner, dir, row[1])
 	p._refresh()
 	await _snap(runner, dir, "SPIN_DEPLETED")
-	Ads.test_next = "none"
-	Store.spin_test_skip += LuckySpin.COOLDOWN
-	p._note.text = ""
+	Store.spin.refill_at = Store.spin_now()
 	p._refresh()
-	await _snap(runner, dir, "SPIN_NO_AD")
-	Ads.test_next = "reward"
+	await _snap(runner, dir, "SPIN_REFILLED")
 	p.queue_free()
-	Store.spin_test_force = -1
 	Store.reset_for_tests()
 	Game.career = null
 

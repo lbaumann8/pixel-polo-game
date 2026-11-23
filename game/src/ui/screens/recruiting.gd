@@ -42,6 +42,7 @@ func _render() -> void:
 	for ch in body.get_children():
 		body.remove_child(ch)
 		ch.queue_free()
+	refresh_credits_chip()   # (a refresh or signing just paid: the header's balance drops at once)
 	cards = {}
 	body.add_theme_constant_override("separation", 4)
 	body.add_child(_top())
@@ -67,8 +68,7 @@ func _render() -> void:
 
 ## A card's size: four to a row across the page (the safe area's), up to CARD_W, CARD_H tall.
 static func card_size(scr: BaseScreen) -> Vector2:
-	var ins := scr.safe_insets()
-	var w := scr.get_viewport_rect().size.x - 8.0 - ins.x - ins.z
+	var w := scr.page_width()
 	return Vector2(clampf(floorf((w - GAP * (COLS - 1)) / COLS), 96.0, CARD_W), CARD_H)
 
 # ------------------------------------------------------------------ top: tabs, signings, refresh

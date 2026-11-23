@@ -1,8 +1,9 @@
 class_name Training
-## The weekly practice plan: one team focus and an intensity. Practice gives every player XP
-## (Development.training_xp), never attribute points: those only come from the upgrade tokens
-## XP earns. A specialised focus gives more to players weaker in the attribute it works; the
-## intensity scales the XP and the injury risk; RECOVERY heals every injury and gives no XP.
+## The weekly practice plan: one team focus and an intensity. Practice gives every player a flat
+## XP (Development.training_xp), never attribute points: those only come from the upgrade tokens
+## XP earns. The focus's real payoff: it multiplies the game XP of the stats it covers in the
+## following week's games (Development.GAME_FOCUS_*). The intensity scales the XP and the injury
+## risk; RECOVERY heals every injury and gives no XP and no game bonus.
 ## The week is processed once, when it ends (Career.train_week).
 
 const FOCI := {

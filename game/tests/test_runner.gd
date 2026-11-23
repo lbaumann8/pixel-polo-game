@@ -1,13 +1,13 @@
 extends Node
 ## Headless checks and the screenshot harness. Exit code 1 on any failed check.
 ##   godot --headless --path game -- --test all
+##   godot --path game -- --test device_fit [png dir]   (every iPhone / iPad shape and safe area: no new scroll, nothing unsafe, the match HUD, touch)
 ##   godot --headless --path game -- --test shots | possessions | matches
-##   godot --headless --path game -- --test tutorial    (the tutorial, all four parts played through)
-##   godot --headless --path game -- --test career_tutorial   (a new career's tutorial: pop-ups, SKIP, TRAINING COMPLETE; no Coaching Tips)
+##   godot --headless --path game -- --test learn_wp    (LEARN WP: the title button, the hub, every lesson played/walked through by a bot, rewards, the sandbox)
+##   godot --path game --resolution 960x540 -- --test learn_wp_png <dir>   (the hub, a lesson, a walkthrough step, the completion and reward screens)
 ##   godot --headless --path game -- --test career_tour       (the first career's guided tour of the screens: first career only, once)
 ##   godot --headless --path game -- --test leadpass    (lead passes on the break: run onto it, never turn back)
 ##   godot --headless --path game -- --test counter_curl [n] (the counter's 2 m curl; activation unchanged; n bot matches)
-##   godot --path game -- --test counter_curl_png <outdir> (the COUNTERATTACK CURL TEST lab at its moments)
 ##   godot --headless --path game -- --test star_fx    (HOT star animations, Developer Mode, the roster formation)
 ##   godot --headless --path game -- --test hot_reveal  (the postgame HOT star reveal and its Developer Mode preview)
 ##   godot --headless --path game -- --test tempo       (team skill: shot pace, one speed per shot, passing tempo)
@@ -39,14 +39,13 @@ extends Node
 ##   godot --path game -- --test ai_keeper_png <outdir>  (their keeper on your shots: his lean, a reaction dive, a panic)
 ##   godot --headless --path game -- --test man_down    (the 6 on 5 zone: lanes, stepping out, shifting as a unit)
 ##   godot --headless --path game -- --test formations  (the five defensive formations, pressing, fouls, tips, the dropper, the bar)
-##   godot --headless --path game -- --test piston      (piston pressure, the one-arm block and red X, penalties from behind, the dev labs)
+##   godot --headless --path game -- --test piston      (piston pressure, the one-arm block and red X, penalties from behind)
 ##   godot --headless --path game -- --test shot_stick (the shooting stick: mapping, the slingshot's shot, touches)
 ##   godot --path game -- --test shot_stick_png <outdir> (the stick at rest, pulled, after the shot)
-##   godot --path game -- --test piston_png <outdir>    (the DEFENSIVE TESTING and SPECIAL GOAL EFFECTS labs at their moments)
 ##   godot --headless --path game -- --test formation_balance [n] (their attack against each of your formations)
 ##   godot --headless --path game -- --test formation_trace <formation 0-4> [n] (developer: possessions traced line by line)
 ##   godot --path game -- --test formation_png <outdir>  (the formation bar, each formation, their call on your attack)
-##   godot --path game -- --test pregame_levels_png <outdir> (the four Pregame Presentation levels at their key moments)
+##   godot --path game -- --test pregame_levels_png <outdir> (the two Pregame Presentation levels at their key moments)
 ##   godot --path game -- --test shots_png <outdir>      (screenshots, needs a window)
 ##   godot --path game -- --test goal_png <outdir>       (a goal going in at each end, the quarter card)
 ##   godot --path game -- --test penalty_png <outdir>    (the 5 m formation, the shootout, their keeper's guess)
@@ -105,10 +104,10 @@ func run(args: Array) -> void:
 			load("res://tests/man_up_carry_test.gd").new().run(self)
 		"counter_curl":
 			await load("res://tests/counter_curl_test.gd").new().run(self)
-		"tutorial":
-			await load("res://tests/tutorial_test.gd").new().run(self)
-		"career_tutorial":
-			await load("res://tests/career_tutorial_test.gd").new().run(self)
+		"learn_wp":
+			await load("res://tests/learn_wp_test.gd").new().run(self, args.slice(1))
+		"learn_wp_png":
+			await load("res://tests/learn_wp_test.gd").new().run_png(self, args[1] if args.size() > 1 else "/tmp")
 		"career_tour":
 			await load("res://tests/career_tour_test.gd").new().run(self)
 		"hot_tutorial":
@@ -183,7 +182,15 @@ func run(args: Array) -> void:
 		"center_rebound":
 			load("res://tests/center_rebound_test.gd").new().run(self)
 		"man_down":
-			load("res://tests/man_down_zone_test.gd").new().run(self)
+			await load("res://tests/man_down_zone_test.gd").new().run(self)
+		"short_handed":
+			load("res://tests/short_handed_test.gd").new().run(self)
+		"motion_preview":
+			await load("res://tests/motion_preview_test.gd").new().run(self)
+		"short_notice":
+			await load("res://tests/short_notice_test.gd").run(self, args[1] if args.size() > 1 else "")
+		"short_handed_png":
+			await load("res://tests/short_handed_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"man_up_png":
 			await load("res://tests/man_up_cam_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"all_teams":
@@ -222,6 +229,10 @@ func run(args: Array) -> void:
 			await load("res://tests/walk_ons_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"team_unlock":
 			await load("res://tests/team_unlock_test.gd").new().run(self)
+		"learn_reward":
+			await load("res://tests/learn_reward_test.gd").new().run(self)
+		"learn_reward_png":
+			await load("res://tests/learn_reward_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"team_unlock_png":
 			await load("res://tests/team_unlock_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"scout_reveal_png":
@@ -238,6 +249,8 @@ func run(args: Array) -> void:
 			load("res://tests/dev_career_test.gd").report(self, int(args[1]) if args.size() > 1 else 5, int(args[2]) if args.size() > 2 else 4040)
 		"live_xp":
 			load("res://tests/live_xp_probe.gd").report(self, int(args[1]) if args.size() > 1 else 12)
+		"focus_xp":
+			load("res://tests/focus_xp_probe.gd").report(self, int(args[1]) if args.size() > 1 else 12, int(args[2]) if args.size() > 2 else 200)
 		"dev_balance":
 			load("res://tests/development_test.gd").balance(self, int(args[1]) if args.size() > 1 else 1)
 		"team_ovr":
@@ -252,6 +265,8 @@ func run(args: Array) -> void:
 			load("res://tests/ai_overhaul_test.gd").new().run(self)
 		"formations":
 			await load("res://tests/formation_test.gd").new().run(self)
+		"scout_drop":
+			load("res://tests/scout_drop_test.gd").new().run(self)
 		"drop_wings":
 			load("res://tests/drop_wings_test.gd").new().run(self)
 		"call_drop":
@@ -269,10 +284,6 @@ func run(args: Array) -> void:
 			await load("res://tests/goalie_tweaks_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"shot_stick_png":
 			await load("res://tests/shot_stick_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
-		"counter_curl_png":
-			await load("res://tests/counter_curl_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
-		"piston_png":
-			await load("res://tests/piston_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"formation_png":
 			await load("res://tests/formation_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"formation_trace":
@@ -309,6 +320,12 @@ func run(args: Array) -> void:
 			await load("res://tests/hot_reveal_test.gd").new().run(self)
 		"goal_show":
 			await load("res://tests/goal_show_test.gd").new().run(self)
+		"shootout":
+			await load("res://tests/shootout_test.gd").new().run(self)
+		"shootout_measure":
+			load("res://tests/shootout_test.gd").measure(self, int(args[1]) if args.size() > 1 else 300)
+		"shootout_png":
+			await load("res://tests/shootout_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"break_png":
 			await load("res://tests/goal_show_test.gd").break_shots(self, args[1] if args.size() > 1 else "/tmp")
 		"goal_show_png":
@@ -329,8 +346,6 @@ func run(args: Array) -> void:
 			await load("res://tests/callout_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"tempo":
 			load("res://tests/tempo_test.gd").new().run(self)
-		"tempo_png":
-			await load("res://tests/tempo_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"form_calibrate":
 			load("res://tests/form_calibrate.gd").new().run(self, int(args[1]) if args.size() > 1 else 40, int(args[2]) if args.size() > 2 else 0)
 		"conf_awards":
@@ -386,6 +401,8 @@ func run(args: Array) -> void:
 			await load("res://tests/lucky_spin_test.gd").new().run(self)
 		"app_store":
 			await load("res://tests/app_store_test.gd").new().run(self)
+		"device_fit":
+			await load("res://tests/device_fit_test.gd").run(self, args[1] if args.size() > 1 else "")
 		"lucky_spin_png":
 			await load("res://tests/lucky_spin_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"fine_logos":
@@ -457,6 +474,8 @@ func run(args: Array) -> void:
 			await load("res://tests/language_test.gd").new().run(self)
 		"loc_fit":
 			await load("res://tests/language_test.gd").fit_survey(self, args[1] if args.size() > 1 else "all", args[2] if args.size() > 2 else "")
+		"learn_fit":
+			await load("res://tests/learn_fit_test.gd").survey(self, args[1] if args.size() > 1 else "all", args[2] if args.size() > 2 else "", args[3] if args.size() > 3 else "")
 		"loc_missing":
 			await load("res://tests/language_test.gd").missing(self, args[1] if args.size() > 1 else "/tmp/loc_missing.json")
 		"language_png":
@@ -465,6 +484,10 @@ func run(args: Array) -> void:
 			await load("res://tests/toast_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"settings_png":
 			await load("res://tests/settings_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"pause_challenge":
+			await load("res://tests/pause_challenge_test.gd").new().run(self)
+		"pause_challenge_png":
+			await load("res://tests/pause_challenge_test.gd").new().run(self, args[1] if args.size() > 1 else "/tmp")
 		"challenge_show":
 			await load("res://tests/challenge_show_test.gd").new().run(self)
 		"challenge_show_png":
@@ -497,8 +520,6 @@ func run(args: Array) -> void:
 			await load("res://tests/coach_lab_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"record_lab":
 			await load("res://tests/record_lab_test.gd").new().run(self)
-		"record_lab_png":
-			await load("res://tests/record_lab_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"difficulty_balance":
 			load("res://tests/difficulty_balance_test.gd").new().run(self)
 		"coaching_events_png":
@@ -582,8 +603,6 @@ func run(args: Array) -> void:
 			await load("res://tests/hud_dev_star_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"hot_reveal_png":
 			await load("res://tests/hot_reveal_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
-		"attr_png":
-			await load("res://tests/attr_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"hot_badge_png":
 			await load("res://tests/hot_badge_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"roster_png":
@@ -608,8 +627,6 @@ func run(args: Array) -> void:
 			await load("res://tests/hot_tutorial_test.gd").new().run_png(self, args[1] if args.size() > 1 else "/tmp")
 		"player_dev_png":
 			await load("res://tests/player_dev_test.gd").new().run_png(self, args[1] if args.size() > 1 else "/tmp")
-		"tutorial_png":
-			await load("res://tests/tutorial_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"slots_png":
 			await load("res://tests/slot_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"profile_png":
@@ -704,6 +721,7 @@ func run(args: Array) -> void:
 			await load("res://tests/fouls_test.gd").new().run(self)
 			await load("res://tests/sim_parity_test.gd").new().run(self)
 			load("res://tests/rollout_test.gd").new().run(self)
+			load("res://tests/short_handed_test.gd").new().run(self)
 			await load("res://tests/all_teams_test.gd").new().run(self)
 			await load("res://tests/team_ovr_test.gd").new().run(self)
 			await load("res://tests/star_fx_test.gd").new().run(self)
@@ -716,6 +734,7 @@ func run(args: Array) -> void:
 			await test_slots()
 			await test_banners()
 			await load("res://tests/goal_show_test.gd").new().run(self)
+			await load("res://tests/shootout_test.gd").new().run(self)
 			await load("res://tests/bar_hit_test.gd").new().run(self)
 			await test_results()
 			await test_summary()
@@ -725,8 +744,7 @@ func run(args: Array) -> void:
 			load("res://tests/counter_test.gd").new().run(self)
 			load("res://tests/final_shot_test.gd").new().run(self)
 			await load("res://tests/counter_curl_test.gd").new().run(self)
-			await load("res://tests/tutorial_test.gd").new().run(self)
-			await load("res://tests/career_tutorial_test.gd").new().run(self)
+			await load("res://tests/learn_wp_test.gd").new().run(self)
 			await load("res://tests/career_tour_test.gd").new().run(self)
 			await load("res://tests/hot_tutorial_test.gd").new().run(self)
 			await load("res://tests/player_dev_test.gd").new().run(self)
@@ -1387,7 +1405,10 @@ func test_offense() -> void:
 	check(in_window > 0.85, "settled possessions get a shot off in 3-15 s (%.0f%%)" % (100.0 * in_window))
 	check(fs[fs.size() - 1] <= 25.0, "...and none waits for the end of the shot clock")
 	check(g.call("pingpong") / maxf(1.0, g.call("passes")) < 0.12, "little passing straight back (%.0f%% of passes)" % (100.0 * g.call("pingpong") / maxf(1.0, g.call("passes"))))
-	check_between(g.call("passes") / poss, 1.5, 4.0, "passes per possession")
+	check_between(g.call("even_passes") / maxf(1.0, g.call("even_poss")), 1.5, 4.0, "passes per possession (6 on 6)")
+	# a power play swings it round the arc before it shoots (OffenseAI.MAN_UP_PASSES), not one pass and away
+	check(g.call("mu_shots") < 10.0 or g.call("mu_shot_passes") / g.call("mu_shots") >= 3.0,
+		"their power play works the ball before it shoots (%.1f passes a 6 on 5 shot)" % (g.call("mu_shot_passes") / maxf(1.0, g.call("mu_shots"))))
 	# (your keeper shades to the ball now (MatchFlow.TRACK_MAX), and they read it: more cross-cage
 	# from the flats, a few less from the centre, so the bar is 4% of their shots, not 5%)
 	var spots := ["sh_C", "sh_wing", "sh_flat", "sh_point"].filter(func(k): return g.call(k) >= 0.04 * g.call("shots"))
@@ -1838,6 +1859,34 @@ func test_results() -> void:
 		c2.finish_my_game(st2.box(c2.team()))
 		check(p2.us == "%s (%s)" % [c2.record_text(), c2.conf_record_text()] and p2.them == "%s (%s)" % [c2.record_text(opp2.id), c2.conf_record_text(opp2.id)],
 			"a conference game's records on the panel match the table (%s, %s; now %s (%s), %s (%s))" % [p2.us, p2.them, c2.record_text(), c2.conf_record_text(), c2.record_text(opp2.id), c2.conf_record_text(opp2.id)])
+	# a postseason game (conference tournament or NCSA) counts in the overall record, not the conference one
+	var c3 := Career.new_game("WAGN", "A", "B", 57)
+	guard = 0
+	while not (c3.has_game() and Schedule.is_playoff(c3.cur())) and c3.phase == "season" and guard < 80:
+		if c3.has_game():
+			var st3 := MatchState.new()
+			st3.score = [5, 1]   # (win them all: the postseason is reached)
+			c3.finish_my_game(st3.box(c3.team()))
+		else:
+			c3.end_week()
+		guard += 1
+	check(c3.has_game() and Schedule.is_playoff(c3.cur()), "the season reaches a postseason game")
+	if c3.has_game() and Schedule.is_playoff(c3.cur()):
+		c3.catch_up()
+		var opp3: PoloTeam = c3.opponent()
+		var before := c3.season_wl()
+		var conf_before := c3.conf_record_text()
+		var p3 := c3.records_after(true)
+		var st4 := MatchState.new()
+		st4.score = [6, 2]
+		c3.finish_my_game(st4.box(c3.team()))
+		var after := c3.season_wl()
+		check(int(after[0]) == int(before[0]) + 1 and int(after[1]) == int(before[1]) and c3.conf_record_text() == conf_before,
+			"a postseason win goes on the record, not the conference record (%s -> %s, conf %s -> %s)" % [str(before), str(after), conf_before, c3.conf_record_text()])
+		check(c3.record_text() == "%d-%d" % [int(c3.table[c3.school].w) + int(c3.postseason_wl()[0]), int(c3.table[c3.school].l) + int(c3.postseason_wl()[1])],
+			"the record is the table's plus the postseason's (%s)" % c3.record_text())
+		check(p3.us == "%s (%s)" % [c3.record_text(), c3.conf_record_text()] and p3.them == "%s (%s)" % [c3.record_text(opp3.id), c3.conf_record_text(opp3.id)],
+			"a postseason game's records on the panel match (%s, %s; now %s, %s)" % [p3.us, p3.them, c3.record_text(), c3.record_text(opp3.id)])
 	# the box score counts the real events: blocks, steals (no loose balls or keeper claims)
 	var teams := _teams()
 	var seen_blocks := [0, 0]
@@ -2431,40 +2480,20 @@ func test_banners() -> void:
 	Game.goto("title")
 	await get_tree().process_frame
 
-# ------------------------------------------------------------------ players: tiers and traits
-## Traits come from ratings alone (the same every time), only good players get one, saves
-## keep them and old saves get them filled in; 76+ OVR players are a minority of every league.
+# ------------------------------------------------------------------ players: tiers (traits retired)
+## 76+ OVR players are a minority of every league; no player carries a trait any more, and an
+## old save that still has them loads without one.
 func test_traits() -> void:
 	print("traits")
-	# (2.0: a trait comes from his attributes: one of the best, OVERALL 9+, with the attribute it's
-	# about maxed out)
-	var mk := func(pos: int, sht: float, pas: float, stren: float, dfn: float, lefty := false) -> PoloPlayer:
-		var q := AttrBench.player({"sho": sht, "pas": pas, "str": stren, "dfn": dfn}, false, {}, pos)
-		q.lefty = lefty
-		return q
-	check(Traits.best_for(mk.call(PoloPlayer.Pos.WING, 10, 9, 9, 9)) == "cannon", "a big shooter is a CANNON")
-	check(Traits.best_for(mk.call(PoloPlayer.Pos.DRIVER, 9.6, 9.5, 9, 9, true)) == Traits.best_for(mk.call(PoloPlayer.Pos.DRIVER, 9.6, 9.5, 9, 9)), "a lefty's trait is a righty's: no lefty bonus")
-	check(Traits.best_for(mk.call(PoloPlayer.Pos.CENTER, 9.5, 9, 10, 9.5)) == "wrestler", "a strong center is a WRESTLER")
-	var fast: PoloPlayer = mk.call(PoloPlayer.Pos.DRIVER, 7, 7, 7, 7)
-	fast.speed = 90
-	check(Traits.best_for(fast) == "jet", "a fast driver is a JET")
-	check(Traits.best_for(mk.call(PoloPlayer.Pos.UTILITY, 10, 6, 6, 6)) == "", "a sniper who isn't one of the best has no trait")
-	check(Traits.best_for(mk.call(PoloPlayer.Pos.UTILITY, 5, 5, 5, 5)) == "", "an ordinary player has no trait")
-	var gk := AttrBench.player({"com": 9, "lun": 9, "blk": 10, "leg": 9}, true)
-	check(Traits.best_for(gk) == "wall" and Traits.best_for(gk) == Traits.best_for(gk), "a great keeper is a WALL, every time")
-	# a career: the seven-man rosters are built to their stars (a five-star rates highest), traits
-	# are a minority and survive a save, an old save gets them filled in
 	var c := Career.new_game("WAGN", "A", "B", 55)
 	var all: Array = []
 	for id in c.teams:
 		all.append_array((c.teams[id] as PoloTeam).roster)
-	var traited := all.filter(func(q: PoloPlayer): return q.trait_id != "").size()
 	var by_star := {}
 	for q: PoloPlayer in all:
 		by_star[q.stars] = (by_star.get(q.stars, []) as Array) + [q.overall()]
 	var avg := func(a: Array) -> float: return a.reduce(func(x, v): return x + v, 0.0) / maxf(1.0, a.size())
-	print("  %d players: %d with a trait; overall by stars %s" % [all.size(), traited, ", ".join(by_star.keys().map(func(k): return "%.1f*: %.1f" % [k, avg.call(by_star[k])]))])
-	check_between(traited / float(all.size()), 0.04, 0.15, "players with a trait are a minority")
+	print("  %d players: overall by stars %s" % [all.size(), ", ".join(by_star.keys().map(func(k): return "%.1f*: %.1f" % [k, avg.call(by_star[k])]))])
 	var tiers: Array = by_star.keys()
 	tiers.sort()
 	var rising := tiers.size() >= 3
@@ -2497,29 +2526,14 @@ func test_traits() -> void:
 	# the recruiting market: eight prospects from the start, unscouted
 	var rc := Career.new_game("WAGN", "A", "B", 64)
 	check(rc.market.size() == Recruiting.MARKET_SIZE and not rc.market.any(func(r): return r.has("sc")), "a new career has its recruiting market (no scouting)")
-	check(traited > 0 and traited < all.size() / 3, "traits are for the good players (%d of %d)" % [traited, all.size()])
 	var d := c.to_dict()
-	var c2 := Career.from_dict(JSON.parse_string(JSON.stringify(d)))
-	var same := true
-	for id in c.teams:
-		var r1: Array = (c.teams[id] as PoloTeam).roster
-		var r2: Array = (c2.teams[id] as PoloTeam).roster
-		for i in r1.size():
-			if (r1[i] as PoloPlayer).trait_id != (r2[i] as PoloPlayer).trait_id:
-				same = false
-	check(same, "a save keeps every trait")
+	check(not JSON.stringify(d).contains("trait_id"), "no player carries a trait")
 	var old: Dictionary = JSON.parse_string(JSON.stringify(d))
-	old.v = 1
 	for id in old.teams:
 		for pd in old.teams[id].roster:
-			pd.erase("trait_id")
+			pd["trait_id"] = "cannon"
 	var c3 := Career.from_dict(old)
-	var filled := true
-	for id in c3.teams:
-		for q: PoloPlayer in (c3.teams[id] as PoloTeam).roster:
-			if q.trait_id != Traits.best_for(q):
-				filled = false
-	check(filled, "an old save gets its traits filled in from the ratings")
+	check(c3 != null and c3.teams.size() == c.teams.size(), "an old save with traits still loads")
 
 # ------------------------------------------------------------------ shooting, counters, clock, stats
 ## Goal rate for one shot situation (ShotModel alone: no field defenders).
@@ -2649,11 +2663,6 @@ func test_gameplay() -> void:
 							var k := "%d on %d" % [f.play.break_n.x, f.play.break_n.y]
 							numbers[k] = int(numbers.get(k, 0)) + 1
 							carriers[f.play.holder.player] = true
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 	print("  %d steals and turnovers, %d breaks: %s, %d different carriers" % [changes, breaks, str(numbers), carriers.size()])
@@ -3007,11 +3016,6 @@ func test_matches() -> void:
 				MatchFlow.Phase.DEFENSE:
 					check(f.auto_defense(0.5) < 60.0, "their attack ends")
 					f.defense_done()
-				MatchFlow.Phase.SHOOTOUT_THEM:
-					f.their_ball_done()
-				MatchFlow.Phase.THEIR_SHOT:
-					f.auto_duel(0.5)
-					f.duel_done()
 				MatchFlow.Phase.BREAK:
 					f.break_done()
 		check(f.phase == MatchFlow.Phase.FINAL, "match %d reaches the final whistle" % i)
@@ -3567,11 +3571,6 @@ func _finish_flow(f: MatchFlow) -> void:
 			MatchFlow.Phase.DEFENSE:
 				f.auto_defense(0.5)
 				f.defense_done()
-			MatchFlow.Phase.SHOOTOUT_THEM:
-				f.their_ball_done()
-			MatchFlow.Phase.THEIR_SHOT:
-				f.auto_duel(0.5)
-				f.duel_done()
 			MatchFlow.Phase.BREAK:
 				f.break_done()
 
@@ -4034,7 +4033,7 @@ func test_slots() -> void:
 	Game.current_screen._start()
 	check(Game.slot_exists(2) and Game.slot_exists(1) and FileAccess.get_file_as_string(Game.slot_path(1)) != "", "the new career goes to slot 2, slot 1 stays")
 	await get_tree().create_timer(0.5).timeout   # out of test mode the screen change fades: let it land
-	check(Game.current_name == "drill", "and it opens with the tutorial")
+	check(Game.current_name == "hub", "and it opens on its home screen (no forced tutorial: LEARN WP is on the title)")
 	Game.test_mode = true
 	# and with nothing saved, CONTINUE is off
 	Game.delete_slot(1)
@@ -4071,7 +4070,7 @@ func test_screens() -> void:
 	Store.reset_for_tests()
 	Game.career = Career.new_game("WAGN", "Test", "Coach", 77)
 	var c := Game.career
-	for scr in ["hub", "matchup", "more", "roster", "training", "facilities", "coaching", "scout", "recruiting", "schedule", "conference", "records", "store", "visual_shop", "settings", "form_lab", "tempo_lab", "howto", "new_career", "careers", "title", "quick_match"]:
+	for scr in ["hub", "matchup", "more", "roster", "training", "coaching", "scout", "recruiting", "schedule", "conference", "records", "store", "visual_shop", "settings", "howto", "new_career", "careers", "title", "quick_match"]:
 		Game.goto(scr)
 		for _i in 3:
 			await get_tree().process_frame
@@ -4091,7 +4090,7 @@ func test_screens() -> void:
 	while ms.flow.phase != MatchFlow.Phase.FINAL and guard < 20000:
 		guard += 1
 		ms._process(1.0 / 30.0)
-		if ms.flow.phase in [MatchFlow.Phase.SHOOTOUT_THEM, MatchFlow.Phase.BREAK]:
+		if ms.flow.phase == MatchFlow.Phase.BREAK:   # (the shootout's line-up: autoplay starts it itself)
 			ms._press(Vector2(10, 10), 0)
 			ms._press(Vector2(10, 10), 0)
 	check(ms.flow.phase == MatchFlow.Phase.FINAL, "career game reaches full time")
@@ -4452,10 +4451,12 @@ func test_penalties() -> void:
 	check(moves_ok, "in play he dives the way he guessed and never turns back, bar a panic's claw back (never across)")
 	# the shootout: only the shooter and the keeper
 	var f := MatchFlow.new(teams[0], teams[1], 77, MatchState.QUARTER_MIN)
-	f.state.in_shootout = true
-	f._start_attack(Play.Kind.PENALTY)
+	f._setup_shootout()
+	f.state.so_first = 0
+	f._next_kick()
 	var bs := f.play.bodies()
 	check(f.play.shootout and bs.size() == 2 and bs.has(f.play.taker) and bs.has(f.play.keeper), "a shootout penalty is just the shooter and the keeper")
+	check(f.play.taker.player == f.so_order[0][0], "...the first man in your order")
 	check(f.play.taker.pos == Vector2(Geo.FIVE_M, Geo.GOAL_Y) and f.play.keeper.pos.y == Geo.GOAL_Y, "...on the 5 m line, the keeper in the middle")
 	f.play.shoot_at(Vector2(Geo.GOAL_X, Geo.GOAL_Y + 1.2), 0.8)
 	check(f.play.ball.shot.has("read") and int(f.play.ball.shot.guess) in [-1, 0, 1], "...and their keeper picks a way to go")
@@ -4464,9 +4465,11 @@ func test_penalties() -> void:
 	check(f.play.bodies().size() == 2, "...all the way to the end of it")
 	var goal := String(f.play.result.outcome) == "goal"
 	f.attack_done()
-	check(f.state.shootout[0] == (1 if goal else 0) and f.phase == MatchFlow.Phase.SHOOTOUT_THEM, "the shootout score and their turn follow")
-	f.their_ball_done()
-	check(f.duel != null and f.duel.penalty and f.duel.keeper_y == Geo.GOAL_Y, "your keeper starts their penalty in the middle")
+	check(f.state.shootout[0] == (1 if goal else 0) and f.phase == MatchFlow.Phase.DEFENSE and f.play.shootout,
+		"the shootout score and their kick follow, live: you in goal")
+	var tb := f.play.bodies()
+	check(tb.size() == 2 and f.play.taker.player == f.so_order[1][0] and f.play.keeper.player == f.us.keeper() and f.play.keeper.pos.y == Geo.GOAL_Y,
+		"...just their first taker and your keeper, in the middle of his goal")
 	# a normal penalty in a match isn't a shootout one
 	var f2 := MatchFlow.new(teams[0], teams[1], 78, MatchState.QUARTER_MIN)
 	f2._start_attack(Play.Kind.PENALTY)

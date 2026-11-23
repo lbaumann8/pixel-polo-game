@@ -64,8 +64,6 @@ static func think(p: Play, rng: RandomNumberGenerator, pressed: bool = false) ->
 					score += 1.2   # feeding the centre from the open side draws exclusions
 				"straight":
 					score += 0.3
-		if a.player.trait_id in ["cannon", "ice"] and a.pos.distance_to(goal) < 8.0:
-			score += 0.4   # get it to the shooter
 		if score > best_score:
 			best_score = score
 			best = a

@@ -23,10 +23,6 @@ func run(runner) -> void:
 func _setup(seed_value: int, defending: bool, from_tag: String, g_off: Vector2, side: int) -> Play:
 	var p: Play = r._center_play(seed_value, defending)
 	var c := PlaySetup._by_tag(p, "C")
-	for a in p.attackers:
-		a.player.trait_id = ""
-	for d in p.defenders:
-		d.player.trait_id = ""
 	var g := p._center_guard(c)
 	g.cside = side if side != 0 else 1
 	g.cswitch = PlayAI.CENTER_SWITCH if side == 0 else 0.0
@@ -598,7 +594,7 @@ func _transition() -> void:
 		c.pos = Vector2(14.0, 10.0)
 		g.pos = c.pos + Vector2(-PlayAI.CENTER_TRAIL, 0.0)
 		p.carry = true   # (a counter: he races in to 2 m, as fast as he goes)
-		c.top_speed = lerpf(1.7, 2.5, 1.0) + Sprint.JET_BONUS
+		c.top_speed = lerpf(1.7, 2.5, 1.0) + 0.15
 		g.top_speed = 1.7
 		var t := 0.0
 		while t < 4.0 and not p.over and p.carry:

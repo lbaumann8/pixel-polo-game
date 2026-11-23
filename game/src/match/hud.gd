@@ -303,7 +303,7 @@ static func tag_parts(p: PoloPlayer) -> Dictionary:
 		"stars_x": tw + 10.0, "pos_x": tw + sw + 16.0, "size": Vector2(tw + sw + 16.0 + pw + 4.0, 12.0)}
 
 ## The roll-out notice, for ROLL_NOTE_TIME under the callouts: PLAYER ROLLED! (yours: who, 3
-## PERSONAL FOULS, OUT FOR THE REST OF THE GAME, his replacement) or OPPONENT ROLLED! (shorter).
+## EXCLUSIONS, OUT FOR THE REST OF THE GAME, his replacement) or OPPONENT ROLLED! (shorter).
 const ROLL_NOTE_TIME := 3.0
 static func roll_note(ci: CanvasItem, size: Vector2, note: Dictionary, age: float) -> void:
 	if note.is_empty() or age < 0.0 or age > ROLL_NOTE_TIME:
@@ -368,7 +368,7 @@ static func break_title(quarter: int) -> String:
 
 static func break_card(ci: CanvasItem, size: Vector2, quarter: int, score: Array, us: PoloTeam,
 		them: PoloTeam, footer: String = "TAP TO CONTINUE", age: float = 99.0) -> Rect2:
-	var motion := not Game.test_mode and not bool(Game.settings.get("reduce_motion", false))
+	var motion := not Game.test_mode and not Game.reduce_motion()
 	if not motion:
 		age = 99.0
 	var e := 1.0 - pow(1.0 - clampf(age / BREAK_IN, 0.0, 1.0), 3.0)

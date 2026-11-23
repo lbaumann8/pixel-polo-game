@@ -401,4 +401,16 @@ static func shots(runner, out: String) -> void:
 		"label": "%s 3 GOALS + ASSISTS" % p.short_name().to_upper(), "lines": [["2X GAME XP ACTIVATED: %s 62 -> 124 XP" % p.short_name().to_upper(), "good"]], "shown": false, "year": c.year, "week": c.week})
 	Game.goto("coach_event", {"review": false})
 	await snap.call("e7_results")
+	# Developer Mode's PREVIEW ALL: every event's screen, stepped through with NEXT
+	c.coach_results.clear()
+	var was_dev = Game.settings.get("dev_mode", false)
+	Game.settings["dev_mode"] = true
+	var lab = load("res://src/ui/screens/coach_lab.gd")
+	var n: int = lab.screen_tour().size()
+	Game.goto("coach_event", lab.tour_params(0))
+	for i in n:
+		var stop: Array = lab.screen_tour()[i]
+		await snap.call("t%02d_%s%s" % [i + 1, stop[0], "_special" if stop[1] else ""])
+		Game.current_screen._tour_step(1)
+	Game.settings["dev_mode"] = was_dev
 	Game.career = null
