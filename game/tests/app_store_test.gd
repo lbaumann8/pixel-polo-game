@@ -8,7 +8,7 @@ extends RefCounted
 ## game's side of every callback.
 
 var r
-const DIR := "user://app_store_test/"
+static var DIR: String = Game.data_dir + "app_store_test/"
 
 func run(runner) -> void:
 	r = runner

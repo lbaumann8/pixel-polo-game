@@ -5,7 +5,7 @@ extends RefCounted
 ## checks follow the spec's REQUIRED TESTING list.
 ##   godot --headless --path game -- --test ratings
 
-const DIR := "user://test_ratings/"
+static var DIR: String = Game.data_dir + "test_ratings/"
 
 var r   # the test runner
 

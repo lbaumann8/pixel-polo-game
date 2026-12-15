@@ -10,7 +10,7 @@ static func run(runner, dir: String) -> void:
 	for i in 3:
 		await runner.get_tree().process_frame
 	var lab = Game.current_screen
-	lab.cat_i = 2
+	lab.cat_i = VisualUpgrades.CATS.map(func(c): return c.id).find("crowd")
 	lab._labels()
 	for lv in [1, 2, 3]:
 		lab.lv = lv

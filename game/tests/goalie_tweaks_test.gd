@@ -100,13 +100,15 @@ func _watch(p: Play, secs: float, run_pose := false) -> Dictionary:
 		out.phases[pose.phase()] = true
 		if pose.phase() == KeeperDive.Phase.ACTIVE and pose.side != KeeperDive.CENTRE and not pose.turned() \
 				and p.ball.secure_t >= Ball.SECURE_TIME:
-			# PoolArt._keeper_dive's leading hand, its centre on screen, against the ball's
+			# PoolArt._keeper_dive's leading hand, its centre on screen (at the swimmers' size), against
+			# the ball's as it's drawn (Ball.look)
 			var o := v.to_screen(p.keeper.pos)
 			var f := 1.0 if p.keeper.facing >= 0.0 else -1.0
 			var hx := 3 + roundi((2.0 if pose.side < 0 else 7.0) * pose.ext())
 			var hy := pose.side * roundi(pose.reach() * v.sy()) - roundi(KeeperDive.BALL_Z * v.sz())
-			var hand := o + Vector2(f * (hx + 1), hy + 0.5)
-			var ball := v.to_screen(p.ball.pos, p.ball.z) + Vector2(1, 0)
+			var hand := o + Vector2(f * (hx + 1) * PoolArt.PLAYER_SCALE, hy + 0.5)
+			var at := p.ball.look()
+			var ball := v.to_screen(Vector2(at.x, at.y), at.z) + Vector2(1, 0)
 			out.hand = maxf(out.hand, hand.distance_to(ball))
 			out.hand_n += 1
 	return out

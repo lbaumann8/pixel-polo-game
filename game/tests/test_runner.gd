@@ -15,7 +15,9 @@ extends Node
 ##   godot --headless --path game -- --test progression (star steps, ten-box upgrades, dynamic classes, potential)
 ##   godot --headless --path game -- --test development (XP, hidden levels, tokens, training, injuries, AI, saves)
 ##   godot --headless --path game -- --test xp_update   (XP Development Update 2.0: no cap, class XP, stats, mandatory upgrades)
+##   godot --headless --path game -- --test coach_overhaul  (coaching events: development XP / HEATING UP, dilemmas' Polo Point costs, program Polo Points; coach_simple and coach_stakes run it too)
 ##   godot --headless --path game -- --test coaching    (Coaching: gameplan, scouting, top targets, PRESS + your drop, the halftime adjustment)
+##   godot --path game -- --test visual_hub_png <outdir> [WxH]  (VISUAL UPGRADES: locked, available, maxed; a purchase)
 ##   godot --headless --path game -- --test scout_reveal  (SCOUT OPPONENT's garage door: the opponent, the roll up, skip, Reduce motion)
 ##   godot --path game --resolution 1440x810 -- --test scout_reveal_png <outdir>
 ##   godot --headless --path game -- --test glory   (the Road to Glory: school cards, tiers, achievements, the profile)
@@ -26,6 +28,12 @@ extends Node
 ##   godot --headless --path game -- --test hot_cap     (three hot players a team at most, outplaying one for a spot; the flame badge)
 ##   godot --headless --path game -- --test hot_card    (HOT stars everywhere alike, the card flip, momentum, the HOT tip)
 ##   godot --headless --path game -- --test keeper_timing (stars in the in-game tag, the keeper's timed dive, low / high shots)
+##   godot --headless --path game -- --test max_xp      (MAX XP -> Polo Points; the coaching card: one XP bar, the back's 100%)
+##   godot --path game -- --test max_xp_png <outdir>
+##   godot --headless --path game -- --test hot_progress (coaching HOT STAR PROGRESS end to end: +10% / +20%, the card, the roster, no "+N" plate)
+##   godot --path game -- --test hot_progress_png <outdir>
+##   godot --headless --path game -- --test clock_countdown (the final seconds: 3, 2, 1, BUZZER! on the pool, the beeps and buzzers)
+##   godot --path game -- --test countdown_png <outdir> [WxH] (the big countdown frame by frame: shot clock, quarter, a reset)
 ##   godot --headless --path game -- --test goal_show   (a goal's show: stages, scorer, board, clock, skip, stats once)
 ##   godot --path game -- --test break_png <outdir>  (the quarter-break scoreboards; GOAL! at one spot from every play)
 ##   godot --headless --path game -- --test sim_realism [n] (simulated margins by OVR gap, SIM TO END from any point, its speed)
@@ -58,6 +66,8 @@ var checks := 0
 
 func run(args: Array) -> void:
 	var mode: String = args[0] if args.size() > 0 else "all"
+	var real_before := real_saves_snapshot()
+	print("test sandbox: %s" % ProjectSettings.globalize_path(Game.data_dir))
 	# (the suites stage formations by hand; the foul a real call makes first is --test refinement's,
 	# and refine_measure's and the bot matches' own)
 	Play.instant_drops = not mode in ["refine_measure", "defense_ai_balance", "formation_balance", "offense_probe"]
@@ -94,6 +104,8 @@ func run(args: Array) -> void:
 			load("res://tests/rules_test.gd").new().run(self)
 		"update":
 			load("res://tests/update_test.gd").new().run(self)
+		"pass_feel":
+			await load("res://tests/pass_feel_test.gd").new().run(self)
 		"leadpass":
 			load("res://tests/lead_pass_test.gd").new().run(self)
 		"counter":
@@ -359,6 +371,30 @@ func run(args: Array) -> void:
 			print("per side, played [to, st, ex, ed]: %s   simulated: %s   top scorer's share: %.3f, of a season: %.3f" % [str(m.played), str(m.simmed), float(m.top_share), float(m.season_share)])
 		"dynasty_hub":
 			await load("res://tests/dynasty_hub_test.gd").new().run(self)
+		"clock_countdown":
+			await load("res://tests/clock_countdown_test.gd").new().run(self)
+		"polo_points":
+			await load("res://tests/polo_points_test.gd").new().run(self)
+		"sandbox":
+			await load("res://tests/sandbox_test.gd").new().run(self)
+		"reward_anim":
+			await load("res://tests/reward_anim_test.gd").new().run(self)
+		"coach_polish":
+			await load("res://tests/coach_polish_test.gd").new().run(self)
+		"coach_polish_png":
+			await load("res://tests/coach_polish_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"max_xp":
+			await load("res://tests/max_xp_test.gd").new().run(self)
+		"max_xp_png":
+			await load("res://tests/max_xp_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"reward_anim_png":
+			await load("res://tests/reward_anim_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"hot_progress":
+			await load("res://tests/hot_progress_test.gd").new().run(self)
+		"hot_progress_png":
+			await load("res://tests/hot_progress_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"polo_points_png":
+			await load("res://tests/polo_points_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"hub_entry":
 			await load("res://tests/hub_entry_test.gd").new().run(self)
 		"hub_entry_png":
@@ -399,6 +435,10 @@ func run(args: Array) -> void:
 			await load("res://tests/roster_set_test.gd").new().shots(self, args[1] if args.size() > 1 else "/tmp")
 		"lucky_spin":
 			await load("res://tests/lucky_spin_test.gd").new().run(self)
+		"redeem_code":
+			await load("res://tests/redeem_code_test.gd").new().run(self)
+		"redeem_code_png":
+			await load("res://tests/redeem_code_test.gd").new().shot(self, args[1] if args.size() > 1 else "/tmp/redeem_code.png")
 		"app_store":
 			await load("res://tests/app_store_test.gd").new().run(self)
 		"device_fit":
@@ -421,12 +461,26 @@ func run(args: Array) -> void:
 			await load("res://tests/goal_crowd_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"shop_png":
 			await load("res://tests/shop_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
+		"visual_hub_png":
+			await load("res://tests/visual_hub_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp", args[2] if args.size() > 2 else "1440x810")
+		"arena":
+			await load("res://tests/arena_test.gd").new().run(self)
+		"arena_png":
+			await load("res://tests/arena_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
+		"camera_zoom_png":
+			await load("res://tests/camera_zoom_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
+		"arena_polish_png":
+			await load("res://tests/arena_polish_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"pregame":
 			await load("res://tests/pregame_test.gd").new().run(self)
 		"pregame_png":
 			await load("res://tests/pregame_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"pregame_levels_png":
 			await load("res://tests/pregame_levels_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
+		"coach_overhaul":
+			await load("res://tests/coach_overhaul_test.gd").new().run(self)
+		"coach_overhaul_measure":
+			await load("res://tests/coach_overhaul_measure.gd").new().run(self, int(args[1]) if args.size() > 1 else 2, String(args[2]) if args.size() > 2 else "stats")
 		"cpu_coach_measure":
 			Store.reset_for_tests()
 			load("res://tests/cpu_coach_measure.gd").new().run(self, int(args[1]) if args.size() > 1 else 1)
@@ -444,10 +498,8 @@ func run(args: Array) -> void:
 			await load("res://tests/positions_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"legacy_png":
 			await load("res://tests/legacy_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
-		"coach_stakes":
-			await load("res://tests/coach_stakes_test.gd").new().run(self)
-		"coach_stakes_png":
-			await load("res://tests/coach_stakes_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
+		"coach_stakes":   # (retired by the coaching overhaul: its checks live in coach_overhaul now)
+			await load("res://tests/coach_overhaul_test.gd").new().run(self)
 		"weekly_show":
 			await load("res://tests/weekly_show_test.gd").new().run(self)
 		"weekly_show_png":
@@ -526,6 +578,8 @@ func run(args: Array) -> void:
 			await load("res://tests/coaching_events_test.gd").shots(self, args[1] if args.size() > 1 else "/tmp")
 		"coaching_events":
 			await load("res://tests/coaching_events_test.gd").new().run(self)
+		"coach_simple":   # (retired by the coaching overhaul: its checks live in coach_overhaul now)
+			await load("res://tests/coach_overhaul_test.gd").new().run(self)
 		"career_stats":
 			await load("res://tests/career_stats_test.gd").run(self, args[1] if args.size() > 1 else "")
 		"trophy_nav":
@@ -629,6 +683,8 @@ func run(args: Array) -> void:
 			await load("res://tests/player_dev_test.gd").new().run_png(self, args[1] if args.size() > 1 else "/tmp")
 		"slots_png":
 			await load("res://tests/slot_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
+		"countdown_png":
+			await load("res://tests/countdown_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp", args[2] if args.size() > 2 else "")
 		"profile_png":
 			await load("res://tests/profile_shots.gd").run(self, args[1] if args.size() > 1 else "/tmp")
 		"shots_png":
@@ -747,6 +803,7 @@ func run(args: Array) -> void:
 			await load("res://tests/learn_wp_test.gd").new().run(self)
 			await load("res://tests/career_tour_test.gd").new().run(self)
 			await load("res://tests/hot_tutorial_test.gd").new().run(self)
+			await load("res://tests/coach_overhaul_test.gd").new().run(self)
 			await load("res://tests/player_dev_test.gd").new().run(self)
 			load("res://tests/ai_overhaul_test.gd").new().run(self)
 			load("res://tests/keeper_overhaul_test.gd").new().run(self)
@@ -758,8 +815,38 @@ func run(args: Array) -> void:
 			await load("res://tests/shot_stick_test.gd").new().run(self)
 			await load("res://tests/goalie_tweaks_test.gd").new().run(self)
 			load("res://tests/defense_ai_test.gd").new().run(self)
+	# the player's own save folder: nothing in it may have changed, and nothing may have tried to
+	# (Game's test sandbox: every write of a --test run goes to its own temp folder)
+	check(Game.test_sandboxed and not ProjectSettings.globalize_path(Game.data_dir).begins_with(Game.real_user_dir), "SANDBOX: this run's files are outside the player's save folder")
+	check(Game.blocked_writes.is_empty(), "SANDBOX: no write into the player's save folder was attempted %s" % str(Game.blocked_writes))
+	var real_after := real_saves_snapshot()
+	var changed: Array = []
+	for k in real_before.keys() + real_after.keys():
+		if real_before.get(k, -1) != real_after.get(k, -1) and not k in changed:
+			changed.append(k)
+	# (the guard above is what keeps tests out; this also notices anything else that wrote there
+	# during the run, such as the game itself being played from the editor at the same time)
+	check(changed.is_empty(), "SANDBOX: the player's save files are exactly as they were %s%s" % [str(changed),
+		"" if changed.is_empty() or not Game.blocked_writes.is_empty() else " (no test write was attempted: something outside this run wrote them, e.g. the game being played)"])
 	print("\n%d checks, %d failed" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+## Every file in the player's real save folder (its top level and its subfolders) -> its
+## modified time: compared before and after a run (logs/, which the engine itself writes, aside).
+func real_saves_snapshot() -> Dictionary:
+	var out := {}
+	var root := Game.real_user_dir if Game.real_user_dir != "" else ProjectSettings.globalize_path("user://")
+	var todo: Array = [root]
+	while not todo.is_empty():
+		var d: String = todo.pop_back()
+		for f in DirAccess.get_files_at(d):
+			var p := d.path_join(f)
+			out[p] = FileAccess.get_modified_time(p)
+		for sub in DirAccess.get_directories_at(d):
+			if d == root and sub in ["logs", "shader_cache", "vulkan", "objectdb_snapshots"]:
+				continue
+			todo.append(d.path_join(sub))
+	return out
 
 # ------------------------------------------------------------------ formation discipline
 ## The settled attack keeps its shape: every man off the ball stays near his spot, a release
@@ -3699,7 +3786,7 @@ func test_realign() -> void:
 	check(JSON.stringify(c2.to_dict()) == JSON.stringify(d), "a realigned save round-trips")
 	Game.career = null
 	# the save file: the last old one is kept beside the realigned one
-	var dir := "user://test_realign/"
+	var dir := Game.data_dir + "test_realign/"
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
@@ -3956,7 +4043,7 @@ func _check_schedule(c: Career) -> void:
 ## its slot, and the title and SELECT CAREER screens show what's there.
 func test_slots() -> void:
 	print("slots")
-	var dir := "user://test_slots/"
+	var dir := Game.data_dir + "test_slots/"
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
@@ -4177,7 +4264,7 @@ func test_mp(a: Array) -> void:
 		check(why[0].begins_with("No room"), "a wrong code says there's no such room (%s)" % why[0])
 		Engine.time_scale = 1.0
 		return
-	var code_file := "user://mp_test_code.txt"
+	var code_file := Game.data_dir + "mp_test_code.txt"
 	if link == "online" and role == "host" and a.has("code"):
 		# room-code flow: the host shares its code (through a file here), the guest types it
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(code_file))
@@ -4350,11 +4437,11 @@ func test_penalties() -> void:
 		"everybody else lines up just past half pool")
 	check(halfway.any(func(s: Swimmer): return s.pos.x != halfway[0].pos.x), "...staggered, not in a dead straight line")
 	# the match camera on the penalty (the 480 px canvas): the shooter and the goal in the picture,
-	# only the edge of the half-pool line (a body is 16 px across)
+	# the half-pool line just in, in the screen's left fifth (the arena view: PoolView.PLAY_ZOOM)
 	var pv := PoolView.new()
 	pv.snap_to(PoolView.attack_focus(p.ball.pos))
 	var xs := halfway.map(func(s: Swimmer): return pv.to_screen(s.pos).x)
-	check(xs.all(func(x): return x < 8.0) and xs.any(func(x): return x > -8.0),
+	check(xs.all(func(x): return x < 96.0) and xs.any(func(x): return x > -8.0),
 		"the half-pool line is just in at the left edge (%s)" % str(xs))
 	check(pv.to_screen(sh.pos).x > 200.0 and pv.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y)).x < pv.width, "...with the shooter and the goal in shot")
 	var tight := INF
@@ -4944,13 +5031,41 @@ func test_keeper_dive() -> void:
 		"the top of the goal, and above it, is LEFT")
 	check(KeeperDive.zone_for(Geo.GOAL_Y + 1.0) == KeeperDive.RIGHT and KeeperDive.zone_for(Geo.GOAL_Y + 4.0) == KeeperDive.RIGHT,
 		"the bottom, and below it, is RIGHT")
-	var v := PoolView.new()
-	v.snap_to(Vector2(3.5, Geo.GOAL_Y))
-	var mouth_top := v.to_screen(Vector2(0.0, Geo.GOAL_Y - Geo.GOAL_HALF), KeeperDive.BALL_Z).y
-	var mouth_mid := v.to_screen(Vector2(0.0, Geo.GOAL_Y), KeeperDive.BALL_Z).y
-	var mouth_bot := v.to_screen(Vector2(0.0, Geo.GOAL_Y + Geo.GOAL_HALF), KeeperDive.BALL_Z).y
-	check(KeeperDive.zone_at_screen(v, mouth_top + 2) == KeeperDive.LEFT and KeeperDive.zone_at_screen(v, mouth_mid) == KeeperDive.CENTRE
-		and KeeperDive.zone_at_screen(v, mouth_bot - 2) == KeeperDive.RIGHT, "a tap is read off the goal as it's drawn")
+	# your taps (KeeperDive.zone_at): the goal opening blocks, the top left jumps LEFT, the bottom
+	# right jumps RIGHT, read off the screen as you defend (the pool mirrored, your goal on the left)
+	for page: Vector2 in [Vector2(480, 270), Vector2(584, 270), Vector2(360, 270), Vector2(480, 360)]:
+		var v := PoolView.new()
+		v.fit(page)
+		v.mirror = true
+		v.snap_to(Vector2(26.5, Geo.GOAL_Y))
+		v.cine = v.base_xform()   # (as the match sets it: the tall-screen zoom first)
+		var tz := func(p: Vector2) -> int: return KeeperDive.zone_at(v, v.cine * p)
+		var gl := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y), KeeperDive.BALL_Z)
+		var mtop := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y - Geo.GOAL_HALF), KeeperDive.BAR_Z).y   # (the goal as drawn: crossbar...
+		var mbot := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y + Geo.GOAL_HALF)).y                       # ...to the water)
+		var box := KeeperDive.centre_box(v)
+		check(tz.call(gl) == KeeperDive.CENTRE and tz.call(Vector2(gl.x + 4, mtop + 2)) == KeeperDive.CENTRE
+			and tz.call(Vector2(gl.x + 4, mbot - 2)) == KeeperDive.CENTRE and tz.call(Vector2(maxf(1.0, gl.x - 6), gl.y)) == KeeperDive.CENTRE,
+			"%s: between the posts (and the net behind) is the block" % str(page))
+		check(tz.call(Vector2(8, PoolView.HUD_H + 6)) == KeeperDive.LEFT and tz.call(Vector2(gl.x + 4, mtop - 6)) == KeeperDive.LEFT,
+			"%s: the top left, and just over the top post, is LEFT" % str(page))
+		check(tz.call(Vector2(v.width - 8, v.height - 6)) == KeeperDive.RIGHT and tz.call(Vector2(gl.x + 4, mbot + 6)) == KeeperDive.RIGHT,
+			"%s: the bottom right, and just under the bottom post, is RIGHT" % str(page))
+		check(box.size.y >= KeeperDive.CENTRE_MIN_H and box.end.x - gl.x >= KeeperDive.CENTRE_MIN_W - 0.01,
+			"%s: the block's target is thumb-sized (%.0f x %.0f px out from the line)" % [str(page), box.end.x - gl.x, box.size.y])
+		var lit := KeeperDive.zone_rects(v)
+		var lit_ok := true
+		for side in lit:
+			for r: Rect2 in lit[side]:
+				lit_ok = lit_ok and tz.call(r.get_center()) == side
+		check(lit_ok, "%s: every lit zone (the lesson's TAP HERE) reads as its own zone" % str(page))
+	var pushed := PoolView.new()
+	pushed.mirror = true
+	pushed.snap_to(Vector2(26.5, Geo.GOAL_Y))
+	pushed.cine = Transform2D(0.0, Vector2(1.3, 1.3), 0.0, Vector2(-40, -30))
+	var pg := pushed.cine * pushed.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y), KeeperDive.BALL_Z)
+	check(KeeperDive.zone_at(pushed, pg) == KeeperDive.CENTRE and KeeperDive.zone_at(pushed, pg + Vector2(0, -60)) == KeeperDive.LEFT
+		and KeeperDive.zone_at(pushed, pg + Vector2(0, 60)) == KeeperDive.RIGHT, "a tap is read through the 6 on 5 push in")
 	# 3) the timing: a beat to react, the rise to full stretch at 0.17 s, up for his window (0.34 s
 	# at an average 5), falling back by 0.67 s, recovered by 0.89 s, eased
 	var dv := KeeperDive.new(KeeperDive.LEFT, Geo.GOAL_Y, 0.75, 0.5)

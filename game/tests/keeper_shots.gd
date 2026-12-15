@@ -27,7 +27,7 @@ static func run(runner: Node, out: String) -> void:
 	# 2-4) a dive of each kind at a real shot, caught at full stretch
 	for job in [[KeeperDive.LEFT, "keeper_2_lunge_left"], [KeeperDive.RIGHT, "keeper_3_lunge_right"], [KeeperDive.CENTRE, "keeper_4_centre_block"]]:
 		await _next_duel(flow, tree, func(_d: KeeperDuel): return true)
-		screen._press(_zone_point(screen, job[0]), 0)   # a real tap on that third of the goal
+		screen._press(_zone_point(screen, job[0]), 0)   # a real tap in that zone
 		Engine.time_scale = 0.1
 		await _wait_for(tree, func(): return flow.play.keeper.pose != null and flow.play.keeper.pose.t >= flow.play.keeper.pose.extend_time())
 		await _shot(runner, out, job[1])
@@ -48,6 +48,9 @@ static func run(runner: Node, out: String) -> void:
 			Engine.time_scale = 0.05
 			await tree.process_frame
 			await _shot(runner, out, "keeper_5_corner_save")
+			# ...and a beat later: the spray off his hand and SAVE! over him
+			await _wait_for(tree, func(): return pose.hit_t >= 0.12)
+			await _shot(runner, out, "keeper_5b_save_pop")
 			print("    (corner save: ball at %+.2f m, keeper dived %s, attempt %d)" % [pose.hit_y - Geo.GOAL_Y, "LEFT" if side < 0 else "RIGHT", attempt + 1])
 			break
 		Engine.time_scale = 1.0
@@ -86,10 +89,11 @@ static func _next_duel(flow: MatchFlow, tree: SceneTree, want: Callable) -> void
 				return
 			await _wait_for(tree, func(): return flow.duel == null)
 
-## A screen point level with the middle of that third of your goal (at the height shots cross).
+## A real tap for that dive: the middle of its zone on the screen (KeeperDive.zone_rects: the goal
+## opening, the top left, the bottom right).
 static func _zone_point(screen, side: int) -> Vector2:
-	var y := Geo.GOAL_Y + side * Geo.GOAL_HALF * 0.66
-	return screen.view.to_screen(Vector2(Geo.GOAL_X, y), KeeperDive.BALL_Z)
+	var r: Rect2 = KeeperDive.zone_rects(screen.view)[side][0]
+	return screen.view.cine * r.get_center()
 
 static func _wait_for(tree: SceneTree, cond: Callable, limit: float = 6000.0) -> void:
 	var n := 0.0

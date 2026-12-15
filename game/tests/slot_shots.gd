@@ -6,7 +6,7 @@ extends RefCounted
 static func run(runner: Node, out: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var tree := runner.get_tree()
-	var dir := "user://shot_slots/"
+	var dir := Game.data_dir + "shot_slots/"
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))

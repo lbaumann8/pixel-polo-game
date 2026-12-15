@@ -48,97 +48,101 @@ func _who() -> void:
 	r.check(HotReveal.word_for(H) == "HEATING UP!" and HotReveal.word_for(V) == "ON FIRE!", "HEATING UP! for a first red star, ON FIRE! for a second")
 
 func _item(from: String, to: String) -> Dictionary:
-	return {"p": PoloPlayer.new(), "from": from, "to": to}
+	return {"p": PoloPlayer.new(), "from": from, "to": to, "bar": 0.67}
 
+## The unlock card itself (ProgressCard.unlock): the full sequence for a 1st Hot Star, a shorter one
+## for a 2nd, the phases in order, the star landing in his red star's place, skip to the end.
 func _timing() -> void:
-	var one := HotReveal.plan_of([_item(N, H)], true)
-	var t1 := HotReveal.total_of(one)
-	r.check_between(t1, 2.0, 3.0, "one player heating up: 2-3 s all told")
-	var fire := HotReveal.total_of(HotReveal.plan_of([_item(H, V)], true))
-	r.check_between(fire, 2.0, 3.0, "a second red star: 2-3 s too")
-	r.check(fire > t1 and HotReveal.PULSE[V] > HotReveal.PULSE[H], "...and its pulse is longer")
-	var e: Dictionary = one[0]
-	r.check(is_equal_approx(float(e.steps[0].at) - float(e.start), HotReveal.SLIDE_IN) and is_equal_approx(HotReveal.SLIDE_IN, 0.3),
-		"the card slides in for 0.3 s, then the star heats")
-	var two := HotReveal.plan_of([_item(N, H), _item(H, V)], true)
-	r.check(is_equal_approx(float(two[1].start), float(two[0].end)), "two players: the second card comes in as the first leaves")
-	r.check(HotReveal.frame_at(two, float(two[0].end) - 0.01).i == 0 and HotReveal.frame_at(two, float(two[1].start) + 0.01).i == 1,
-		"...one card at a time")
-	var both := HotReveal.plan_of([_item(N, V)], true)
-	var st: Array = both[0].steps
-	r.check(st.size() == 2 and st[0].to == H and st[1].from == H and st[1].to == V and float(st[1].at) >= float(st[0].at) + StarFx.HEAT_TIME,
-		"NORMAL to VERY HOT: both stars on the one card, the second after the first has heated")
-	var many: Array = []
-	for i in 4:
-		many.append(_item(N, H))
-	var m := HotReveal.plan_of(many, true)
-	r.check(float(m[0].end) - float(m[0].start) < t1 - HotReveal.LEAD - 0.2, "with 3+ players each card holds for less")
-	var still := HotReveal.plan_of([_item(N, H), _item(H, V)], false)
-	r.check(is_equal_approx(HotReveal.total_of(still), HotReveal.STILL * 2.0), "reduce motion: each card just shows, finished, %.1f s" % HotReveal.STILL)
-	r.check(HotReveal.total_of([]) == 0.0, "an empty plan takes no time")
+	var c := Career.new_game("CULA", "A", "B", 12)
+	var p: PoloPlayer = c.team().starters()[2]
+	var one := ProgressCard.unlock(p, c.team(), N, H, 0.67, Callable(), true)
+	var names: Array = one.phases.map(func(ph): return ph[0])
+	r.check(names == ["enter", "flip", "heat", "erupt", "flipback", "pause", "slam", "celebrate"], "1st Hot Star: card, flip, heat, erupt, flip back, slam, celebrate (%s)" % str(names))
+	r.check_between(one.total, 4.0, 5.0, "1st Hot Star: 4-5 s all told")
+	r.check(is_equal_approx(one._end("heat") - one._start("heat"), 1.5) and is_equal_approx(one._end("erupt") - one._start("erupt"), 0.4),
+		"...the heat 1.5 s, the eruption 0.4 s")
+	r.check(one._end("flipback") - one._start("flipback") < one._end("flip") - one._start("flip"), "...the flip back faster than the first")
+	r.check(one.face_state() == N and not one.is_second(), "before the slam his card shows his old form")
+	one.t = one.land_t() + 0.01
+	r.check(one.face_state() == H, "...once the star lands, his new one")
+	r.check(one.slot_local() != Vector2.INF, "...and it lands in his star bar's red place")
+	one.t = one._start("heat") + 0.1
+	one.skip()
+	r.check(one.is_done() and one.cont.visible and one.face_state() == H, "a tap: straight to the finished card, the star on it, CONTINUE")
+	one.dismiss()
+	var two := ProgressCard.unlock(p, c.team(), H, V, 0.75, Callable(), true)
+	r.check(two.is_second() and two.total < one.total - 1.0 and two.has_phase("slam") and two.has_phase("erupt"), "2nd Hot Star: the same steps, shorter (%.1f s)" % two.total)
+	two.dismiss()
+	var still := ProgressCard.unlock(p, c.team(), N, H, 0.67, Callable(), false)
+	r.check(still.is_done() and still.face_state() == H, "no motion: the finished card at once")
+	still.dismiss()
+	r.check(is_equal_approx(ProgressCard.FACE_W, preload("res://src/ui/screens/roster.gd").CARD.x * ProgressCard.SCALE)
+		and is_equal_approx(ProgressCard.FACE_H, preload("res://src/ui/screens/roster.gd").CARD.y * ProgressCard.SCALE), "the card's face is the roster card at twice its size")
 
 func _frames_of() -> void:
-	var p := HotReveal.plan_of([_item(N, H)], true)
-	var e: Dictionary = p[0]
-	var f0 := HotReveal.frame_at(p, float(e.start))
-	var fin := HotReveal.frame_at(p, float(e.start) + HotReveal.SLIDE_IN * 0.5)
-	var mid := HotReveal.frame_at(p, float(e.steps[0].at) + 0.5)
-	var leaving := HotReveal.frame_at(p, float(e.out) + HotReveal.SLIDE_OUT * 0.5)
-	r.check(is_equal_approx(float(f0.slide), 1.0) and float(fin.slide) > 0.0 and float(fin.slide) < 1.0, "the card starts off to the right and slides in")
-	r.check(float(mid.slide) == 0.0 and int(mid.step) == 0 and is_equal_approx(float(mid.since), 0.5), "in the middle while its star heats")
-	r.check(float(leaving.slide) < 0.0, "...then slides out to the left")
-	r.check(int(HotReveal.frame_at(p, 0.0).i) == -1 and int(HotReveal.frame_at(p, 99.0).i) == -1, "nothing before it starts or after it ends")
-	r.check(int(f0.step) == -1, "the star hasn't started heating as the card comes in")
+	var rows := [{"p": PoloPlayer.new(), "before": N, "after": H, "bar_before": 0.4}, {"p": PoloPlayer.new(), "before": H, "after": V}]
+	var hs := HotReveal.heaters(rows)
+	r.check(is_equal_approx(float(hs[0].bar), 0.4), "the bar starts where his progress stood before the game")
+	r.check(is_equal_approx(float(hs[1].bar), float(PlayerForm.VERY_HOT_AT - 1) / PlayerForm.VERY_HOT_AT), "...a row without it: one GOOD game short")
 
 func _pose() -> void:
 	var fx := StarFx.new()
 	r.check(fx.pose(N, H, -1.0) == N and fx.kind == "", "posed before it starts: as he was")
 	r.check(fx.pose(N, H, 0.4) == H and fx.kind == "heat" and is_equal_approx(fx.t, 0.4), "posed mid-way: the heat animation at that time")
 	r.check(fx.pose(N, H, 5.0) == H and fx.kind == "", "posed after: settled, the new red star")
-	r.check(fx.pose(H, V, 0.1) == V and fx.from_state == H and fx.to_state == V, "the second red star heats from HOT")
 	fx.free()
 
-## Draws a reveal through: his card (name, position, year), the words, no old table.
+## Draws an unlock through: his roster card (name, position, year), the back's HOT STAR PROGRESS,
+## HOT STAR UNLOCKED! and IS HEATING UP! once the star is on; two players one after the other.
 func _drawing() -> void:
-	var tree: SceneTree = r.get_tree()
 	var c := Career.new_game("CULA", "A", "B", 11)
+	var p: PoloPlayer = c.team().starters()[2]
+	var q: PoloPlayer = c.team().starters()[4]
 	var host := Control.new()
 	host.size = Vector2(480, 270)
 	r.add_child(host)
 	var rv := HotReveal.new()
 	host.add_child(rv)
-	await tree.process_frame
-	rv.set_process(false)
-	var p: PoloPlayer = c.team().starters()[2]
-	var q: PoloPlayer = c.team().starters()[4]
-	r.check(rv.start([{"p": p, "from": N, "to": H}, {"p": q, "from": H, "to": V}], c.team(), true), "the reveal starts for two players")
+	await r.get_tree().process_frame
+	r.check(rv.start([{"p": p, "from": N, "to": H, "bar": 0.67}, {"p": q, "from": H, "to": V, "bar": 0.75}], c.team(), true), "the reveal starts for two players")
+	var card: ProgressCard = rv.card
+	r.check(card != null and card.is_unlock() and card.p == p and card.count_text == "1 / 2", "the first player's unlock, 1 / 2")
+	card.set_process(false)
 	var logs := {}
-	var plan: Array = rv.plan
-	for k in [["p_in", float(plan[0].start) + 0.1], ["p_hot", float(plan[0].steps[0].at) + 0.6], ["q_fire", float(plan[1].steps[0].at) + 0.6]]:
-		rv.t = k[1]
-		rv.layout()
+	for k in [["front", 0.2], ["back", card._start("heat") + 0.5], ["done", card.total]]:
+		card.t = k[1]
 		UI.drawn_log = []
+		card.queue_redraw()
 		await _frames()
 		logs[k[0]] = UI.drawn_log
-		if k[0] == "p_hot":
-			r.check(rv.card.visible and rv.card.scale == Vector2(2, 2) and rv.card.size == preload("res://src/ui/screens/roster.gd").CARD,
-				"his roster card, at twice its size")
-			r.check(rv.fx.get_parent() == rv.card, "...its stars by StarFx, the roster's own star animation")
 	UI.drawn_log = null
-	var lp: Array = logs.p_hot
-	r.check(lp.has(p.short_name()) and lp.has(Deck.pos_tag(p)) and lp.has(p.year_text()), "the card: name, position, class year")
-	r.check(lp.has("HEATING UP!") and not lp.has("ON FIRE!"), "a first red star: HEATING UP!")
-	r.check(not (logs.p_in as Array).has("HEATING UP!"), "...not until the star has turned red")
-	r.check((logs.q_fire as Array).has("ON FIRE!") and (logs.q_fire as Array).has(q.short_name()), "the second player: ON FIRE!")
-	r.check(lp.has("PLAYER FORM  1 / 2") and (logs.q_fire as Array).has("PLAYER FORM  2 / 2"), "which of how many")
-	var all_text: Array = lp + (logs.q_fire as Array)
-	r.check(not (all_text.has("RAW") or all_text.has("EXP") or all_text.has("GRADE") or all_text.has("+/-") or all_text.has("EFF")),
-		"no PLAYER FORM table columns")
+	var lf: Array = logs.front
+	r.check(lf.has(p.short_name()) and lf.has(Deck.pos_tag(p)) and lf.has(p.year_text()) and not lf.has("OVR"), "the front: his roster card (name, position, class year), its one XP bar (no OVR foot)")
+	r.check(not lf.has(Scoreboard.abbr(c.team())), "...no team banner")
+	r.check((logs.back as Array).has("HOT STAR PROGRESS") and (logs.back as Array).has(p.short_name()), "the back: HOT STAR PROGRESS, his name")
+	var ld: Array = logs.done
+	r.check(ld.has("HOT STAR UNLOCKED!") and ld.any(func(s): return String(s).ends_with("IS HEATING UP!")), "the end: HOT STAR UNLOCKED!, ... IS HEATING UP!")
+	r.check(not (logs.back as Array).has("HOT STAR UNLOCKED!"), "...not before")
+	card.cont.pressed.emit()
+	await _frames()
+	var card2: ProgressCard = rv.card
+	r.check(card2 != null and card2.p == q and card2.is_second() and card2.count_text == "2 / 2", "CONTINUE: the second player's (a 2nd Hot Star)")
+	card2.t = card2.total
+	UI.drawn_log = []
+	card2.queue_redraw()
+	await _frames()
+	var l2: Array = UI.drawn_log
+	UI.drawn_log = null
+	r.check(l2.has("2ND HOT STAR UNLOCKED!") and l2.any(func(s): return String(s).ends_with("IS ON FIRE!")), "...2ND HOT STAR UNLOCKED!, IS ON FIRE!")
 	var done := [false]
 	rv.finished.connect(func(): done[0] = true)
-	rv.t = 0.3
+	card2.cont.pressed.emit()
+	await _frames()
+	r.check(done[0] and not rv.running and Game.overlay.find_child("ProgressCard", false, false) == null, "the last CONTINUE: finished, nothing left over")
+	rv.start([_item(N, H), _item(N, H)], c.team(), true)
 	rv.skip()
-	r.check(done[0] and not rv.running and not rv.card.visible, "a tap skips the rest")
+	await _frames()
+	r.check(not rv.running and Game.overlay.find_child("ProgressCard", false, false) == null, "skip(): it all ends at once")
 	host.queue_free()
 
 ## A real career game where one man heats up: the summary shows him (and only him), playing it
@@ -186,7 +190,7 @@ func _summary_heats() -> void:
 	scr.t = 1.0
 	UI.drawn_log = []
 	scr.tap(Vector2(10, 10))
-	r.check(scr.stage == 1 and scr.reveal.running, "a tap on FINAL: the HOT reveal")
+	r.check(scr.stage == 1 and scr.reveal.running, "a tap on FINAL: the HOT STAR unlock")
 	scr.t = 0.05
 	scr.tap(Vector2(10, 10))
 	r.check(scr.stage == 1 and scr.reveal.running, "a tap right away can't skip it (no double tap)")
@@ -194,14 +198,19 @@ func _summary_heats() -> void:
 	var log: Array = UI.drawn_log
 	UI.drawn_log = null
 	r.check(not (log.has("RAW") or log.has("EXP") or log.has("GRADE") or log.has("EFF")), "the old PLAYER FORM table is gone")
-	# let it play to the end by itself
+	var uc: ProgressCard = scr.reveal.card
+	r.check(uc != null and uc.is_unlock() and uc.p == scorer and uc.to_state == H and not uc.is_second(), "his 1st Hot Star: the full unlock")
+	r.check(uc != null and uc.face_state() == scorer.form_state(), "...ending on his real, saved form")
+	# CONTINUE through every card
 	var guard := 0
-	while scr.stage == 1 and guard < 400:
-		scr.reveal._process(0.05)
-		scr._process(0.05)
+	while is_instance_valid(scr) and scr.stage == 1 and guard < 10:
+		var cd: ProgressCard = scr.reveal.card
+		if cd != null:
+			cd.cont.pressed.emit()
+		await _frames()
 		guard += 1
 	await _frames()
-	r.check(guard < 400 and Game.current_name == "player_development", "when it's done it goes on to PLAYER DEVELOPMENT by itself (%.1f s)" % (guard * 0.05))
+	r.check(guard < 10 and Game.current_name == "player_development", "after the last CONTINUE it goes on to PLAYER DEVELOPMENT (%d)" % guard)
 	var same := true
 	var same_looks := true
 	for p: PoloPlayer in c.team().roster:

@@ -182,11 +182,45 @@ func _crowd() -> void:
 	var s3 := CrowdArt.style(3, a, b, false, 0.3, false, 0, 11)
 	r.check(CrowdArt.fill_of(s3) >= 0.95 and CrowdArt.sold_out(s3), "Level 3: full stands, the wave and the giant flags")
 	r.check(not CrowdArt.sold_out(s2), "...never at Level 2")
-	var ok := false
-	for sd in 40:
-		var cc := CrowdArt.fan_colour(s3, plain, sd, 3, 0, 0, v)
-		ok = ok or (cc != plain and cc.is_equal_approx(a.c1.darkened(0.05)))
-	r.check(ok and CrowdArt.fan_colour(s3, plain, 56, 3, 0, 0, v) == plain, "Level 3: the former Level 4's school colours and plain crowd")
+	# Level 3: every fan in the home or the away school's colours, about 70/30, in clusters
+	var team_cols: Array[Color] = []
+	for tc in [a.c1, a.c2, b.c1, b.c2]:
+		for bk in 6:
+			team_cols.append(tc.darkened(bk * 0.08))
+			team_cols.append(tc.darkened(0.05 + bk * 0.1))
+	var stray := 0
+	var h3 := 0
+	var n3 := 0
+	var runs := 0
+	var prev_home := false
+	for row in 6:
+		for i in 400:
+			var seed3 := absi(i * 7 + row * 13 + (i * i) % 11)
+			var cc := CrowdArt.fan_colour(s3, plain, seed3, i, row, row % 6, v)
+			if not team_cols.any(func(k: Color): return k.is_equal_approx(cc)):
+				stray += 1
+			var is_home := CrowdArt.fan_team(s3, i, row, v) == a
+			if not CrowdArt.in_section(s3, i, v):
+				n3 += 1
+				h3 += 1 if is_home else 0
+				if i > 0 and is_home != prev_home:
+					runs += 1
+			prev_home = is_home
+	r.check(stray == 0, "Level 3: every fan in one of the two schools' colours (%d strays)" % stray)
+	r.check(absf(h3 / float(n3) - 0.7) < 0.06, "Level 3: about 70%% home fans (%.2f)" % (h3 / float(n3)))
+	r.check(runs < n3 / 4, "Level 3: fans sit in clusters, not one by one (%d changes)" % runs)
+	r.check(CrowdArt.fan_team(s3, CrowdArt._centre(v), 0, v) == a, "Level 3: the student section is the home school's")
+	var other3 := CrowdArt.style(3, b, a, false, 0.3, false, 0, 11)
+	var b_home := 0
+	for i in 200:
+		if CrowdArt.fan_team(other3, i, 1, v) == b:
+			b_home += 1
+	r.check(b_home > 100, "Level 3: another matchup, the other school's fans the most")
+	var twin := PoloTeam.new()
+	twin.c1 = a.c1
+	twin.c2 = Color("ffffff") if a.c1.get_luminance() < 0.5 else Color("101010")
+	var s_twin := CrowdArt.style(3, a, twin, false, 0.3, false, 0, 11)
+	r.check(CrowdArt.shirts(s_twin, twin)[0] == twin.c2 and CrowdArt.shirts(s_twin, a)[0] == a.c1, "Level 3: the same primary colour, the visitors wear their second one")
 	var ctr := CrowdArt._centre(v)
 	r.check(CrowdArt.in_section(s3, ctr, v) and not CrowdArt.in_section(s3, ctr + 40, v) and not CrowdArt.in_section(s2, ctr, v), "Level 3: a student section in the middle")
 	r.check(CrowdArt._team(CrowdArt.style(3, a, b, true, 0.9, false), 25) == b and CrowdArt._team(CrowdArt.style(3, a, b, true, 0.9, false), 5) == a, "a neutral site: both schools in the stands")

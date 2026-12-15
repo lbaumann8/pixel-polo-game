@@ -383,9 +383,9 @@ func draw(ci: CanvasItem, size: Vector2, v: PoolView) -> void:
 
 ## The word itself, centred on `c` (also every top-of-screen callout's, Hud.callout): every
 ## letter on one flat baseline; `deep` and `mid` underneath, a thick black edge, `face` on top (in layers, so
-## one letter's edge never covers the next one's face).
+## one letter's edge never covers the next one's face). `edge`: the edge's colour (BarHit.INK).
 static func lettering(ci: CanvasItem, c: Vector2, text: String, fs: int, a: float,
-		face: Color = YELLOW, mid: Color = ORANGE, deep: Color = RED) -> void:
+		face: Color = YELLOW, mid: Color = ORANGE, deep: Color = RED, edge: Color = INK) -> void:
 	var w := _width(text, fs)
 	var cap := roundf(fs * 0.55)
 	var at_x: Array[Vector2] = []
@@ -396,7 +396,7 @@ static func lettering(ci: CanvasItem, c: Vector2, text: String, fs: int, a: floa
 		x += UI.text_width(text[i], fs, "big")
 	var layers := [[[Vector2(3, 4)], deep], [[Vector2(2, 2)], mid],
 		[[Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2), Vector2(-2, -2), Vector2(2, -2),
-			Vector2(-2, 2), Vector2(2, 2)], INK], [[Vector2.ZERO], face]]
+			Vector2(-2, 2), Vector2(2, 2)], edge], [[Vector2.ZERO], face]]
 	for l: Array in layers:
 		for i in n:
 			for d: Vector2 in l[0]:

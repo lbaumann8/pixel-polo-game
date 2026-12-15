@@ -2,14 +2,15 @@ extends BaseScreen
 ## After a career game, revealed a tap at a time like an old arcade sports game:
 ##   1. FINAL: the score (it bounces in), WIN / LOSS, who it was against, your records, the credits.
 ##      Behind the panel: pixel confetti for a win, a dim blue drift for a loss.
-##   2. tap: if any of your players heated up in this game (HOT, or HOT to VERY HOT), the score
-##      shrinks up to a strip and HotReveal shows each of them on his own roster card, his new red
-##      star heating up (HEATING UP! / ON FIRE!), then moves on by itself (a tap skips the rest).
+##   2. tap: if any of your players earned a Hot Star in this game (HOT, or HOT to VERY HOT), the
+##      score shrinks up to a strip and HotReveal plays each one's Hot Star unlock (ProgressCard:
+##      his roster card, the bar heating up, the eruption, the flaming star slammed onto his card,
+##      HOT STAR UNLOCKED!), CONTINUE on each; then on by itself.
 ##      Nobody heated up: no such stage. The grades themselves (RAW, EXPECTED, +/-) are still
 ##      made and kept (PlayerForm.grade_team, his page's LAST GAME); they're just not shown here.
 ##   3. then straight on to PLAYER DEVELOPMENT (the bulletin board: every player's XP bar
 ##      filling), then maybe a coaching event; the postgame ends the week. There's no POLO POINTS
-##      breakdown stage: FINAL already shows what the game paid, and the header the balance.
+##      breakdown stage: FINAL already shows what the game paid (its coins fly into a little wallet: no header chip here).
 ## Taps during a transition do nothing, so one tap never skips two stages. Every effect is
 ## worked out from the time alone (no per-frame state), so it costs next to nothing.
 
@@ -39,6 +40,9 @@ var heaters: Array = []       # the ones whose form went up (HotReveal.heaters)
 var reveal: HotReveal
 var revealed := false         # the HOT reveal played: the result is already a strip
 var records_on := false       # a record celebration is waiting or playing: nothing else starts until it's done
+var earned_at := Vector2.INF  # where the FINAL panel's "+N coin" is drawn (canvas px): the game's Polo Points fly from it
+const COINS_AT := 0.6         # ...once the panel has settled
+var coins_flown := false      # the game's Polo Points have been sent flying (once)
 
 func _ready() -> void:
 	c = Game.career
@@ -49,7 +53,7 @@ func _ready() -> void:
 	g = s.game
 	won = s.won
 	opp = c.teams[s.opp]
-	build(String(s.round), false, true)
+	build(String(s.round), false, true, false)
 	form = s.get("form", [])
 	_make_bits()
 	cv = UI.canvas(0, 0, _draw_stage)
@@ -104,8 +108,32 @@ func _make_bits() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	_fly_coins()
 	if cv != null:
 		cv.queue_redraw()
+
+## The header has no Polo Points chip here (the balance isn't what this page is about), so the
+## game's Polo Points are sent flying from the FINAL panel's "+N coin" ourselves, once it has
+## settled: into PointsReward's own little wallet, which slides in for the flight and away after.
+## Only what's still listed flies (Wallet.unshown), so reopening the summary never shows it twice.
+func _fly_coins() -> void:
+	if coins_flown:
+		return
+	var src: Variant = reward_source()
+	if src == null:
+		return
+	coins_flown = true
+	PointsReward.play_unshown(src)
+
+## Where the game's Polo Points (PointsReward's pending rewards: what the game paid) fly from: the
+## FINAL panel's "+N coin" once it has settled (null until then, and while a record is celebrated);
+## the middle of the screen once the summary has moved on.
+func reward_source() -> Variant:
+	if stage != Stage.FINAL:
+		return get_viewport_rect().size * 0.5
+	if records_on or t < COINS_AT or earned_at == Vector2.INF or cv == null:
+		return null
+	return cv.get_global_transform_with_canvas() * earned_at
 
 ## How long the current stage takes to settle (taps wait for it).
 func _busy_for() -> float:
@@ -193,9 +221,10 @@ func _draw_result(ci: Control, sz: Vector2, k: float) -> void:
 	row.call(19.0, "FINAL", 16, UI.TEXT, "big")
 	_draw_result_word(ci, x, w, y, bottom, k, res_col)
 	row.call(104.0, ("VS " if s.home else "AT ") + opp.name.to_upper(), 8, UI.DIM, "caps")
-	row.call(117.0, "RECORD %s    CONF %s" % [c.record_text(), c.conf_record_text()], 8, UI.TEXT, "caps")
+	row.call(117.0, "RECORD (%s)    CONF (%s)" % [c.record_text(), c.conf_record_text()], 8, UI.TEXT, "caps")
 	if y + 139.0 <= bottom and k < 0.98:
 		CreditCoin.draw_amount(ci, x, roundf(y + 133.0), CreditCoin.text(int(s.earned), true), 20, YELLOW, "big", 20, 1, w)
+		earned_at = Vector2(x + w * 0.5, roundf(y + 133.0))
 	var lines: Array = (s.get("lines", []) as Array).slice(0, 3)
 	for i in lines.size():
 		var ln := String(lines[i])

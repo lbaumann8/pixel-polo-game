@@ -158,7 +158,7 @@ func _new_demo() -> void:
 	demo_teams = [League.make_team(a), League.make_team(b)]
 	demo = Play.new(demo_teams[0], demo_teams[1], Play.Kind.COUNTER if rng.randf() < COUNTER_SHARE else Play.Kind.HALF_COURT, rng)
 	demo.set_level(REEL_LEVEL)
-	view.zoom_to = 1.0
+	view.zoom_to = PoolView.PLAY_ZOOM
 	view.snap_to(PoolView.attack_focus(demo.ball.pos))
 
 func _process(dt: float) -> void:
@@ -176,7 +176,7 @@ func _process(dt: float) -> void:
 	# a shot in the air: the reel slows and leans in
 	var shooting := demo.ball.state == Ball.State.SHOT
 	var sdt := dt * (SHOT_SLOW if shooting else 1.0)
-	view.zoom_to = SHOT_ZOOM if shooting else 1.0
+	view.zoom_to = SHOT_ZOOM if shooting else PoolView.PLAY_ZOOM
 	scene_t += sdt
 	think -= sdt
 	if not plan.is_empty():

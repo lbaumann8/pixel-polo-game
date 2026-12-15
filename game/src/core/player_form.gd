@@ -212,8 +212,8 @@ static func effective(stars: float, state: String) -> float:
 ## from the same things that move his HEAT (his RUN over the last FORM_GAMES grades, his level,
 ## HOT_AT / VERY_HOT_AT to go up, HOT_HOLD / VERY_HOT_HOLD to stay), so it is never a separate
 ## count. {status, stars (his red stars now), bar (0..1), bar_label, next, cooling}:
-##   NORMAL, RUN 0 or less   NEUTRAL       bar RUN / HOT_AT towards the first red star
-##   NORMAL, RUN above 0     HEATING UP    the same
+##   NORMAL, no progress     NEUTRAL       bar RUN / HOT_AT towards the first red star (RUN: progress())
+##   NORMAL, any progress    HEATING UP    the same
 ##   HOT, RUN at HOT_AT+     HOT           bar RUN / VERY_HOT_AT towards the second
 ##   HOT, RUN under HOT_AT   COOLING DOWN  bar = what's left before he drops: (RUN - HOT_HOLD + 1)
 ##                                         over (HOT_AT - HOT_HOLD + 1); one more point down, NORMAL
@@ -222,7 +222,7 @@ static func effective(stars: float, state: String) -> float:
 ##                                         at VERY_HOT_HOLD
 ## A run moves both ways: bad games take it back, and grades older than FORM_GAMES drop out.
 static func momentum(p: PoloPlayer) -> Dictionary:
-	var run := run_score(p.form) + p.heat_bonus   # (a coaching decision's HOT STAR PROGRESS: part of a GOOD grade)
+	var run := progress_of(p)   # (his run and a coaching decision's HOT STAR PROGRESS: progress())
 	var last := int(p.form[p.form.size() - 1]) if not p.form.is_empty() else 0
 	var lv := clampi(p.heat, 0, LEVELS.size() - 1)
 	var keep := func(hold: int, at: int) -> float:
@@ -250,10 +250,30 @@ static func run_score(grades: Array) -> int:
 		n += int(g)
 	return n
 
+## HOT STAR PROGRESS, in GOOD grades (the bar is this over HOT_AT, VERY_HOT_AT...): his run, never
+## below none, plus his coaching progress (`bonus`, heat_bonus), never below none in all. A run of
+## BAD games is no progress, not a debt: coaching progress given to a man in a slump shows on his
+## bar (and counts) at once, rather than vanishing into a negative run. Every reader goes through
+## here (the bar, the card, the unlock rule), so they can never disagree. (The thresholds are 2+,
+## so flooring the run changes no heat a run of grades and the capped bonus could reach.)
+static func progress(grades: Array, bonus := 0.0) -> float:
+	return maxf(0.0, maxf(0.0, float(run_score(grades))) + bonus)
+
+static func progress_of(p: PoloPlayer) -> float:
+	return progress(p.form, p.heat_bonus) if p != null else 0.0
+
+## His coaching progress made to count from his bar as it stands: a failed challenge's loss can
+## take some of what his grades built (heat_bonus below 0), but never more than his run shows, so
+## a slump that has since wiped that run out doesn't swallow the next progress he's given.
+## Changes nothing he'd see (progress_of is the same before and after).
+static func normalize_bonus(p: PoloPlayer) -> void:
+	if p != null:
+		p.heat_bonus = maxf(p.heat_bonus, -maxf(0.0, float(run_score(p.form))))
+
 ## The level a run of grades points to for a player now at `heat` (HOT_AT .. VERY_HOT_HOLD).
 ## `bonus`: HOT STAR PROGRESS from a coaching decision (part of a GOOD grade, never a whole one).
 static func target_heat(grades: Array, heat: int, bonus := 0.0) -> int:
-	var run := run_score(grades) + bonus
+	var run := progress(grades, bonus)
 	if run >= VERY_HOT_AT or (heat >= 2 and run >= VERY_HOT_HOLD):
 		return 2
 	if run >= HOT_AT or (heat >= 1 and run >= HOT_HOLD):
@@ -270,10 +290,37 @@ static func push_grade(p: PoloPlayer, grade: int) -> void:
 	p.form.append(clampi(grade, BAD, GOOD))
 	while p.form.size() > FORM_GAMES:
 		p.form.pop_front()
-	var was := p.heat
-	p.heat = next_heat(p.form, p.heat, p.heat_bonus)
-	if p.heat > was:
+	# down: one level a game, as ever (only a game cools a player off)...
+	if target_heat(p.form, p.heat, p.heat_bonus) < p.heat:
+		p.heat -= 1
+	# ...up: wherever his progress now reaches, at once (the one unlock rule: settle_heat). In a
+	# game the HOT SLOTS are settled after the whole seven is graded (grade_team: limit_hot).
+	settle_heat(p)
+
+## THE HOT STAR UNLOCK: the one place a player's red stars go up. Whenever his HOT STAR PROGRESS
+## changes (a game's grade: push_grade; a coaching decision, yours or a CPU coach's:
+## CoachEvents._hot), his heat rises at once to every level his progress reaches: HOT at a run
+## (GOOD - BAD over the last FORM_GAMES, plus any coaching heat_bonus) of HOT_AT, VERY HOT at
+## VERY_HOT_AT (target_heat), never past VERY HOT. 100% on the bar is the star, there and then.
+## Only up: a star is only ever lost in a game (push_grade). The progress past a threshold carries
+## on as it always has: it's the same run, read against the next star's mark (momentum).
+## `t`: his team, when he's lifted outside a game: a NORMAL player takes a red star only into a
+## free HOT SLOT (no game to outplay anyone in); a full team keeps his progress and the next game
+## settles it (limit_hot). A coaching boost is spent once it has lifted him a level, as it always
+## was. Returns the levels gained (0: none). Idempotent: called again, nothing more happens.
+static func settle_heat(p: PoloPlayer, t: PoloTeam = null) -> int:
+	if p == null:
+		return 0
+	var gained := 0
+	while p.heat < LEVELS.size() - 1:
+		if target_heat(p.form, p.heat, p.heat_bonus) <= p.heat:
+			break
+		if p.heat == 0 and t != null and hot_count(t) >= HOT_SLOTS:
+			break   # (no free spot: his progress waits for the next game)
+		p.heat += 1
+		gained += 1
 		p.heat_bonus = 0.0   # (a coaching boost is spent once it's lifted him a level)
+	return gained
 
 ## A save from before two-level heat (HOT/COLD from the sum of three grades): HOT only if those
 ## grades already make a run (three GOOD games), never VERY HOT; cold form is simply NORMAL.
@@ -393,7 +440,8 @@ const LINE_KEEPER := ["sv", "ga"]
 
 ## Grades `t`'s seven after a game and moves their form. `lines`: {id: stat line} (raw_points);
 ## `exp`: expected() made before the game. Returns one row a player, keeper first:
-## {p, raw, exp, pm, grade, before, after, eff_before, eff_after}.
+## {p, raw, exp, pm, grade, before, after, eff_before, eff_after, bar_before (his HOT STAR PROGRESS bar
+## before the game: momentum's, read only, for the unlock animation)}.
 ## Then the HOT SLOTS cap (limit_hot) settles who may actually heat up, before "after" is read.
 ## A row also carries "bumped_by" (the player who took his HOT spot) or "capped" (his run earned a
 ## red star but there was no spot he could win) when that happened to him.
@@ -409,13 +457,14 @@ static func grade_team(t: PoloTeam, lines: Dictionary, exp: Dictionary) -> Array
 		var grade := grade_of(pm)
 		var before := p.form_state()
 		var eff_before := p.eff_stars()
+		var bar_before := float(momentum(p).bar)   # (display only: where his HOT STAR bar stood, for the unlock)
 		bonus_before[p.id] = p.heat_bonus
 		push_grade(p, grade)
 		p.last_game = {"raw": raw, "exp": want, "pm": pm, "gr": grade, "was": before}
 		for k in LINE_KEEPER if p.is_keeper() else LINE_FIELD:
 			p.last_game[k] = int(line.get(k, 0))
 		out.append({"p": p, "raw": raw, "exp": want, "pm": pm, "grade": grade, "before": before,
-			"eff_before": eff_before})
+			"eff_before": eff_before, "bar_before": bar_before})
 	limit_hot(t, out, bonus_before)
 	for row in out:
 		var p: PoloPlayer = row.p

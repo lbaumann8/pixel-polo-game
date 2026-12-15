@@ -2,11 +2,14 @@ class_name Postgame
 extends RefCounted
 ## THE POSTGAME REVIEW: what the bulletin board shows after a career game, built once from the
 ## game's own recorded events (the match's box score, or a simmed game's result) and kept in the
-## summary as `review`. A played game's numbers are all recorded; a simmed game's steals and
-## turnovers are estimated from the rosters (`estimated`, marked on the board), and a stat
-## nothing gives (a simmed game's 5 m penalties) is null and shows as "-".
+## summary as `review`. Every number is one the game recorded, played or simmed: a simmed game's
+## steals and turnovers are the scoring engine's own per-player lines (GameSim.player_lines), the
+## very lines the season stats and the coaching challenges are settled on (they were once
+## estimated separately from the rosters, so the board and a STEAL CHALLENGE could disagree). A
+## stat nothing gives (a simmed game's 5 m penalties) is null and shows as "-".
 ##   team:    stat key -> [yours, theirs] (or null)
-##   players: your seven who played: {pid, name, pos, year, gk, g, a, sh, st, bl, ed, sv, ga}
+##   players: your seven who played: {pid, name, pos, year, gk, g, a, sh, st, bl, ed, ex, sv, ga}
+##            (ex: exclusions he committed, a penalty foul counted as one, as the roll-out counts them)
 ## The highlights (top scorer, playmaker, defender, keeper) and the COACH'S NOTES are read from
 ## those numbers alone, and the coaching events (CoachEvents) check their conditions against them.
 
@@ -37,39 +40,35 @@ static func from_box(c: Career, box: Dictionary) -> Dictionary:
 		players.append(_line(p, {"g": _count_of(box.get("goals"), p), "a": _count_of(box.get("assists"), p),
 			"sh": int(ln.get("sh", 0)), "st": _count_of(box.get("steals"), p) + _count_of(box.get("keeper_steals"), p),
 			"bl": _count_of(box.get("blocks"), p), "ed": _count_of(box.get("excl_drawn"), p),
+			"ex": _count_of(box.get("excl"), p) + _count_of(box.get("pen_fouls"), p),
 			"sv": int(ln.get("sv", 0)), "ga": int(ln.get("ga", 0))}))
 	return _finish(c, team, players, false)
 
 ## From a simmed game (GameSim.play's result, your side `side`, against `opp`): goals, assists,
-## shots, blocks, exclusions drawn (and so committed: the other side's drawn) and the keepers'
-## saves, as the sim made them. A sim doesn't play out steals or turnovers, so those are
-## ESTIMATED from the two rosters (estimate_steals; `estimated` lists them, and the board marks
-## them): seeded by the game, so the same game always shows the same numbers. 5 m penalties
-## drawn aren't simulated at all: null.
+## shots, steals, turnovers, blocks, exclusions drawn and committed, and the keepers' saves, all
+## as the sim recorded them for each player (GameSim.player_lines): the same lines the season
+## stats (Career._record_sim_side) and the coaching challenges (CoachEvents.award_game) read, so
+## the board can never show a different number. 5 m penalties drawn aren't simulated: null.
+## (`opp` is no longer needed: kept so older callers still work.)
 static func from_sim(c: Career, res: Dictionary, side: int, opp: PoloTeam = null) -> Dictionary:
 	var lines: Array = res.get("lines", [{}, {}])
 	var us := c.team()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([c.year, c.week, c.school, res.score, res.saves])
-	var est := estimate_steals(us, opp, rng) if opp != null else {"st": [0, 0], "to": [0, 0], "by": {}}
 	var team := {
 		"g": [_n(res.score[side]), _n(res.score[1 - side])],
 		"sh": [_sum(lines[side], "sh"), _sum(lines[1 - side], "sh")],
 		"a": [_count(res.assists[side]), _count(res.assists[1 - side])],
-		"st": est.st, "bl": [_sum(lines[side], "bl"), _sum(lines[1 - side], "bl")],
+		"st": [_sum(lines[side], "st"), _sum(lines[1 - side], "st")], "bl": [_sum(lines[side], "bl"), _sum(lines[1 - side], "bl")],
 		"ed": [_sum(lines[side], "ed"), _sum(lines[1 - side], "ed")],
-		"ex": [_sum(lines[1 - side], "ed"), _sum(lines[side], "ed")], "pd": null, "to": est.to,
+		"ex": [_sum(lines[side], "ex"), _sum(lines[1 - side], "ex")], "pd": null, "to": [_sum(lines[side], "to"), _sum(lines[1 - side], "to")],
 		"sv": [_n(res.saves[side]), _n(res.saves[1 - side])],
 	}
 	var players: Array = []
 	for p: PoloPlayer in us.starters():
 		var ln: Dictionary = lines[side].get(p.id, {})
 		players.append(_line(p, {"g": _count_of(res.goals[side], p), "a": _count_of(res.assists[side], p),
-			"sh": int(ln.get("sh", 0)), "st": int(est.by.get(p.id, 0)), "bl": int(ln.get("bl", 0)), "ed": int(ln.get("ed", 0)),
-			"sv": int(ln.get("sv", 0)), "ga": int(ln.get("ga", 0))}))
-	var rv := _finish(c, team, players, true)
-	rv["estimated"] = ["st", "to"]
-	return rv
+			"sh": int(ln.get("sh", 0)), "st": int(ln.get("st", 0)), "bl": int(ln.get("bl", 0)), "ed": int(ln.get("ed", 0)),
+			"ex": int(ln.get("ex", 0)), "sv": int(ln.get("sv", 0)), "ga": int(ln.get("ga", 0))}))
+	return _finish(c, team, players, true)
 
 ## A simmed game's steals and turnovers, estimated from the rosters: each side's steals around
 ## STEALS_BASE, up with its field starters' DEFENSE against the other side's OFFENSE

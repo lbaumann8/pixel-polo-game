@@ -337,6 +337,16 @@ func _halftime() -> void:
 	r.check(f.phase == MatchFlow.Phase.BREAK and hp.open, "T6: Q3 can't start with the adjustment open")
 	ms._input(_tap(hp.drops[3].get_center()))
 	r.check(hp.pick == F.THREE_FOUR and f.drop == F.FIVE_DROP and not f.adjusted, "T6: 3-4 picked, not yet taken")
+	# the whiteboard: the pick's, at once (its name in the corner), and only a picture
+	UI.drawn_log = []
+	ms.canvas.queue_redraw()
+	await _frames(2)
+	var board_names: Array = UI.drawn_log.filter(func(t): return t == DefenseFormation.NAMES[F.THREE_FOUR])
+	UI.drawn_log = null
+	r.check(hp.board.size.y >= 60.0 and board_names.size() >= 3, "T6: the whiteboard shows 3-4 DROP (button, board, 2ND HALF)")
+	ms._input(_tap(hp.board.get_center()))
+	await _frames(1)
+	r.check(hp.open and hp.pick == F.THREE_FOUR and not f.adjusted, "T6: a tap on the whiteboard changes nothing")
 	ms._input(_tap(hp.confirm.get_center()))
 	await _frames(1)
 	r.check(not hp.open and f.adjusted and f.drop == F.THREE_FOUR, "T6: confirmed: 3-4 DROP is the second half's")
@@ -605,13 +615,17 @@ func _layout_at(label: String, headless: bool) -> void:
 		await _frames(2)
 		var hp: HalftimePanel = ms.halftime
 		var lines := HalftimePanel.wrap_text(String(DefenseFormation.DROP_TEXT[f]), hp.drops[1].end.x - hp.drops[0].position.x)
-		var text_end: float = hp.drops[2].end.y + 12.0 + lines.size() * 10.0
+		var text_end: float = hp.desc_top + (lines.size() - 1) * HalftimePanel.LINE_H + 5.0
 		fit = fit and text_end < hp.confirm.position.y - 14.0
+		# the whiteboard: under the drops, over the description, as big as Coaching's, on screen
+		fit = fit and hp.board.position.y > hp.drops[3].end.y and hp.board.end.y < hp.desc_top - 5.0
+		fit = fit and hp.board.size.y >= 60.0 and Rect2(Vector2.ZERO, size).encloses(hp.board)
+		fit = fit and hp.board.position.x >= hp.drops[0].position.x and hp.board.end.x <= hp.drops[1].end.x
 		for b in hp.drops + [hp.confirm]:
 			fit = fit and Rect2(Vector2.ZERO, size).encloses(b) and b.size.y >= 26.0
 	var hp2: HalftimePanel = ms.halftime
 	r.check(fit and not hp2.drops[0].intersects(hp2.drops[1]) and not hp2.drops[1].intersects(hp2.drops[3]),
-		"T14 %s: halftime: buttons on screen, big, apart; every description clear of the confirm" % label)
+		"T14 %s: halftime: buttons on screen, big, apart; the whiteboard under them; every description clear of the confirm (board %s)" % [label, str(hp2.board)])
 	var stats_w := (size.x - HalftimePanel.MARGIN * 2.0 - HalftimePanel.GAP) / 2.0 - 16.0
 	var widest := 0.0
 	var lx := TeamLogo.box(TeamLogo.MEDIUM).x + 6.0
@@ -675,6 +689,11 @@ static func shots(runner, out: String) -> void:
 	await tree.create_timer(0.3).timeout
 	await RenderingServer.frame_post_draw
 	runner.get_viewport().get_texture().get_image().save_png(out.path_join("c_adjust.png"))
+	for d in DefenseFormation.DROPS:   # the adjustment's whiteboard, each drop
+		ms.halftime.pick = d
+		await tree.create_timer(0.1).timeout
+		await RenderingServer.frame_post_draw
+		runner.get_viewport().get_texture().get_image().save_png(out.path_join("c_adjust_%s.png" % String(DefenseFormation.NAMES[d]).replace(" ", "")))
 	print("  shots done")
 	Game.career = null
 	Game.goto("title")

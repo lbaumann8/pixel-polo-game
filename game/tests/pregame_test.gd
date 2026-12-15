@@ -100,7 +100,7 @@ func _in_a_match() -> void:
 	r.check(ms.intro != null and ms.flow.state.clock == clock and ms.sprint == null and ms.flow.play == null and ms.last_phase == -1 and ms.flow.events.is_empty(),
 		"19-21: 2 s in: the clock, shot clock and play haven't started")
 	r.check(ms.flow.state.score == [0, 0] and ms.flow.state.shots == [0, 0], "27: no statistics")
-	for i in 40:
+	for i in ceili((ms.intro.length() - 2.0) / 0.1) + 2:   # (to its end: a home game's has the arena reveal in it)
 		ms._process(0.1)
 	r.check(ms.intro == null and ms.intros_done == 1, "1/12: it ends and hands the match over")
 	ms._process(0.016)

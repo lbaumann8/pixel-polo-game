@@ -17,6 +17,7 @@ func run(runner) -> void:
 		await _screen(c)
 		await _dev_preview(c)
 	_samples()
+	await _order(c)
 	_old_saves()
 	Game.career = null
 
@@ -178,6 +179,46 @@ func _samples() -> void:
 	r.check(n.dev.any(func(e): return float(e.now) > float(e.was)) and n.dev.any(func(e): return float(e.now) < float(e.was)), "sample: ups and downs in development")
 	r.check((n.history.history as Array).size() >= 2, "sample: several seasons of history")
 	r.check(RosterReport.sample("no_cuts", "CULA", "x").cuts.is_empty() and RosterReport.sample("big_history", "CULA", "x").history.history.size() >= 10, "no cuts / large history")
+
+## SIGNED ELSEWHERE in ROSTER CUTS' order: whatever order the pickups came in, any size; the
+## entries (and where each went) untouched; someone never cut keeps his place after them.
+func _order(c: Career) -> void:
+	const RS := preload("res://src/ui/screens/roster_set.gd")
+	var mk := func(id: int, last: String, to: String = "") -> Dictionary:
+		var e := {"id": id, "first": "A", "last": last, "pos": 1, "stars": 2.0}
+		if to != "":
+			e["to"] = to
+			e["to_name"] = to + " U"
+		return e
+	var ids := func(a: Array) -> Array: return a.map(func(e): return int(e.id))
+	var cuts2 := [mk.call(11, "RUSSO"), mk.call(12, "GONZALEZ")]
+	var away2 := [mk.call(12, "GONZALEZ", "CAL"), mk.call(11, "RUSSO", "STAN")]
+	var got2 := RS.cuts_order(cuts2, away2)
+	r.check(ids.call(got2) == [11, 12] and String(got2[0].to) == "STAN" and String(got2[1].to) == "CAL", "ORDER: Russo then Gonzalez, as cut, each still where he went")
+	var cuts5 := [mk.call(5, "E"), mk.call(3, "C"), mk.call(1, "A"), mk.call(4, "D"), mk.call(2, "B")]
+	var away4 := [mk.call(1, "A", "X"), mk.call(9, "Z", "Q"), mk.call(2, "B", "Y"), mk.call(5, "E", "W")]
+	r.check(ids.call(RS.cuts_order(cuts5, away4)) == [5, 1, 2, 9], "ORDER: five cut, three signed: the cuts' order; one never cut after them")
+	r.check(ids.call(RS.cuts_order(cuts5, [mk.call(4, "D", "X")])) == [4] and RS.cuts_order(cuts5, []).is_empty() and ids.call(RS.cuts_order([], away4)) == [1, 9, 2, 5],
+		"ORDER: one, none, and no cuts (as they came)")
+	r.check(int(away2[0].id) == 12, "ORDER: the report's own list untouched")
+	# on the screen: the two sections left to right alike, logos' teams kept
+	var rep := RosterReport.sample("normal", "CULA", "Los Angeles Bears")
+	rep["cuts"] = [mk.call(21, "RUSSO"), mk.call(22, "GONZALEZ"), mk.call(23, "LEE")]
+	rep["elsewhere"] = [mk.call(22, "GONZALEZ", "CAL"), mk.call(23, "LEE", "USC"), mk.call(21, "RUSSO", "STAN")]
+	Game.career = c
+	Game.goto("roster_set", {"report": rep})
+	await _frames(runner_tree(), 3)
+	var s: Node = Game.current_screen
+	var names := func(sec: String) -> Array:
+		var p: Node = s.find_child(sec, true, false)
+		var g: Node = p.find_child("Cards", true, false) if p != null else null
+		return [] if g == null else g.get_children().map(func(b): return String(b.name))
+	var cut_order: Array = names.call("Cuts")
+	var away_order: Array = names.call("Elsewhere")
+	r.check(cut_order == ["Player_21", "Player_22", "Player_23"] and away_order == cut_order, "ORDER: on the screen, ROSTER CUTS and SIGNED ELSEWHERE alike (%s / %s)" % [str(cut_order), str(away_order)])
+	var tips: Array = (s.find_child("Elsewhere", true, false).find_child("Cards", true, false).get_children() as Array).map(func(b): return String(b.tooltip_text))
+	r.check(tips == ["A RUSSO -> STAN U", "A GONZALEZ -> CAL U", "A LEE -> USC U"], "ORDER: each card still shows where he went (%s)" % str(tips))
+	Game.career = null
 
 ## An older save: a ROSTER SET item with only its lines still goes to the recap screen; a history
 ## without a report has nothing for DEV Mode's real preview.

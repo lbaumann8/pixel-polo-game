@@ -1,8 +1,9 @@
 extends RefCounted
-## COACHING EVENTS: DECISIONS & CONSEQUENCES (CoachEvents): the spec's REQUIRED TESTING, numbered
-## by its parts (37 presentation, 38 instant rewards, 39 conditional XP, 40 suspensions, 41 PROVE
-## ME WRONG, 42 the event system). Played games go through finish_my_game (a match's box),
-## simulated ones through sim_my_game: both settle through Career._award_game_xp.
+## COACHING EVENTS (CoachEvents): how often each kind comes (42), and the screen (37). The rewards
+## themselves (a guaranteed answer or a clear next-game risk, Polo Points only) are coach_simple's.
+## This file's helpers (careers, players, events, played games) are shared with coach_simple and
+## coach_stakes. Played games go through finish_my_game (a match's box), simulated ones through
+## sim_my_game: both settle through Career._award_game_xp.
 ##   godot --headless --path game -- --test coaching_events
 
 var r
@@ -14,15 +15,6 @@ func run(runner) -> void:
 	print("coaching events: decisions & consequences")
 	Store.reset_for_tests()
 	Game.progress = Progression.fresh()
-	_instant()
-	_credits()
-	_challenge()
-	_result_bonus()
-	_no_stacking()
-	_pmw(true)
-	_pmw(false)
-	_pmw_sim_and_save()
-	_suspension()
 	_distribution()
 	await _screen()
 	Game.career = null
@@ -76,208 +68,22 @@ func _play(c: Career, win: bool, goals_for: Array = []) -> Dictionary:
 	return c.finish_my_game(box)
 
 # ------------------------------------------------------------------ 38
-func _instant() -> void:
-	var c := _career(301)
-	var p := _dev(c)
-	var x0 := _xp_total(p)
-	var bar0: float = PlayerForm.momentum(p).bar
-	var out := CoachEvents.apply(c, _ev(c, "star_in_making", p), 0)
-	r.check(_xp_total(p) - x0 == CoachEvents.XP.star_praise, "38: PRAISE HIM: +%d XP through the development system (%d)" % [CoachEvents.XP.star_praise, _xp_total(p) - x0])
-	r.check(is_equal_approx(float(PlayerForm.momentum(p).bar) - bar0, 0.2) and p.heat_bonus < 1.0, "38: +20%% HOT STAR PROGRESS (bar %.2f -> %.2f)" % [bar0, PlayerForm.momentum(p).bar])
-	for i in 5:
-		CoachEvents.apply(c, _ev(c, "keeper_confidence", p), 0)
-	r.check(p.heat_bonus <= 1.0 and p.heat == 0, "38: HOT progress stays inside the system's limits: one GOOD grade's worth at most, never HOT on its own (%.2f)" % p.heat_bonus)
-	p.form = [1, 0, 0]
-	p.heat_bonus = 1.0
-	PlayerForm.push_grade(p, 0)
-	r.check(p.heat == 0, "38: one GOOD game and the boost: not HOT (HOT still takes a real run)")
-	p.form = [1, 1, 0]
-	p.heat_bonus = 1.0
-	PlayerForm.push_grade(p, 0)
-	r.check(p.heat == 1 and p.heat_bonus == 0.0, "38: two GOOD games and the boost: HOT, and the boost is spent")
-	p.form = [0, -1, 1, -1]
-	var lines := CoachEvents.apply(c, _ev(c, "rough_night", p), 0)
-	r.check(p.form == [0, 0, 1, 0], "38: DOUBLE COLD recovery: his two most recent BAD grades forgiven, nothing else (%s)" % str(p.form))
-	r.check(lines.any(func(l): return "FORGIVEN" in String(l[0])), "38: and it says so")
-	var attrs := [p.attrs.duplicate(), p.attr_pot.duplicate(), p.stars, p.pot_stars]
-	r.check([p.attrs, p.attr_pot, p.stars, p.pot_stars] == attrs, "38: no attribute, potential or star changed by an event")
-
-func _credits() -> void:
-	var c := _career(302)
-	c.credits = 40
-	var w0 := c.wallet()
-	CoachEvents.apply(c, _ev(c, "recruiting_ripple", null), 0)
-	r.check(c.wallet() == w0 + CoachEvents.COINS.ripple_now, "38: CAPITALIZE: +%d credits on the existing balance" % CoachEvents.COINS.ripple_now)
-	c.credits = 10
-	var w1 := c.wallet()
-	r.check(CoachEvents.blocked(c, _ev(c, "recruiting_ripple", null), 1) != "", "38: INVEST is disabled when it can't be afforded")
-	r.check(CoachEvents.apply(c, _ev(c, "recruiting_ripple", null), 1).is_empty() and c.wallet() == w1 and c.coach_pending.is_empty(), "38: ...and applying it anyway does nothing (no negative balance)")
-	c.credits = 30
-	CoachEvents.apply(c, _ev(c, "recruiting_ripple", null), 1)
-	r.check(c.wallet() == 30 - CoachEvents.COINS.ripple_cost + Store.vault and c.coach_pending.size() == 1, "38: INVEST: -%d now, the win bet pending" % CoachEvents.COINS.ripple_cost)
-	var before := c.wallet()
-	var sm := _play(c, true)
-	var credits_from_game := CreditRewards.total(sm.get("credits", []))
-	r.check(c.wallet() - before - credits_from_game == CoachEvents.COINS.ripple_win and c.coach_pending.is_empty(), "39: won: +%d credits, once (%d)" % [CoachEvents.COINS.ripple_win, c.wallet() - before - credits_from_game])
-	var res: Dictionary = c.coach_results.back()
-	r.check(res.k == "invest" and res.outcome == "ok" and not res.shown, "42: the result saved, to be shown once")
-
 # ------------------------------------------------------------------ 39
-func _challenge() -> void:
-	# made: 3 goals and assists next game -> 2x his game XP
-	var c := _career(303)
-	var p := _dev(c)
-	var i := c.team().starters().find(p)
-	CoachEvents.apply(c, _ev(c, "star_in_making", p), 1)
-	var e: Dictionary = c.coach_pending[0]
-	r.check(e.k == "chal" and e.stat == ("sv" if p.is_keeper() else "ga") and int(e.n) == 3, "39: CHALLENGE HIM: 3 goals + assists next game, pending")
-	var sm := _play(c, true, [i, i, i, 1, 2, 3, 4, 5])
-	var got: Dictionary = sm.xp[p.id]
-	r.check(got.has("mult") and float(got.mult) == 2.0 and int(got.xp) == int(got.base) * 2, "39: made it: 2X his positive game XP (%d -> %d)" % [int(got.get("base", 0)), int(got.xp)])
-	r.check(sm.xp.keys().all(func(id): return int(id) == p.id or not sm.xp[id].has("mult")), "39: nobody else's game XP is touched")
-	r.check(c.coach_results.back().outcome == "ok" and c.coach_pending.is_empty(), "39: settled once")
-	# missed: the same challenge, a game where he scores none
-	var c2 := _career(304)
-	var q := _dev(c2)
-	CoachEvents.apply(c2, _ev(c2, "star_in_making", q), 1)
-	var other := 1 if c2.team().starters()[1] != q else 2
-	var sm2 := _play(c2, true, [other, other, other])
-	r.check(float(sm2.xp[q.id].get("mult", 1.0)) == 0.75, "39: missed it: no bonus, 0.75X his game XP (the failure penalty)")
-	r.check(c2.coach_results.back().outcome == "fail" and "0 OF 3" in String(c2.coach_results.back().note), "39: CHALLENGE FAILED, with his real numbers (%s)" % c2.coach_results.back().note)
-	# an XP-reward challenge (rough night): made -> the event XP, separate from the game's
-	var c3 := _career(305)
-	var s := _dev(c3)
-	var j := c3.team().starters().find(s)
-	CoachEvents.apply(c3, _ev(c3, "rough_night", s), 1)
-	var x0 := _xp_total(s)
-	var sm3 := _play(c3, true, [j, j, 1, 2, 3])
-	r.check(_xp_total(s) - x0 == int(sm3.xp[s.id].xp) + CoachEvents.XP.rough_ok, "39: DEMAND A RESPONSE made: +%d event XP on top of normal game XP" % CoachEvents.XP.rough_ok)
-
-func _result_bonus() -> void:
-	var c := _career(306)
-	var p := _dev(c)
-	var li := c.team().starters().find(p)
-	CoachEvents.apply(c, _ev(c, "learning_experience", p), 1)
-	var sm := _play(c, false, [li, li])
-	r.check(sm.xp.has(p.id) and float(sm.xp[p.id].get("mult", 1.0)) == 2.0, "39: LEARN THROUGH ADVERSITY: lost, his 2 goals made it: 2X game XP after the result was recorded")
-	var c2 := _career(307)
-	var q := _dev(c2)
-	CoachEvents.apply(c2, _ev(c2, "learning_experience", q), 1)
-	var sm2 := _play(c2, true)
-	r.check(float(sm2.xp[q.id].get("mult", 1.0)) == 1.0 and c2.coach_results.back().outcome == "even", "39: ...won instead: normal XP, no bonus, no penalty")
-	var c3 := _career(308)
-	var w := _dev(c3)
-	CoachEvents.apply(c3, _ev(c3, "big_rivalry", w), 1)
-	var sm3 := _play(c3, true)
-	r.check(float(sm3.xp[w.id].get("mult", 1.0)) == 2.0, "39: RAISE THE STAKES: won, the leader's 2X")
-
-func _no_stacking() -> void:
-	var c := _career(309)
-	var p := _dev(c)
-	var i := c.team().starters().find(p)
-	CoachEvents.apply(c, _ev(c, "star_in_making", p), 1)
-	CoachEvents.apply(c, _ev(c, "big_rivalry", p), 1)
-	var sm := _play(c, true, [i, i, i, 1, 2, 3, 4, 5])
-	r.check(float(sm.xp[p.id].mult) == 2.0 and int(sm.xp[p.id].xp) == int(sm.xp[p.id].base) * 2, "39: two 2X bonuses for one man: 2X, never 4X")
-
 # ------------------------------------------------------------------ 41
 ## A bench player who can legally start, and the event for him.
+## Polo Points the coaching events have paid this season (the season's credit log).
+func coach_pp(c: Career) -> int:
+	var n := 0
+	for row in c.season.get("credit_log", []):
+		if String(row[0]) == "COACHING EVENT":
+			n += int(row[1])
+	return n
+
 func _backup(c: Career) -> Dictionary:
 	var rv := {"team": {"g": [5, 6]}, "players": []}
 	return CoachEvents._when_pmw(c, rv)
 
-func _pmw(win: bool) -> void:
-	var c := _career(310 if win else 311)
-	var ctx := _backup(c)
-	r.check(not ctx.is_empty(), "41: a real backup who can legally start")
-	if ctx.is_empty():
-		return
-	var t := c.team()
-	var b := t.find_id(int(ctx.pid))
-	r.check(not b in t.starters() and not b.is_suspended(), "41: he's really on the bench")
-	for k in b.key_ratings():
-		b.attr_pot[k] = minf(10.0, b.attrs[k] + 3.0)
-	b.tokens = 0
-	var ev := _ev(c, "prove_me_wrong", b, {"place": ctx.place, "displaced": ctx.displaced})
-	var was := t.lineup.duplicate()
-	CoachEvents.apply(c, ev, 1)
-	var seven := t.starters()
-	r.check(b in seven and seven.find(b) == int(ctx.place) and PoloTeam.legal(seven), "41: GIVE HIM THE START: he's in the seven, in a legal place (%s)" % PoloTeam.SLOT_NAMES[PoloTeam.SLOTS[int(ctx.place)]])
-	r.check(not t.find_id(int(ctx.displaced)) in seven, "41: the displaced starter to the bench")
-	r.check(CoachEvents.locked(c) == b.id, "41: locked in: the roster can't move him before the game")
-	b.xp = Development.xp_needed(b) / 2
-	var bar0 := b.xp
-	var lv0 := b.xp_level
-	var tk0 := b.tokens
-	var at0 := [b.attrs.duplicate(), b.attr_pot.duplicate()]
-	var mate: PoloPlayer = seven[1] if seven[1] != b else seven[2]
-	var mate_x0 := _xp_total(mate)
-	var sm := _play(c, win)
-	var xp: Dictionary = sm.xp
-	r.check(xp.has(b.id), "41: he played")
-	var res: Dictionary = c.coach_results.back()
-	if win:
-		r.check(float(xp[b.id].mult) == 2.0 and int(xp[b.id].xp) == int(xp[b.id].base) * 2, "41: won: the backup 2X total (%d -> %d), not 3X" % [int(xp[b.id].base), int(xp[b.id].xp)])
-		r.check(xp.keys().filter(func(id): return int(id) != b.id).all(func(id): return float(xp[id].mult) == 1.5 and int(xp[id].xp) == roundi(int(xp[id].base) * 1.5)),
-			"41: won: every other player who played 1.5X")
-		r.check(res.k == "pmw" and res.outcome == "ok" and int(res.team_xp[1]) > int(res.team_xp[0]), "41: HE PROVED YOU RIGHT, the real totals saved (%s)" % str(res.team_xp))
-		r.check(b.xp >= bar0, "41: won: his bar is never reset")
-	else:
-		r.check(xp.keys().all(func(id): return float(xp[id].mult) == 0.75 and int(xp[id].xp) == roundi(int(xp[id].base) * 0.75)), "41: lost: everyone who played 0.75X")
-		r.check(b.xp == 0 and int(res.lost) > 0, "41: lost: his XP bar reset to 0 (%d lost)" % int(res.get("lost", 0)))
-		r.check(b.xp_level >= lv0 and b.tokens >= tk0 and [b.attrs, b.attr_pot] == at0, "41: his levels, upgrades, attributes and potential untouched")
-		r.check(_xp_total(mate) == mate_x0 + int(xp[mate.id].xp), "41: nobody else's bar is reset")
-		r.check(res.outcome == "fail" and res.lines.any(func(l): return "XP BAR RESET" in String(l[0])), "41: THE GAMBLE BACKFIRED, its numbers saved")
-	r.check(c.coach_pending.is_empty() and CoachEvents.locked(c) == -1, "41: settled once, the lock gone")
-	r.check(not b in t.starters() or t.lineup == was, "41: the lineup put back after the wager game")
-
-func _pmw_sim_and_save() -> void:
-	var c := _career(312)
-	var ctx := _backup(c)
-	if ctx.is_empty():
-		r.check(false, "41: a backup for the sim test")
-		return
-	var b := c.team().find_id(int(ctx.pid))
-	CoachEvents.apply(c, _ev(c, "prove_me_wrong", b, {"place": ctx.place, "displaced": ctx.displaced}), 1)
-	var d := Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
-	r.check(d.coach_pending.size() == 1 and String(d.coach_pending[0].k) == "pmw" and CoachEvents.locked(d) == b.id, "41: the wager survives a save")
-	r.check(d.team().starters().any(func(q): return q.id == b.id), "41: ...and he still starts")
-	Game.career = d
-	var sm := d.sim_my_game()
-	var res: Dictionary = d.coach_results.back()
-	r.check(res.k == "pmw" and res.outcome != "void" and sm.xp.has(b.id), "41: a simmed game settles it the same way (%s)" % res.outcome)
-	var mults: Array = sm.xp.keys().map(func(id): return float(sm.xp[id].get("mult", 1.0)))
-	r.check(mults.all(func(m): return m in ([2.0, 1.5] if sm.won else [0.75])), "41: the sim's multipliers are the wager's (%s)" % str(mults))
-	var n := d.coach_results.size()
-	var d2 := Career.from_dict(JSON.parse_string(JSON.stringify(d.to_dict())))
-	r.check(d2.coach_pending.is_empty() and d2.coach_results.size() == n, "41: reloaded after the game: settled, nothing to settle again")
-
 # ------------------------------------------------------------------ 40
-func _suspension() -> void:
-	var c := _career(313)
-	var t := c.team()
-	var ctx := CoachEvents._when_discipline(c, {"team": {"g": [5, 6]}, "players": []})
-	r.check(not ctx.is_empty(), "40: a starter who can be suspended with a legal seven left")
-	var p := t.find_id(int(ctx.pid))
-	r.check(not p.is_keeper(), "40: never the keeper")
-	var rep := CoachEvents.suspension_ok(t, p)
-	CoachEvents.apply(c, _ev(c, "practice_discipline", p), 1)
-	var seven := t.starters()
-	r.check(p.susp == 1 and not p in seven and not p.is_available(), "40: SUSPENDED: out of the seven, unavailable")
-	r.check(rep in seven and PoloTeam.legal(seven) and seven[0].is_keeper(), "40: the lineup's best legal man takes his place (%s)" % rep.short_name())
-	var d := Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
-	r.check(d.team().find_id(p.id).susp == 1, "40: the suspension survives a save")
-	var sm := c.sim_my_game()
-	r.check(not sm.xp.has(p.id), "40: he didn't play the simulated game")
-	r.check(p.susp == 0 and p.is_available(), "40: one game served, he's back")
-	var res: Dictionary = c.coach_results.back()
-	r.check(res.k == "susp" and (res.outcome == "ok") == sm.xp.has(rep.id), "40: the replacement's 2X chance settled from whether he played")
-	if sm.xp.has(rep.id):
-		r.check(float(sm.xp[rep.id].mult) == 2.0, "40: ...2X game XP for him")
-	# never an impossible lineup: with only one keeper, the keeper is never the subject
-	var only_gk := t.roster.filter(func(q: PoloPlayer): return q.is_keeper()).size() == 1
-	r.check(not only_gk or CoachEvents.suspension_ok(t, t.keeper()) == null or t.starters()[0].is_keeper(), "40: suspending the only keeper is refused")
-
 # ------------------------------------------------------------------ 42 + rarity
 ## Many rolls on a game where most events fit: the categories near their targets, discipline and
 ## PROVE ME WRONG rare.
@@ -293,21 +99,25 @@ func _distribution() -> void:
 	var rv := {"team": {"g": [7, 6]}, "players": players, "won": true, "streak": 3}
 	var counts := {}
 	var n := 0
+	var team_n := 0
 	for i in 3000:
 		c.event_log = []
 		var ev := CoachEvents.roll(c, rv)
 		if ev.is_empty():
 			continue
 		n += 1
+		if CoachEvents.is_team(ev):
+			team_n += 1
 		var cat := String(CoachEvents.scenario(String(ev.id)).cat)
 		counts[cat] = int(counts.get(cat, 0)) + 1
 		counts[String(ev.id)] = int(counts.get(String(ev.id), 0)) + 1
 	var share := func(k: String) -> float: return float(counts.get(k, 0)) / maxf(1.0, n)
-	print("    categories: dev %.2f challenge %.2f money %.2f discipline %.2f  pmw %.3f" % [share.call("dev"), share.call("challenge"), share.call("money"), share.call("discipline"), share.call("prove_me_wrong")])
-	r.check(share.call("discipline") > 0.02 and share.call("discipline") < 0.09, "40: discipline events rare: ~5%% (%.3f)" % share.call("discipline"))
-	r.check(share.call("dev") > share.call("challenge") and share.call("challenge") > share.call("money") and share.call("money") > share.call("discipline"),
-		"24: positive development most common, discipline least")
-	r.check(share.call("prove_me_wrong") < share.call("rough_night"), "23: PROVE ME WRONG less common than the ordinary challenges (%.3f)" % share.call("prove_me_wrong"))
+	print("    kinds: dev %.2f dilemma %.2f program %.2f  pmw %.3f" % [share.call("dev"), share.call("dilemma"), share.call("program"), share.call("prove_me_wrong")])
+	r.check(share.call("dev") > share.call("dilemma") and share.call("dilemma") > share.call("program") and share.call("program") > 0.0,
+		"24: development most common, then dilemmas, program opportunities least")
+	r.check(share.call("prove_me_wrong") < share.call("star_in_making"), "23: PROVE ME WRONG less common than the ordinary challenges (%.3f)" % share.call("prove_me_wrong"))
+	var team_share := float(team_n) / maxf(1.0, n)
+	r.check(team_share > 0.0 and team_share < 0.25, "team results (program opportunities) a minority (%.2f team)" % team_share)
 	var rate := float(n) / 3000.0
 	r.check(rate > 0.55 and rate < 0.65, "42: ~60%% of games still bring an event (%.2f)" % rate)
 
@@ -322,7 +132,29 @@ func _screen() -> void:
 	var face: Control = scr.find_child("Portrait", true, false)
 	r.check(face != null and int(face.get_meta("pid", -1)) == p.id, "37: his own portrait on a player event")
 	var desc: Label = scr.find_child("Description", true, false)
-	r.check(desc != null and desc.text.count(".") + desc.text.count("?") >= 3, "37: a story of several sentences")
+	r.check(desc != null and desc.text.ends_with("?") and desc.text.split(" ").size() <= 40, "37: a short story that ends in the question (%s)" % (desc.text if desc else "-"))
+	var o0: Node = scr.find_child("Choice0", true, false)
+	var o1: Node = scr.find_child("Choice1", true, false)
+	var head0 := o0.find_child("OfferHead", true, false) as Label if o0 else null
+	var head1 := o1.find_child("OfferHead", true, false) as Label if o1 else null
+	r.check(head0 != null and head0.text == "GUARANTEED" and head1 != null and head1.text.ends_with("NEXT GAME"), "37: GUARANTEED / the condition (%s)" % (head1.text if head1 else "-"))
+	r.check(o0.find_child("OfferRewards", true, false) != null and o1.find_child("OfferRewards", true, false) != null, "37: each card's rewards")
+	var o1d := CoachEvents.offer(c, c.pending_event, 1)
+	r.check(o1.find_child("RewardXP", true, false) != null and o1.find_child("RewardHot", true, false) != null and o1.find_child("RewardPP", true, false) == null,
+		"37: CHALLENGE HIM shows XP and the Hot Star's HEATING UP, and no Polo Points (development) (%s)" % str(o1d.rows))
+	r.check(head1.get_theme_color("font_color") == UI.GOLD, "37: the condition in yellow")
+	var bar1: Control = o1.find_child("ProgressBar", true, false)
+	r.check(bar1 != null and o0.find_child("ProgressBar", true, false) == null and bar1.get_meta("progress") == [0, int(o1d.n), String(ChallengeShow.UNITS[String(o1d.stat)][1])],
+		"37: the challenge's progress bar under its objective: 0 / %d (none on the guaranteed card) (%s)" % [int(o1d.n), str(bar1.get_meta("progress") if bar1 else "-")])
+	r.check(bar1 != null and bar1.get_global_rect().position.y >= head1.get_global_rect().end.y and bar1.get_global_rect().end.x <= o1.get_global_rect().end.x + 1,
+		"37: ...beneath the objective, inside its card")
+	var lines1: Array = o1.find_children("*", "Label", true, false).map(func(l): return (l as Label).text)
+	r.check(lines1.has("IF FAILED:") and lines1.has("NO BONUS"), "37: IF FAILED: NO BONUS (%s)" % str(lines1))
+	# a win challenge: 0 / 1 WIN
+	var bp: Dictionary = CoachEvents.offer(c, _ev(c, "recruiting_ripple", null), 1)
+	var wb: Control = scr.progress_bar(String(bp.stat), int(bp.n), 0)
+	r.check(wb.get_meta("progress") == [0, 1, "WIN"], "37: a win challenge's bar: 0 / 1 WIN")
+	wb.free()
 	r.check(scr.find_child("Choice0", true, false) != null and scr.find_child("Choice1", true, false) != null and scr.find_child("Confirm", true, false) != null, "37: two decision panels and CONFIRM")
 	r.check(scr.find_child("Recorded", true, false) != null, "37: his recorded line")
 	c.credits = 0
@@ -333,7 +165,9 @@ func _screen() -> void:
 	scr = Game.current_screen
 	r.check(scr.find_child("Logo", true, false) != null and scr.find_child("Portrait", true, false) == null, "37: a team event shows the logo")
 	var b1: Control = scr.find_child("Choice1", true, false)
-	r.check(b1 != null and String(b1.get_meta("blocked", "")) != "", "37: an unaffordable choice says why and can't be picked")
+	r.check(b1 != null and String(b1.get_meta("blocked", "")) == "", "37: no answer costs anything: with no Polo Points, both can be picked")
+	var cf: Button = scr.find_child("Confirm", true, false)
+	r.check(cf != null and cf.disabled, "37: CONFIRM disabled until an answer is picked")
 	scr.pick = 0
 	scr._confirm()
 	await _frames(1)
@@ -347,7 +181,17 @@ func _screen() -> void:
 	await _frames(3)
 	scr = Game.current_screen
 	var verdict: Label = scr.find_child("Verdict", true, false)
-	r.check(verdict != null and verdict.text == "THE GAMBLE BACKFIRED", "41: the loss gets its own result: THE GAMBLE BACKFIRED")
+	r.check(verdict != null and verdict.text == "THE GAMBLE BACKFIRED", "41: an older save's wager keeps its own result: THE GAMBLE BACKFIRED")
+	scr._leave()
+	await _frames(2)
+	# a decision made now: BONUS EARNED or NO BONUS, never red
+	c.coach_results.append({"eid": 100, "event": "captains_speech", "title": "THE CAPTAIN'S SPEECH", "k": "result", "pid": p.id, "outcome": "fail", "note": "LOST",
+		"label": "WIN NEXT GAME", "pp": 5, "lines": [["NO BONUS", "info"]], "shown": false, "year": c.year, "week": c.week})
+	Game.goto("coach_event")
+	await _frames(3)
+	scr = Game.current_screen
+	verdict = scr.find_child("Verdict", true, false)
+	r.check(verdict != null and verdict.text == "THE CAPTAIN'S SPEECH: NO BONUS" and verdict.get_theme_color("font_color") != Color("ff5a5a"), "37: lost: NO BONUS, not shown as a penalty")
 	scr._leave()
 	await _frames(2)
 	r.check(CoachEvents.unshown(c).is_empty(), "42: shown once")
@@ -385,6 +229,32 @@ static func shots(runner, out: String) -> void:
 	c.pending_event = t._ev(c, "recruiting_ripple", null, {"vars": {"feat": "3 straight wins, the latest 9-7."}})
 	Game.goto("coach_event")
 	await snap.call("e4_ripple")
+	# the overhaul's new screens: a dilemma with real stakes, an AND target, the protected card
+	var q: PoloPlayer = c.team().starters()[2]
+	q.form = [1, 1]
+	q.heat = 0
+	q.heat_bonus = 0.4
+	PlayerForm.push_grade(q, PlayerForm.BAD)
+	var gq := {"pid": q.id, "gr": PlayerForm.BAD, "heat0": 0, "heat1": q.heat, "form": q.form.duplicate()}
+	c.pending_event = t._ev(c, "protect_your_star", q, {"v": CoachEvents.VERSION, "grade": gq, "vars": {"name": q.short_name().to_upper(), "score": "6-9"}})
+	Game.goto("coach_event")
+	await snap.call("e4b_protect")
+	c.pending_event = t._ev(c, "captains_speech", p, {"v": CoachEvents.VERSION, "target": CoachEvents._target("ga", 2, "medium", false),
+		"vars": {"name": p.short_name().to_upper(), "score": "11-6"}})
+	Game.goto("coach_event")
+	await snap.call("e4c_and_target")
+	c.pending_event = t._ev(c, "protect_your_star", q, {"v": CoachEvents.VERSION, "grade": gq, "vars": {"name": q.short_name().to_upper(), "score": "6-9"}})
+	Game.goto("coach_event")
+	await tree.create_timer(0.3).timeout
+	Game.current_screen.pick = 0
+	Game.current_screen._confirm()
+	await snap.call("e4d_protected_card")
+	var pc: Node = Game.overlay.find_child("ProgressCard", false, false)
+	if pc != null:
+		pc.skip()
+		await snap.call("e4e_protected_card_end")
+		pc.close()
+	c.pending_event = {}
 	CoachEvents.apply(c, t._ev(c, "prove_me_wrong", b, {"place": ctx.place, "displaced": ctx.displaced}), 1)
 	var dctx := CoachEvents._when_discipline(c, {"team": {"g": [5, 6]}, "players": []})
 	if not dctx.is_empty():

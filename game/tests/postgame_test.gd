@@ -125,19 +125,14 @@ func _board() -> void:
 	await _frames(1)
 	Game.career = null
 
-## A simmed game: its steals and turnovers estimated (marked), the same each time.
+## A simmed game: its steals and turnovers are the sim's own recorded lines (the same numbers the
+## season stats and the coaching challenges read), never a separate estimate.
 func _sim_review() -> void:
 	var c := _career(44)
 	var sm := c.sim_my_game()
 	var rv: Dictionary = sm.get("review", {})
-	r.check(not rv.is_empty() and rv.get("estimated", []) == ["st", "to"] and rv.team.st != null and rv.team.to != null and rv.team.pd == null,
-		"T6: a simmed game's board: steals and turnovers estimated and marked, 5 m drawn not simulated")
-	var opp: PoloTeam = c.teams[sm.opp]
-	var rng1 := RandomNumberGenerator.new()
-	rng1.seed = 5
-	var rng2 := RandomNumberGenerator.new()
-	rng2.seed = 5
-	r.check(Postgame.estimate_steals(c.team(), opp, rng1) == Postgame.estimate_steals(c.team(), opp, rng2), "T6: the estimate is the same for the same game")
+	r.check(not rv.is_empty() and not rv.has("estimated") and rv.team.st != null and rv.team.to != null and rv.team.pd == null,
+		"T6: a simmed game's board: steals and turnovers as recorded, 5 m drawn not simulated")
 	var total := 0
 	for pl in rv.players:
 		total += int(pl.st)
@@ -155,8 +150,9 @@ func _review(won: bool, us: int, them: int, extra: Dictionary = {}) -> Dictionar
 
 func _frequency() -> void:
 	var c := _career(7)
-	# a game that makes three scenarios true: a close loss, a keeper's big night, and (fresh) none other
-	var rv := _review(false, 8, 9, {"c": c, "sv": 14})
+	# a game that makes several scenarios true: a big win on a streak (the recruiting ripple, the
+	# captain's speech, a lockdown), a keeper's big night
+	var rv := _review(true, 14, 5, {"c": c, "sv": 14, "streak": 3})
 	var n := 0
 	var ok := true
 	var repeat := false
@@ -254,7 +250,7 @@ func _save_reload() -> void:
 	var c := _career(19)
 	c._snap_week()
 	var k: PoloPlayer = c.team().starters()[0]
-	var ev := {"id": "keeper_confidence", "pid": k.id, "story": 0, "vars": {"name": k.short_name(), "saves": "12", "save_pct": "70", "line": "12 saves"}}
+	var ev := {"id": "keeper_confidence", "v": CoachEvents.VERSION, "pid": k.id, "story": 0, "vars": {"name": k.short_name(), "saves": "12", "save_pct": "70", "line": "12 saves"}}
 	ev["pids"] = c.team().starters().map(func(p): return p.id)
 	c.pending_event = ev.duplicate(true)
 	var d := Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))

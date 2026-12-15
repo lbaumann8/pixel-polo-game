@@ -67,6 +67,7 @@ var credits := 0                # this dynasty's own YELLOW coins (earned / give
 var convertible := 0            # how many of `credits` were earned by playing (Wallet's exchange; never shown as a currency)
 var cv_earned := 0              # ...every such coin it has ever earned
 var cv_out := 0                 # ...and the yellow this save knows it has exchanged (the ledger may know more)
+var pp_earned := 0              # every Polo Point this dynasty has earned by playing, ever (Wallet.grant_yellow): never spent, never bought
 var uid := ""                   # this dynasty's id for the purchased wallet's journal (CoinVault.debit / commit)
 var school_fac := {}            # team id -> {facility: level}; facilities stay with the school
 var staff := {"offense": 0, "defense": 0, "goalie": 0, "recruiter": 0}   # your staff follow you
@@ -108,7 +109,7 @@ var elim := {}
 ## record, conf_title, shown (the CHAMPIONS! screen has been seen)}
 var champ := {}
 var hot_tip := false            # legacy: the roster's old one-time HOT tip (removed; HotTutorial covers it). Kept for saves.
-var hot_tutorial_seen := false  # the first-HOT-star tutorial (HotTutorial) is done or skipped in this dynasty, for good
+var hot_tutorial_seen := false  # the first-HOT-star tutorial (HotTutorial) has played in this dynasty (the account-wide flag is Game.settings.hot_tutorial_seen; an older save that had it carries it over)
 var hot_tutorial_pid := -1       # ...queued for it: the first of yours to earn a HOT star (-1: nobody yet)
 var tutorial := ""               # this career's opening tutorial: TUTORIAL_* ("": a career from before it)
 var gameplan: int = DefenseFormation.DEFAULT_DROP   # Coaching's PICK YOUR DEFENSE: the drop each match starts with (MatchFlow.set_gameplan)
@@ -143,6 +144,9 @@ var quarter_min := 2
 var coach_pending: Array = []
 var coach_results: Array = []
 var coach_seq := 0
+## THE COST OF VICTORY's answer for the coming training week (CoachEvents.recovery_week settles it
+## once, in train_week): {pids, mode: "rest" | "push", made: [year, week]}, or {}.
+var coach_recovery := {}
 ## The seasons before this dynasty (Legacy): each one's champions; its awards are in the award
 ## records, marked "hist". Made once, when the career begins; [] for an older save.
 var legacy: Array = []
@@ -907,6 +911,8 @@ func finish_my_game(box: Dictionary) -> Dictionary:
 	out["form"] = form_rows.get(school, [])
 	out["review"] = Postgame.from_box(self, box)   # the POSTGAME REVIEW's board
 	out.review["won"] = out.won
+	out.review["grades"] = CoachEvents.grade_info(form_rows.get(school, []))   # (this game's grades: the coaching dilemmas read them)
+	out.review["opp"] = String(g.a if home else g.h)
 	return out
 
 ## The other side of a game you played into their players' stats: who played, and every event
@@ -963,6 +969,8 @@ func sim_my_game() -> Dictionary:
 	out["form"] = form_rows.get(school, [])
 	out["review"] = Postgame.from_sim(self, res, side, teams[g.a if side == 0 else g.h])
 	out.review["won"] = out.won
+	out.review["grades"] = CoachEvents.grade_info(form_rows.get(school, []))   # (this game's grades: the coaching dilemmas read them)
+	out.review["opp"] = String(g.a if side == 0 else g.h)
 	return out
 
 ## Game XP (Development.award_game) for both sides of one finished game, from their stat lines
@@ -988,7 +996,9 @@ func _award_game_xp(g: Dictionary, home_lines: Dictionary, away_lines: Dictionar
 			# screen to animate (it only ever shows the difference: nothing is awarded twice)
 			var lines: Dictionary = home_lines if side == 0 else away_lines
 			var before := dev_snapshot(t)
-			got = CoachEvents.award_game(self, t, lines, win == tid, "" if simmed else String(game_focus.get(tid, "")))
+			var sc: Array = g.r.get("s", []) if g.r is Dictionary else []
+			var score: Array = [int(sc[side]), int(sc[1 - side])] if sc.size() >= 2 else []
+			got = CoachEvents.award_game(self, t, lines, win == tid, "" if simmed else String(game_focus.get(tid, "")), score)
 			last_dev = {"before": before, "after": dev_snapshot(t), "lines": lines.duplicate(true), "xp": got.duplicate(true)}
 		else:
 			# (a simulated game gives your players no focus bonus; the AI programs keep theirs in every game)
@@ -1375,6 +1385,9 @@ func train_week() -> Dictionary:
 	# knocked out: no more practice for you (no XP from the weeks you don't play); the league trains
 	if not is_eliminated():
 		report = Development.train_team(team(), focus, int(training.get("intensity", 2)), rng, fac("medical"), 1.0 + train_boost)
+	# THE COST OF VICTORY: the tired men's week, as the coaching decision set it (once)
+	for line in CoachEvents.recovery_week(self, report, rng):
+		add_news(String(line))
 	# the focus's game bonus runs in the next week's games (RECOVERY, or knocked out: none)
 	game_focus[school] = "" if (focus == "recovery" or is_eliminated()) else focus
 	for id in report.hurt:
@@ -1449,7 +1462,7 @@ func to_dict() -> Dictionary:
 		td[id] = (teams[id] as PoloTeam).to_dict()
 	return {"v": SAVE_VERSION, "rng_seed": str(rng.seed), "rng_state": str(rng.state), "year": year, "week": week,
 		"school": school,
-		"coach": coach.duplicate(true), "teams": td, "credits": credits, "uid": uid, "convertible": convertible, "cv_earned": cv_earned, "cv_out": cv_out,
+		"coach": coach.duplicate(true), "teams": td, "credits": credits, "uid": uid, "convertible": convertible, "cv_earned": cv_earned, "cv_out": cv_out, "pp_earned": pp_earned,
 		"school_fac": school_fac.duplicate(true), "staff": staff.duplicate(),
 		"training": training.duplicate(), "schedule": schedule.duplicate(true), "table": table.duplicate(true),
 		"season": season.duplicate(true), "history": history.duplicate(true), "news": news.duplicate(true),
@@ -1464,6 +1477,7 @@ func to_dict() -> Dictionary:
 		"train_boost": snappedf(train_boost, 0.0001), "train_cycle": train_cycle, "game_focus": game_focus.duplicate(), "cards_seen": cards_seen.duplicate(),
 		"pending_event": pending_event.duplicate(true), "event_log": event_log.duplicate(),
 		"coach_pending": coach_pending.duplicate(true), "coach_results": coach_results.duplicate(true), "coach_seq": coach_seq,
+		"coach_recovery": coach_recovery.duplicate(true),
 		"legacy": legacy.duplicate(true), "champions_log": champions_log.duplicate(true),
 		"week_base": week_base.duplicate(true), "last_notes": last_notes.duplicate(),
 		"records": records.duplicate(true), "awards": awards.duplicate(true),
@@ -1484,6 +1498,14 @@ static func from_dict(d: Dictionary) -> Career:
 	c.convertible = int(d.get("convertible", 0))   # (a save from before the exchange: nobody can say where its coins came from, so none convert)
 	c.cv_earned = int(d.get("cv_earned", 0))
 	c.cv_out = int(d.get("cv_out", 0))
+	if d.has("pp_earned"):
+		c.pp_earned = maxi(0, int(d.pp_earned))
+	else:
+		# (a save from before the lifetime count: only what it can prove it earned, never its
+		# balance. Every game, achievement and coaching event's coins (cv_earned), and +15 for
+		# each season start still in its claims (they keep the last two years).)
+		var starts := (d.get("cr_claims", []) as Array).filter(func(x): return String(x).ends_with(":start")).size()
+		c.pp_earned = maxi(0, c.cv_earned) + starts * CreditRewards.SEASON_START
 	c.uid = String(d.get("uid", ""))
 	if c.uid == "":
 		c.uid = new_uid()   # (a save from before the Universal Coin Wallet: it never spent through the journal)
@@ -1562,10 +1584,13 @@ static func from_dict(d: Dictionary) -> Career:
 	c.pending_event = _whole_deep(d.get("pending_event", {}))
 	if CoachEvents.scenario(String(c.pending_event.get("id", ""))).is_empty():
 		c.pending_event = {}   # (an older save's award nomination: those events are gone)
+	CoachEvents.migrate_event(c)   # (an unanswered event an older build made: retired, nothing was promised)
 	c.event_log = d.get("event_log", [])
 	c.coach_pending = _whole_deep(d.get("coach_pending", []))
+	CoachEvents.migrate_pending(c)   # (an older save's challenges: Polo Points only)
 	c.coach_results = _whole_deep(d.get("coach_results", []))
 	c.coach_seq = int(d.get("coach_seq", 0))
+	c.coach_recovery = _whole_deep(d.get("coach_recovery", {}))
 	c.legacy = _whole_deep(d.get("legacy", []))
 	c.champions_log = _whole_deep(d.get("champions_log", []))
 	c.week_base = _whole_deep(d.get("week_base", {}))   # (an older save: none yet, so no weekly awards until next week)

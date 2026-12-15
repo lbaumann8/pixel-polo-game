@@ -252,7 +252,7 @@ static func _match(runner, tree: SceneTree, dev: String, tag: String, safe: Rect
 		problems.append("%s/match: the camera shows %.0fx%.0f, the page is %.0fx%.0f" % [dev, shown.x, shown.y, page.x, page.y])
 	# the same area of pool on every screen (within 6%: the zoom's rounding)
 	var area: float = ms.view.visible_size().x * ms.view.visible_size().y
-	var ref_area := (480.0 / PoolView.SX) * ((270.0 - PoolView.HUD_H) / PoolView.SY)
+	var ref_area := (480.0 / PoolView.SX) * ((270.0 - PoolView.HUD_H) / PoolView.SY) / (PoolView.PLAY_ZOOM * PoolView.PLAY_ZOOM)
 	if page.x <= 481.0 and ms.view.base < PoolView.ZOOM_CAP and absf(area / ref_area - 1.0) > 0.06:
 		problems.append("%s/match: %.0f m2 of pool on screen, a 16:9 phone %.0f" % [dev, area, ref_area])
 	if ms.view.base > 1.0:

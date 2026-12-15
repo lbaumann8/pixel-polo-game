@@ -33,7 +33,7 @@ func on_back() -> void:
 	Game.back("hub" if Game.career != null else "title")
 
 func _refresh() -> void:
-	if is_inside_tree():
+	if is_inside_tree() and not _redeeming:
 		_render()
 
 func _render() -> void:
@@ -45,7 +45,8 @@ func _render() -> void:
 		ch.queue_free()
 	header_right.add_child(credits_chip())
 	var v := UI.vbox(4)
-	body.add_child(UI.scroll(v))
+	_shop_scroll = UI.scroll(v)
+	body.add_child(_shop_scroll)
 	_coin_shop(v)
 
 # ------------------------------------------------------------------ motion
@@ -54,8 +55,16 @@ var _frame := -1
 var _animated: Array = []    # the pack cards' art canvases that move (sparkle, shimmer)
 
 var _status_t := 0.0
+var _shop_scroll: ScrollContainer
+var _code_edit: LineEdit
+var _redeem_button: Button
+var _redeem_status: Label
+var _keyboard_space: Control
+var _keyboard_px := -1
+var _redeeming := false
 
 func _process(delta: float) -> void:
+	_keep_redeem_above_keyboard()
 	_status_t += delta
 	if _status_t >= 0.5:   # (the spin countdown ticks even with Reduce Motion)
 		_status_t = 0.0
@@ -86,8 +95,113 @@ func _coin_shop(v: VBoxContainer) -> void:
 		g.add_child(_pack_card(Store.PACK_IDS[i], i))
 	v.add_child(_pro_card())
 	v.add_child(_spin_card())
+	v.add_child(_redeem_card())
 	v.add_child(_wallet_note())
 	v.add_child(_footer())
+	_keyboard_space = UI.spacer()
+	v.add_child(_keyboard_space)
+	_keyboard_px = -1
+	_keep_redeem_above_keyboard()
+
+# ------------------------------------------------------------------ REDEEM CODE
+## The shop's shared balance is account-wide, so promotions live with Store.bank in store.cfg.
+func _redeem_card() -> Control:
+	var p := PanelContainer.new()
+	p.name = "RedeemCodeCard"
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", UI.chunky(Color("0b1d5c"), UI.GOLD, true, false, 6, 4, UI.BEVEL_DOUBLE))
+	var v := UI.vbox(3)
+	p.add_child(v)
+	var head := UI.hbox(5)
+	v.add_child(head)
+	head.add_child(CreditCoin.icon(12))
+	var title := UI.label("REDEEM CODE", 16, UI.GOLD, "big")
+	title.name = "RedeemTitle"
+	head.add_child(title)
+	var row := UI.hbox(5)
+	v.add_child(row)
+	_code_edit = LineEdit.new()
+	_code_edit.name = "CodeInput"
+	_code_edit.placeholder_text = "Enter code…"
+	_code_edit.max_length = 32
+	_code_edit.custom_minimum_size = Vector2(150, 28)
+	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_edit.virtual_keyboard_enabled = true
+	_code_edit.add_theme_font_override("font", UI.font_caps)
+	_code_edit.add_theme_font_size_override("font_size", 8)
+	_code_edit.text_submitted.connect(func(_entered: String): _redeem())
+	_code_edit.focus_entered.connect(func(): _scroll_to_code.call_deferred())
+	row.add_child(_code_edit)
+	_redeem_button = Deck.button("REDEEM", _redeem, "primary", 86, 28)
+	_redeem_button.name = "RedeemButton"
+	row.add_child(_redeem_button)
+	_redeem_status = UI.label(" ", 8, UI.DIM)
+	_redeem_status.name = "RedeemStatus"
+	v.add_child(_redeem_status)
+	return p
+
+const REDEEM_ERRORS := {
+	"empty": "Please enter a redeem code.",
+	"invalid": "Invalid redeem code.",
+	"redeemed": "You have already redeemed this code.",
+	"expired": "This redeem code has expired.",
+	"save_failed": "Your reward couldn't be saved. Please try again.",
+}
+
+func _redeem() -> void:
+	if _redeeming or not is_instance_valid(_code_edit):
+		return
+	_redeeming = true   # Store.state_changed is emitted synchronously; keep the form in place.
+	_redeem_button.disabled = true
+	var result := Store.redeem_code(_code_edit.text)
+	if String(result.status) == "ok":
+		_code_edit.text = ""
+		_code_edit.release_focus()
+		if OS.has_feature("mobile"):
+			DisplayServer.virtual_keyboard_hide()
+		# the popup sends its coins off first, so the balance built below waits for them to land
+		RedeemShow.open(result)
+		_redeeming = false
+		_render_in_place()
+		return
+	_redeem_status.text = REDEEM_ERRORS.get(String(result.status), REDEEM_ERRORS.save_failed)
+	_redeem_status.add_theme_color_override("font_color", UI.WARN)
+	Sfx.play("error")
+	_redeem_button.disabled = false
+	_redeeming = false
+
+## Everything redrawn (the balance, PIXEL POLO +'s card) with the page scrolled where it was.
+func _render_in_place() -> void:
+	var at := _shop_scroll.scroll_vertical
+	_render()
+	await get_tree().process_frame
+	if is_instance_valid(_shop_scroll):
+		_shop_scroll.scroll_vertical = at
+
+func _keep_redeem_above_keyboard() -> void:
+	if not is_instance_valid(_code_edit) or not is_instance_valid(_keyboard_space):
+		return
+	var px := DisplayServer.virtual_keyboard_get_height() if _code_edit.has_focus() else 0
+	if px == _keyboard_px:
+		return
+	_keyboard_px = px
+	var win_h := maxf(1.0, float(DisplayServer.window_get_size().y))
+	var view_h := get_viewport_rect().size.y
+	_keyboard_space.custom_minimum_size.y = ceilf(float(px) * view_h / win_h) + (8.0 if px > 0 else 0.0)
+	if px > 0:
+		_scroll_to_code.call_deferred()
+
+func _scroll_to_code() -> void:
+	if is_instance_valid(_code_edit) and is_instance_valid(_shop_scroll):
+		# Include the feedback line below the field, so the whole compact card stays visible.
+		_shop_scroll.ensure_control_visible(_redeem_status)
+		if _keyboard_px > 0:
+			var win_h := maxf(1.0, float(DisplayServer.window_get_size().y))
+			var keyboard_h := float(_keyboard_px) * get_viewport_rect().size.y / win_h
+			var bottom := (_redeem_status.get_global_transform_with_canvas() * Vector2(0, _redeem_status.size.y)).y
+			var clear_bottom := get_viewport_rect().size.y - keyboard_h - 8.0
+			if bottom > clear_bottom:
+				_shop_scroll.scroll_vertical += ceili(bottom - clear_bottom)
 
 const WALLET_NOTE := "Purchased Polo Points stay with you across every dynasty. Your dynasty's own Polo Points are always spent first."
 

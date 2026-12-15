@@ -93,6 +93,8 @@ static func goal_text(e: Dictionary, who: String) -> String:
 		if k == "learn":
 			return "LOSE + " + g
 		return g
+	if e.has("pp"):
+		return String(e.get("label", "WIN THE GAME"))   # (a decision made now: its own words, "WIN WITHOUT X")
 	match k:
 		"susp": return "%s STARTS" % who
 		"pmw": return "WIN WITH %s" % who
@@ -108,7 +110,7 @@ const LIVE_H := 28
 static func live_card(c: Career, st: MatchState) -> Control:
 	if c == null or st == null:
 		return null
-	var list: Array = c.coach_pending.filter(func(e): return String(e.get("k", "")) != "susp")
+	var list: Array = c.coach_pending.filter(func(e): return String(e.get("k", "")) != "susp" or e.has("pp"))
 	if list.is_empty():
 		return null
 	var v := UI.vbox(2)
@@ -144,11 +146,20 @@ static func _live_row(ci: CanvasItem, c: Career, st: MatchState, e: Dictionary) 
 	# where it stands: his count against the target, or (a win-only one) the score
 	var pr := CoachEvents.live_progress(st, t, e)
 	if not pr.is_empty():
+		# ONE bar, one count (a combined total: his two numbers added)
 		var have := int(pr.have)
 		var n := int(pr.n)
 		var unit := String(ChallengeShow.UNITS.get(String(e.stat), ["", ""])[1])
 		Deck.text(ci, bx, 8, "%d / %d %s" % [have, n, unit], 8, UP if have >= n else UI.TEXT, "caps", 0, bw)
 		bar(ci, bx - 1, 14, bw, n, have)
+	elif String(e.get("need", "")) in ["margin", "hold"]:
+		# a team result past just winning: where it stands against its number
+		var d0 := int(st.score[0]) - int(st.score[1])
+		var gn := int(e.get("gn", 0))
+		var ok := d0 >= gn if String(e.need) == "margin" else int(st.score[1]) <= gn
+		var txt := ("BY %d (NEED %d)" % [d0, gn]) if String(e.need) == "margin" else ("ALLOWED %d (MAX %d)" % [int(st.score[1]), gn])
+		Deck.text(ci, bx, 8, txt, 8, UP if ok else UI.TEXT, "caps", 0, bw)
+		bar(ci, bx - 1, 14, bw, 1, 1 if ok else 0)
 	else:
 		var d := int(st.score[0]) - int(st.score[1])
 		var words := "LEADING" if d > 0 else ("TIED" if d == 0 else "TRAILING")

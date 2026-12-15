@@ -136,94 +136,111 @@ static func _mirror(m: Vector2) -> Vector2:
 	return Vector2(m.x, 2.0 * Geo.GOAL_Y - m.y)
 
 # ------------------------------------------------------------------ drawing
-var _s := 7.0
-var _o := Vector2.ZERO
-var _y0 := 0.0
-var _y1 := Geo.WIDTH
-
-func _pt(m: Vector2) -> Vector2:
-	return (_o + Vector2(m.y - _y0, X_TOP - m.x) * _s).round()
+## The one drawing of the board, used by both of its places: this Control (Coaching's PICK YOUR
+## DEFENSE) and the halftime MID-GAME ADJUSTMENT (HalftimePanel, painting straight onto the match
+## canvas). `r`: the board's rect on `ci`; `p`: build(f) (built here when not given).
+static func paint(ci: CanvasItem, r: Rect2, f: int, p: Dictionary = {}) -> void:
+	if p.is_empty():
+		p = build(f)
+	var pen := Pen.new(ci)
+	pen.board(Rect2(r.position.floor(), r.size.floor()), f, p)
 
 func _draw() -> void:
 	if plan.is_empty():
 		return
-	var w := floorf(size.x)
-	var h := floorf(size.y)
-	Deck.frame(self, Rect2(0, 0, w, h), BOARD, Color(0.36, 0.78, 1.0, 0.7))
-	Deck.text(self, PAD + 2, 7, String(DefenseFormation.NAMES[formation]), 8, UI.GOLD)
-	var avail := Vector2(w - PAD * 2, h - HEAD_H - PAD)
-	_s = maxf(2.0, floorf(minf(avail.x / 16.0, avail.y / (X_TOP - X_BOT)) * 2.0) / 2.0)
-	var span := minf(Geo.WIDTH, avail.x / _s)      # as much of the pool across as fits, centred
-	_y0 = Geo.GOAL_Y - span * 0.5
-	_y1 = Geo.GOAL_Y + span * 0.5
-	_o = Vector2(PAD + floorf((avail.x - roundf(span * _s)) * 0.5), HEAD_H)
-	_pool()
-	var a: Dictionary = plan.att
-	for k in TAGS:
-		_o_mark(_pt(a[k]), O_COL)
-	for k in TAGS:
-		_x_mark(_pt(plan.def[k]), X_COL)
-	for s in plan.splits:
-		var at := _pt(plan.def[s[0]])
-		for m in [s[1], s[2]]:
-			_arrow(at, _pt(a[m]), ARROW, 4.0, 4.0)
+	paint(self, Rect2(Vector2.ZERO, size), formation, plan)
 
-## The water and the goal.
-func _pool() -> void:
-	var top := _pt(Vector2(X_TOP, _y0))
-	var bot := _pt(Vector2(X_BOT, _y1))
-	draw_rect(Rect2(top, bot - top), WATER)
-	# the goal: an open bracket, its back across the top and the posts down to the goal line, open to the pool
-	var p1 := _pt(Vector2(Geo.GOAL_X, Geo.GOAL_Y - Geo.GOAL_HALF))
-	var p2 := _pt(Vector2(Geo.GOAL_X, Geo.GOAL_Y + Geo.GOAL_HALF))
-	var nb := _pt(Vector2(Geo.GOAL_X + Geo.NET_DEPTH, 0)).y
-	draw_rect(Rect2(p1.x - 1, nb, p2.x - p1.x + 2, 2), O_COL)
-	draw_rect(Rect2(p1.x - 1, nb, 2, p1.y - nb + 1), O_COL)
-	draw_rect(Rect2(p2.x - 1, nb, 2, p1.y - nb + 1), O_COL)
+## The board's drawing state for one paint: the scale and where the pool sits.
+class Pen:
+	var ci: CanvasItem
+	var s := 7.0
+	var o := Vector2.ZERO
+	var y0 := 0.0
+	var y1 := Geo.WIDTH
 
-# ------------------------------------------------------------------ pixels
-func _px(at: Vector2, sz: Vector2, col: Color) -> void:
-	draw_rect(Rect2(at.round(), sz), col)
+	func _init(c: CanvasItem) -> void:
+		ci = c
 
-## A 5 x 5 X, centred on `at`.
-func _x_mark(at: Vector2, col: Color) -> void:
-	for i in 5:
-		_px(at + Vector2(i - 2, i - 2), Vector2.ONE, col)
-		_px(at + Vector2(2 - i, i - 2), Vector2.ONE, col)
+	## One window pixel, in game pixels: on a DETAIL MODE screen (Game.set_detail) a third of one at
+	## the usual 3x; anywhere else, a whole one.
+	static func fine_px(ci: CanvasItem) -> float:
+		var win := ci.get_window() if ci.is_inside_tree() else null
+		if win == null or win.content_scale_mode != Window.CONTENT_SCALE_MODE_CANVAS_ITEMS:
+			return 1.0
+		return 1.0 / maxf(1.0, floorf(float(win.size.y) / float(ProjectSettings.get_setting("display/window/size/viewport_height", 270))))
 
-## A 5 x 5 O ring, centred on `at`.
-func _o_mark(at: Vector2, col: Color) -> void:
-	_px(at + Vector2(-1, -2), Vector2(3, 1), col)
-	_px(at + Vector2(-1, 2), Vector2(3, 1), col)
-	_px(at + Vector2(-2, -1), Vector2(1, 3), col)
-	_px(at + Vector2(2, -1), Vector2(1, 3), col)
+	func pt(m: Vector2) -> Vector2:
+		return (o + Vector2(m.y - y0, X_TOP - m.x) * s).round()
 
-## One window pixel, in game pixels: on a DETAIL MODE screen (Game.set_detail) a third of one at
-## the usual 3x; anywhere else, a whole one.
-func _fine() -> float:
-	var win := get_window()
-	if win == null or win.content_scale_mode != Window.CONTENT_SCALE_MODE_CANVAS_ITEMS:
-		return 1.0
-	return 1.0 / maxf(1.0, floorf(float(win.size.y) / float(ProjectSettings.get_setting("display/window/size/viewport_height", 270))))
+	func board(r: Rect2, f: int, p: Dictionary) -> void:
+		var w := r.size.x
+		var h := r.size.y
+		Deck.frame(ci, r, BOARD, Color(0.36, 0.78, 1.0, 0.7))
+		Deck.text(ci, r.position.x + PAD + 2, r.position.y + 7, String(DefenseFormation.NAMES[f]), 8, UI.GOLD)
+		var avail := Vector2(w - PAD * 2, h - HEAD_H - PAD)
+		s = maxf(2.0, floorf(minf(avail.x / 16.0, avail.y / (X_TOP - X_BOT)) * 2.0) / 2.0)
+		var span := minf(Geo.WIDTH, avail.x / s)      # as much of the pool across as fits, centred
+		y0 = Geo.GOAL_Y - span * 0.5
+		y1 = Geo.GOAL_Y + span * 0.5
+		o = r.position + Vector2(PAD + floorf((avail.x - roundf(span * s)) * 0.5), HEAD_H)
+		pool()
+		var a: Dictionary = p.att
+		for k in TAGS:
+			o_mark(pt(a[k]), O_COL)
+		for k in TAGS:
+			x_mark(pt(p.def[k]), X_COL)
+		var fine := fine_px(ci)
+		for sp in p.splits:
+			var at := pt(p.def[sp[0]])
+			for m in [sp[1], sp[2]]:
+				arrow(at, pt(a[m]), ARROW, 4.0, 4.0, fine)
 
-## A solid arrow from `a` to `b`, `from_gap` / `to_gap` game px clear of each end, its head at `b`:
-## a line one window pixel wide, its head 2 game px long (finer than everything else here).
-func _arrow(a: Vector2, b: Vector2, col: Color, from_gap: float, to_gap: float) -> void:
-	var d := b - a
-	var n := d.length()
-	if n <= from_gap + to_gap + 2.0:
-		return
-	var k := _fine()
-	var u := d / n
-	var p0 := a + u * from_gap
-	var p1 := b - u * to_gap
-	_fline(p0, p1, col, k)
-	for side: float in [-1.0, 1.0]:
-		_fline(p1 - u * 2.0 + u.orthogonal() * 1.3 * side, p1, col, k)
+	## The water and the goal.
+	func pool() -> void:
+		var top := pt(Vector2(X_TOP, y0))
+		var bot := pt(Vector2(X_BOT, y1))
+		ci.draw_rect(Rect2(top, bot - top), WATER)
+		# the goal: an open bracket, its back across the top and the posts down to the goal line, open to the pool
+		var p1 := pt(Vector2(Geo.GOAL_X, Geo.GOAL_Y - Geo.GOAL_HALF))
+		var p2 := pt(Vector2(Geo.GOAL_X, Geo.GOAL_Y + Geo.GOAL_HALF))
+		var nb := pt(Vector2(Geo.GOAL_X + Geo.NET_DEPTH, 0)).y
+		ci.draw_rect(Rect2(p1.x - 1, nb, p2.x - p1.x + 2, 2), O_COL)
+		ci.draw_rect(Rect2(p1.x - 1, nb, 2, p1.y - nb + 1), O_COL)
+		ci.draw_rect(Rect2(p2.x - 1, nb, 2, p1.y - nb + 1), O_COL)
 
-## A line of `k` x `k` squares (`k` game px each) from `p0` to `p1`, on the `k` grid.
-func _fline(p0: Vector2, p1: Vector2, col: Color, k: float) -> void:
-	var steps := int(ceilf(maxf(absf(p1.x - p0.x), absf(p1.y - p0.y)) / k))
-	for i in steps + 1:
-		var q := p0.lerp(p1, float(i) / maxf(1.0, steps))
-		draw_rect(Rect2((q / k).floor() * k, Vector2(k, k)), col)
+	func px(at: Vector2, sz: Vector2, col: Color) -> void:
+		ci.draw_rect(Rect2(at.round(), sz), col)
+
+	## A 5 x 5 X, centred on `at`.
+	func x_mark(at: Vector2, col: Color) -> void:
+		for i in 5:
+			px(at + Vector2(i - 2, i - 2), Vector2.ONE, col)
+			px(at + Vector2(2 - i, i - 2), Vector2.ONE, col)
+
+	## A 5 x 5 O ring, centred on `at`.
+	func o_mark(at: Vector2, col: Color) -> void:
+		px(at + Vector2(-1, -2), Vector2(3, 1), col)
+		px(at + Vector2(-1, 2), Vector2(3, 1), col)
+		px(at + Vector2(-2, -1), Vector2(1, 3), col)
+		px(at + Vector2(2, -1), Vector2(1, 3), col)
+
+	## A solid arrow from `a` to `b`, `from_gap` / `to_gap` game px clear of each end, its head at
+	## `b`: a line one window pixel wide (`k`), its head 2 game px long (finer than everything else).
+	func arrow(a: Vector2, b: Vector2, col: Color, from_gap: float, to_gap: float, k: float) -> void:
+		var d := b - a
+		var n := d.length()
+		if n <= from_gap + to_gap + 2.0:
+			return
+		var u := d / n
+		var p0 := a + u * from_gap
+		var p1 := b - u * to_gap
+		fline(p0, p1, col, k)
+		for side: float in [-1.0, 1.0]:
+			fline(p1 - u * 2.0 + u.orthogonal() * 1.3 * side, p1, col, k)
+
+	## A line of `k` x `k` squares (`k` game px each) from `p0` to `p1`, on the `k` grid.
+	func fline(p0: Vector2, p1: Vector2, col: Color, k: float) -> void:
+		var steps := int(ceilf(maxf(absf(p1.x - p0.x), absf(p1.y - p0.y)) / k))
+		for i in steps + 1:
+			var q := p0.lerp(p1, float(i) / maxf(1.0, steps))
+			ci.draw_rect(Rect2((q / k).floor() * k, Vector2(k, k)), col)

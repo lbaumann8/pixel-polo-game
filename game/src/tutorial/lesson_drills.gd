@@ -572,9 +572,11 @@ class Shots extends Drill:
 		return out
 
 # ============================================================== GOALKEEPING
-## You're in goal: one of theirs with the ball about 6 m out, and when he shoots you tap the top,
-## middle or bottom of your goal (KeeperDive). `zones`: where his shots can go. A save counts when you
-## dove that way (practice) or dove at all (the challenge: `limit` shots, `need` saves, else TRY AGAIN).
+## You're in goal: one of theirs with the ball about 6 m out, and when he shoots you tap: the goal
+## opening blocks the middle, the top left jumps LEFT, the bottom right jumps RIGHT (KeeperDive.zone_at).
+## `zones`: where his shots can go. A save counts when you dove that way (`guide`, `each`) or dove at
+## all (the challenge: `limit` shots, `need` saves, else TRY AGAIN). `practice`: `limit` shots, one
+## at each zone in turn, then on, saved or not (the SAVE! or the goal is the feedback).
 class Saves extends Drill:
 	const SPOTS := [Vector2(23.6, 10.0), Vector2(24.0, 7.4), Vector2(24.0, 12.6), Vector2(24.6, 8.6), Vector2(24.6, 11.4)]
 	const HOLD := Vector2(0.9, 1.6)
@@ -585,12 +587,16 @@ class Saves extends Drill:
 	var _reach := 0.0
 	const DEMO_POWER := 0.45
 	var flow_keeper_y := Geo.GOAL_Y
-	const NAMES := {KeeperDive.LEFT: "LEFT (TOP)", KeeperDive.CENTRE: "MIDDLE", KeeperDive.RIGHT: "RIGHT (BOTTOM)"}
+	const NAMES := {KeeperDive.LEFT: "LEFT", KeeperDive.CENTRE: "MIDDLE", KeeperDive.RIGHT: "RIGHT"}
+	const TAP_TEXT := {KeeperDive.CENTRE: "TAP BETWEEN THE GOALPOSTS TO BLOCK THE MIDDLE!",
+		KeeperDive.LEFT: "TAP THE TOP LEFT TO JUMP LEFT!", KeeperDive.RIGHT: "TAP THE BOTTOM RIGHT TO JUMP RIGHT!"}
+	const LABELS := {KeeperDive.CENTRE: "BLOCK", KeeperDive.LEFT: "JUMP LEFT", KeeperDive.RIGHT: "JUMP RIGHT"}
 	var zones: Array = [KeeperDive.LEFT, KeeperDive.CENTRE, KeeperDive.RIGHT]
 	var need := 3
 	var limit := 0               # the challenge: shots he gets (0: as many as it takes)
 	var guide := false           # the tap zone for the shot coming is lit
 	var each := false            # practice: one save each way in `zones`
+	var practice := false        # `limit` shots round the zones, then on: no pass mark
 	var saves := 0
 	var shots := 0
 	var by_side := {}
@@ -598,6 +604,7 @@ class Saves extends Drill:
 	var _shot_rep := false       # a demo: this rep's one shot has gone
 	var _wait := 0.0
 	var _dive := {}
+	var _order: Array = []
 
 	func _init() -> void:
 		id = "saves"
@@ -608,16 +615,20 @@ class Saves extends Drill:
 		return MatchFlow.Phase.DEFENSE
 
 	func focus() -> String:
-		return "goal" if not demo else ""
+		return ""   # (the tap zones run well past the goal: a guided step lights its own, marks)
 
 	func instruction() -> String:
 		if demo:
 			return "WATCH: THE GOALIE TRACKS THE BALL, THEN DIVES AS THE SHOT COMES"
-		if guide:
-			return "WHEN HE SHOOTS, TAP THE LIT PART OF YOUR GOAL: YOUR GOALIE DIVES THERE"
-		return "WATCH HIS ARM. WHEN HE SHOOTS, TAP THE TOP, MIDDLE OR BOTTOM OF YOUR GOAL"
+		if guide and zones.size() == 1:
+			return TAP_TEXT[zones[0]]
+		if practice:
+			return "READ THE SHOT! TAP THE CORRECT ZONE TO MAKE THE SAVE!"
+		return "MIDDLE = BLOCK   TOP LEFT = JUMP LEFT   BOTTOM RIGHT = JUMP RIGHT"
 
 	func progress() -> String:
+		if practice:
+			return "PRACTICE SHOTS: %d / %d     SAVES: %d" % [mini(shots, limit), limit, saves]
 		if limit > 0:
 			return "SAVES: %d / %d NEEDED     SHOTS: %d / %d" % [saves, need, shots, limit]
 		var s := "SAVES: %d / %d" % [mini(saves, need), need]
@@ -641,6 +652,17 @@ class Saves extends Drill:
 
 	func _next_zone() -> int:
 		var left: Array = zones
+		if practice:
+			# one at each zone in turn, the order shuffled once (the seeded rng: the same every time)
+			if shots % zones.size() == 0:
+				var order := zones.duplicate()
+				for i in range(order.size() - 1, 0, -1):
+					var j := rng.randi() % (i + 1)
+					var tmp = order[i]
+					order[i] = order[j]
+					order[j] = tmp
+				_order = order
+			return _order[shots % _order.size()]
 		if each:
 			left = zones.filter(func(z): return int(by_side.get(z, 0)) == 0)
 			if left.is_empty():
@@ -696,7 +718,7 @@ class Saves extends Drill:
 			"save":
 				if demo:
 					saves += 1
-				elif not _dive.is_empty() and (limit > 0 or not each or int(_dive.side) == zone) and zone in zones:
+				elif not _dive.is_empty() and (limit > 0 or not (each or guide) or int(_dive.side) == zone) and zone in zones:
 					if limit > 0 or not each or int(by_side.get(zone, 0)) == 0:
 						saves += 1
 						by_side[zone] = int(by_side.get(zone, 0)) + 1
@@ -706,6 +728,8 @@ class Saves extends Drill:
 					shots += 1
 				if demo:
 					complete = saves >= 3
+				elif practice:
+					complete = shots >= limit
 				elif limit <= 0:
 					var all_each := true
 					for z in zones:
@@ -715,7 +739,7 @@ class Saves extends Drill:
 				elif saves >= need:
 					complete = true
 				elif shots >= limit:
-					fail("%d OF %d SAVED: YOU NEED %d. WAIT FOR THE SHOT, THEN TAP WHERE IT'S GOING." % [saves, limit, need])
+					fail("%d OF %d SAVED: YOU NEED %d. WAIT FOR THE SHOT: MIDDLE = BLOCK, TOP LEFT = JUMP LEFT, BOTTOM RIGHT = JUMP RIGHT." % [saves, limit, need])
 
 	## A demo's goalie dives himself, through the same duel your tap goes through, at the moment
 	## the bot aims for (KeeperDuel.bot) with none of its error: every save shown is a clean one.
@@ -750,7 +774,7 @@ class Saves extends Drill:
 		if p == null or demo:
 			return out
 		if guide:
-			out.append({"k": "goal", "side": zone, "col": LessonDrills.GOLD, "label": "TAP HERE"})
+			out.append({"k": "goal", "side": zone, "col": LessonDrills.GOLD, "label": "TAP HERE: " + String(LABELS[zone])})
 		elif not p.attackers.is_empty():
 			out.append({"k": "ring", "s": p.attackers[0], "col": LessonDrills.RED, "label": "SHOOTER"})
 		return out

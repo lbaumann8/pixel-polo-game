@@ -757,6 +757,47 @@ def s_bell():
     return layer(1.3, parts)
 
 
+# ----------------------------------------------------------------------------- the clocks (ClockCountdown)
+
+@sound('count_beep', -9.0)
+def s_count_beep():
+    """A scoreboard's countdown pip: a short, clean electronic tone, the same every second
+    (shot clock and game clock both); a few dB under the buzzers."""
+    n = secs(0.13)
+    f = 1568.0                                      # G6: bright, cuts through the crowd
+    a = osc(n, f, wave='sine')
+    b = osc(n, f, wave='pulse', duty=0.25)
+    env = adsr(n, 0.003, 0.02, 0.85, 0.025)
+    return lowpass([(x * 0.8 + y * 0.12) * e for x, y, e in zip(a, b, env)], 5000.0)
+
+
+def _buzzer(dur, f0, detune, bright, attack, release, seed):
+    """An aquatics-centre buzzer: two slightly detuned square-ish horns beating against each
+    other, a quieter octave below for body, low-passed so it's loud but never harsh."""
+    n = secs(dur)
+    a = osc(n, f0, wave='pulse', duty=0.5)
+    b = osc(n, f0 * detune, wave='pulse', duty=0.42)
+    sub = osc(n, f0 * 0.5, wave='pulse', duty=0.5)
+    buzz = [x * 0.45 + y * 0.35 + z * 0.3 for x, y, z in zip(a, b, sub)]
+    buzz = lowpass(buzz, bright)
+    rasp = mul(svf(white(n, seed), f0 * 4.0, 2.0, 'bp'), [0.04] * n)   # a touch of electrical rasp
+    env = adsr(n, attack, 0.04, 0.92, release)
+    return [(x + r) * e for x, r, e in zip(buzz, rasp, env)]
+
+
+@sound('shot_buzzer', -3.0)
+def s_shot_buzzer():
+    """The shot clock running out: a sharp, bright electronic buzzer, ~0.65 s."""
+    return _buzzer(0.65, 466.0, 1.012, 3800.0, 0.004, 0.05, 41)
+
+
+@sound('quarter_buzzer', -3.0)
+def s_quarter_buzzer():
+    """The end of a period: deeper, fuller and longer than the shot clock's, ~1.3 s, with a
+    slow tail so it reads as final."""
+    return _buzzer(1.3, 233.0, 1.008, 2400.0, 0.008, 0.18, 43)
+
+
 @sound('dive')
 def s_dive():
     m = secs(0.3)

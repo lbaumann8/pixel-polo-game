@@ -24,16 +24,21 @@ static func run(runner: Node, out: String) -> void:
 	var scr = Game.current_screen
 	await _shot(runner, out, "hr_summary_final")
 	scr.tap(Vector2(10, 10))
-	scr.reveal.set_process(false)
-	scr.reveal.motion = true
-	scr.reveal.plan = HotReveal.plan_of(scr.reveal.items, true)
-	scr.t = 1.0
-	scr.reveal.t = float(scr.reveal.plan[0].steps[0].at) + 0.5
-	scr.reveal.layout()
-	await _shot(runner, out, "hr_summary_reveal")
-	scr.reveal.set_process(true)
-	scr.reveal.skip()
-	await tree.create_timer(2.0).timeout
+	await tree.process_frame
+	var card: ProgressCard = scr.reveal.card
+	card.motion = true
+	card.instant = false
+	card.cont.visible = false
+	card.set_process(false)
+	for st in [["hr_unlock_front", 0.3], ["hr_unlock_heat", card._start("heat") + 1.2], ["hr_unlock_erupt", card._start("erupt") + 0.1],
+			["hr_unlock_slam", card._start("slam") + 0.15], ["hr_unlock_landed", card.land_t() + 0.05], ["hr_unlock_done", card.total]]:
+		card.t = float(st[1])
+		if card.t >= card.total:
+			card._show_continue()
+		card.queue_redraw()
+		await _shot(runner, out, String(st[0]))
+	card.cont.pressed.emit()
+	await tree.create_timer(1.0).timeout
 	await _shot(runner, out, "hr_summary_points")
 	Game.career = null
 	Game.goto("title")

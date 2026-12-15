@@ -88,7 +88,7 @@ func _access() -> void:
 	await _frames()
 	r.check(Game.current_name == "coach_lab" and _find("Tab_EVENTS") != null and _find("Tab_ACTIVE") != null and _find("Tab_HISTORY") != null and _find("Tab_GENERATION") != null,
 		"1: it opens: EVENTS, ACTIVE CHALLENGES, HISTORY, GENERATION")
-	r.check(_find("EventList").get_child_count() == 11, "1: with no career loaded it still lists every event (mock data)")
+	r.check(_find("EventList").get_child_count() == CoachEvents.EVENTS.size(), "1: with no career loaded it still lists every event (mock data)")
 	Game.current_screen.on_back()
 	await _frames()
 	r.check(Game.current_name == "dev_settings", "1: Back returns to the DEV screen")
@@ -97,10 +97,11 @@ func _access() -> void:
 func _list_and_details(c: Career) -> void:
 	await _lab(c)
 	var names := ["A STAR IN THE MAKING", "THE CAPTAIN'S SPEECH", "A GOALKEEPER'S CONFIDENCE", "A ROUGH NIGHT", "DEFENSIVE MASTERCLASS",
-		"RECRUITING RIPPLE", "PRACTICE DISCIPLINE", "THE BIG RIVALRY", "THE LEARNING EXPERIENCE", "THE COST OF VICTORY", "PROVE ME WRONG"]
+		"RECRUITING RIPPLE", "PRACTICE DISCIPLINE", "THE BIG RIVALRY", "THE LEARNING EXPERIENCE", "THE COST OF VICTORY", "PROVE ME WRONG",
+		"PROTECT YOUR STAR", "THE TRAP GAME", "LOCKDOWN REPUTATION"]
 	var list: Node = _find("EventList")
 	var listed := _texts(list)
-	r.check(list.get_child_count() == 11 and names.all(func(n): return listed.contains(n)), "2: all 11 events listed, in the system's order")
+	r.check(list.get_child_count() == 14 and names.all(func(n): return listed.contains(n)), "2: all 14 events listed, in the system's order")
 	r.check(CoachEvents.EVENTS.all(func(e): return list.find_child("Event_" + String(e.id), true, false) != null), "2: from CoachEvents.EVENTS itself (no second list)")
 	var bad: Array = []
 	for e in CoachEvents.EVENTS:
@@ -131,12 +132,13 @@ func _list_and_details(c: Career) -> void:
 	_press("Event_star_in_making")
 	await _frames(2)
 	var t := _texts(_find("Details"))
-	r.check(t.contains("+80 XP") and t.contains("+20% HOT STAR PROGRESS") and t.contains("3 GOALS + ASSISTS") and t.contains("SUCCESS: 2X GAME XP")
-		and t.contains("FAILURE: 0.75X GAME XP") and t.contains("FAILURE: -10% HOT STAR PROGRESS") and t.contains("5 GOALS") and t.contains("SUCCESS: 3X GAME XP")
-		and t.contains("SPECIAL APPEARANCE PROBABILITY: 5%"), "3/15: A STAR IN THE MAKING: +80 XP, +20% HOT; 3 G+A for 2X, 0.75X and -10% HOT; special 5 GOALS for 3X, 5%")
-	var expect := {"rough_night": ["+60 XP", "DOUBLE COLD RECOVERY", "SUCCESS: +160 XP"],
-		"recruiting_ripple": ["+20{coin} NOW", "INITIAL INVESTMENT: -15{coin}", "WIN NEXT GAME: +50{coin}"], "practice_discipline": ["-15{coin} NOW", "+40 XP", "MISSES THE NEXT GAME"],
-		"cost_of_victory": ["INITIAL INVESTMENT: -15{coin}", "+30 XP EACH", "SUCCESS: +120 XP"]}
+	r.check(t.contains("GUARANTEED: +40 XP, +10% HEATING UP") and t.contains("NEXT GAME") and t.contains("SUCCESS: +") and t.contains("FAILURE: NO BONUS")
+		and t.contains("SUCCESS: +150 XP, +25% HEATING UP") and not t.contains("+6 POLO POINTS") and t.contains("SPECIAL APPEARANCE PROBABILITY: 5%"),
+		"3/15: A STAR IN THE MAKING: +40 XP and +10% guaranteed; his objective for more; special for +150 XP, +25%, no Polo Points; 5% (%s)" % t)
+	var expect := {"rough_night": ["SPEND 3 POLO POINTS", "-3 POLO POINTS", "KEEP YOUR POLO POINTS"],
+		"recruiting_ripple": ["GUARANTEED: +3 POLO POINTS", "WIN NEXT GAME", "SUCCESS: +7 POLO POINTS", "FAILURE: NO BONUS"],
+		"practice_discipline": ["SPEND 3 POLO POINTS", "KEEPS HIS SPOT", "OUT NEXT GAME"],
+		"cost_of_victory": ["SPEND 3 POLO POINTS", "INJURY RISK THIS WEEK"]}
 	var wrong: Array = []
 	for id in expect:
 		L.pick_pid = fp.id
@@ -145,7 +147,7 @@ func _list_and_details(c: Career) -> void:
 		var tt := _texts(_find("Details"))
 		if not (expect[id] as Array).all(func(s): return tt.contains(s)):
 			wrong.append(id)
-	r.check(wrong.is_empty(), "15: the HIGH STAKES values shown: BACKUP +40/+150, ROUGH +60/+160, RIPPLE 20/15/50, DISCIPLINE 15 + 40, COST 15/30/120 %s" % str(wrong))
+	r.check(wrong.is_empty(), "15: the stakes shown: ROUGH -3 or the setback, RIPPLE 3/7, DISCIPLINE -3 or OUT NEXT GAME, COST -3 or the injury risk %s" % str(wrong))
 
 # ------------------------------------------------------------------ 6, 7, 22
 func _preview(c: Career) -> void:
@@ -237,10 +239,10 @@ func _trigger(c: Career) -> void:
 	scr._confirm()
 	scr._confirm()   # (twice: once only)
 	await _frames()
-	r.check(ce._xp_total(p) - x0 == CoachEvents.XP.star_praise, "9/20: PRAISE HIM applied by apply(), once: +%d XP (%d)" % [CoachEvents.XP.star_praise, ce._xp_total(p) - x0])
+	r.check(int(CoachEvents.decisions.back().xp) == 40, "9/20: PRAISE HIM applied by apply(), once: +40 XP (%d)" % int(CoachEvents.decisions.back().xp))
 	r.check(c.pending_event.is_empty() and c.week == wk, "9: the event used up; no postgame closed, the week where it was")
-	r.check(CoachEvents.decisions.size() == log0 + 1 and String(CoachEvents.decisions.back().choice) == "PRAISE HIM" and int(CoachEvents.decisions.back().xp) == CoachEvents.XP.star_praise,
-		"Part 11: the decision in the session history: PRAISE HIM, +80 XP")
+	r.check(CoachEvents.decisions.size() == log0 + 1 and String(CoachEvents.decisions.back().choice) == "PRAISE HIM",
+		"Part 11: the decision in the session history: PRAISE HIM")
 	_press("Continue")
 	await _frames()
 	r.check(Game.current_name == "coach_lab", "8: CONTINUE returns to the panel")
@@ -253,16 +255,17 @@ func _specials(c: Career) -> void:
 	var forced: Array = []
 	for id in CoachEvents.SPECIAL:
 		var cands: Array = L.candidates(c, id)
-		if cands.is_empty():
+		if cands.is_empty() and L.needs_player(id):
 			forced.append(id + " (nobody)")
 			continue
-		var ev: Dictionary = L.build_event(c, id, cands[0].id, true, true)
+		var ev: Dictionary = L.build_event(c, id, cands[0].id if not cands.is_empty() else -1, true, true)
 		var st: Array = CoachEvents.stakes(c, ev, 1)
-		if not CoachEvents.is_special(ev) or float(CoachEvents.challenge(c, ev).get("mult", 0.0)) != 3.0 or not st.any(func(s): return String(s[0]).contains("3X")):
+		var want := ("+%d POLO POINTS" % CoachEvents.PROGRAM_SPECIAL) if id == "big_rivalry" else ("+%d%% HEATING UP" % CoachEvents.SPECIAL_REWARD.hot)
+		if not CoachEvents.is_special(ev) or not st.any(func(s): return String(s[0]).begins_with("SUCCESS: ") and String(s[0]).ends_with(want)):
 			forced.append(id)
 		if CoachEvents.choices_for(ev)[1].label != CoachEvents.SPECIAL[id]:
 			forced.append(id + " label")
-	r.check(forced.is_empty(), "13: all four rare 3X versions can be forced: special, 3X, their own choice %s" % str(forced))
+	r.check(forced.is_empty(), "13: all four rare special versions can be forced: special, +8, their own choice %s" % str(forced))
 	var leaked: Array = []
 	for e in CoachEvents.EVENTS:
 		var id := String(e.id)
@@ -280,9 +283,10 @@ func _specials(c: Career) -> void:
 		var ev: Dictionary = L.build_event(c, "prove_me_wrong", b.id, true, true)
 		var s0: Array = CoachEvents.stakes(c, ev, 0)
 		var s1: Array = CoachEvents.stakes(c, ev, 1)
-		r.check(not CoachEvents.is_special(ev) and String(s0[0][0]).begins_with("+25 XP") and String(s1[1][0]).begins_with("WIN: TEAM 1.5X GAME XP") and String(s1[2][0]) == "LOSE: TEAM 0.75X GAME XP"
-			and String(s1[3][0]).contains("XP BAR RESET TO 0") and CoachEvents.PMW_WIN == 1.5 and CoachEvents.PMW_LOSS == 0.75 and CoachEvents.XP.pmw_safe == 25,
-			"15: PROVE ME WRONG exactly as it was: +25 XP; start him: team 1.5X, him 2X; lose: 0.75X and his bar reset")
+		var words := " ".join(s1.map(func(x): return String(x[0])))
+		r.check(not CoachEvents.is_special(ev) and String(s0[0][0]).begins_with("GUARANTEED: ") and String(s1[0][0]).ends_with("NEXT GAME") and String(s1[1][0]).begins_with("SUCCESS: +")
+			and String(s1[2][0]) == "FAILURE: NO BONUS" and words.contains("STARTS NEXT GAME") and not words.contains("RESET"),
+			"15: PROVE ME WRONG: start him, his own objective, its rewards, a miss no bonus, no XP bar reset (%s)" % words)
 	else:
 		r.check(false, "15: a backup for PROVE ME WRONG")
 	# the 5%: untouched by forcing
@@ -303,13 +307,13 @@ func _active_and_sim(c: Career) -> void:
 	L.trigger(c, "star_in_making", p.id, true, true)
 	await _frames()
 	var scr = Game.current_screen
-	r.check(_find("Special") != null, "13: the forced special shows its SPECIAL CHALLENGE mark")
+	r.check(_find("Special") != null, "13: the forced special shows its RARE SPECIAL CHALLENGE mark")
 	scr.pick = 1
 	scr._confirm()
 	await _frames()
 	var e: Dictionary = c.coach_pending.back()
-	r.check(bool(e.special) and bool(e.get("dev", false)) and float(e.mult) == 3.0 and int(e.n) == 5 and String(e.stat) == "g" and float(e.fail_mult) == 0.75,
-		"13: PROVE HE'S ELITE in the save: 5 goals for 3X, 0.75X if missed, marked dev")
+	r.check(bool(e.special) and bool(e.get("dev", false)) and int(e.pp) == 0 and int(e.rxp) == 150 and int(e.n) >= 2 and String(e.stat) == "g" and not e.has("fail_mult"),
+		"13: PROVE HE'S ELITE in the save: a long-shot goals target for +150 XP, +25%, no Polo Points, nothing if missed, marked dev")
 	_press("Continue")
 	await _frames()
 	L.tab = "ACTIVE"
@@ -317,18 +321,15 @@ func _active_and_sim(c: Career) -> void:
 	await _frames()
 	var panel: Node = _find("Pending_%d" % int(e.eid))
 	var t := _texts(panel) if panel != null else ""
-	r.check(panel != null and t.contains("A STAR IN THE MAKING") and t.contains("SPECIAL - 3X") and t.contains("5 GOALS") and t.contains("REWARD: 3X GAME XP")
-		and t.contains("FAILURE: 0.75X GAME XP, -10% HOT STAR PROGRESS") and t.contains("STATUS: PENDING") and t.contains("DEV-TRIGGERED") and t.contains("YOUR NEXT GAME"),
+	r.check(panel != null and t.contains("A STAR IN THE MAKING") and t.contains("SPECIAL") and t.contains("GOALS") and t.contains("REWARD: +150 XP, +25% HEATING UP")
+		and t.contains("FAILURE: NONE (NO BONUS)") and t.contains("STATUS: PENDING") and t.contains("DEV-TRIGGERED") and t.contains("YOUR NEXT GAME"),
 		"17: ACTIVE CHALLENGES: event, player, objective, game, reward, penalty, variant, status (from the save)")
 	var before := JSON.stringify(c.to_dict())
 	var ok: Dictionary = L.simulate(c, int(e.eid), true)
-	var g: Dictionary = ok.got.get(p.id, {})
-	r.check(ok.outcome == "ok" and is_equal_approx(float(g.get("mult", 0)), 3.0) and int(g.xp) == roundi(int(g.base) * 3.0), "18: SIMULATE SUCCESS: award_game's 3X (%d -> %d)" % [int(g.get("base", 0)), int(g.get("xp", 0))])
+	r.check(ok.outcome == "ok" and not (ok.lines as Array).any(func(l): return String(l[0]).contains("POLO POINT")) and (ok.lines as Array).any(func(l): return String(l[0]).begins_with("+150 XP FOR")), "18: SIMULATE SUCCESS: award_game's rewards (%s)" % str(ok.lines))
 	var fail: Dictionary = L.simulate(c, int(e.eid), false)
-	var gf: Dictionary = fail.got.get(p.id, {})
 	var copy: Career = fail.copy
-	r.check(fail.outcome == "fail" and is_equal_approx(float(gf.get("mult", 0)), 0.75) and (fail.lines as Array).any(func(l): return String(l[0]).contains("HOT STAR PROGRESS")),
-		"19: SIMULATE FAILURE: 0.75X and the HOT STAR loss (%d -> %d)" % [int(gf.get("base", 0)), int(gf.get("xp", 0))])
+	r.check(fail.outcome == "fail" and (fail.lines as Array).any(func(l): return String(l[0]) == "NO BONUS"), "19: SIMULATE FAILURE: no bonus (%s)" % str(fail.lines))
 	r.check(String(fail.lines[0][0]).begins_with("TEST INPUTS, NOT A REAL GAME") and (fail.lines as Array).back()[0].contains("NOTHING SAVED"), "Part 9: labelled test inputs, never shown as a real game")
 	r.check(JSON.stringify(c.to_dict()) == before and c.coach_pending.size() == 1 and copy != c, "18/19/20: simulating changes nothing in the save: the challenge still waits, no XP or stats added")
 	_press("SimOk_%d" % int(e.eid))
@@ -360,14 +361,11 @@ func _coins_and_suspensions() -> void:
 	L.trigger(c, "recruiting_ripple", -1, false, true)
 	await _frames()
 	var scr = Game.current_screen
-	r.check(String(_find("Choice1").get_meta("blocked")) != "", "21: no credits: INVEST IN RECRUITING can't be picked")
-	scr.pick = 1
-	scr._confirm()
-	r.check(c.wallet() == 0 and not scr.answered, "21: and confirming it anyway spends nothing (never below zero)")
+	r.check(String(_find("Choice1").get_meta("blocked")) == "", "21: no credits: KEEP IT ROLLING can still be picked (nothing costs anything)")
 	scr.pick = 0
 	scr._confirm()
 	await _frames()
-	r.check(c.wallet() == CoachEvents.COINS.ripple_now, "21: TAKE THE REWARD: +%d credits" % CoachEvents.COINS.ripple_now)
+	r.check(c.wallet() == 3, "21: TAKE THE GOODWILL: +3 Polo Points (%d)" % c.wallet())
 	_press("Continue")
 	await _frames()
 	# a real suspension
@@ -380,18 +378,17 @@ func _coins_and_suspensions() -> void:
 	scr._confirm()
 	await _frames()
 	var seven := c.team().starters()
-	r.check(p.susp == 1 and not p in seven and PoloTeam.legal(seven) and seven[0].is_keeper(), "23: SUSPEND HIM: out of the next game, a legal seven in his place")
+	r.check(p.susp == 1 and not p in seven and PoloTeam.legal(seven) and seven[0].is_keeper(), "23: BENCH HIM: out of the next game, a legal seven in his place")
 	_press("Continue")
 	await _frames()
 	ce._play(c, true)
 	c.last_summary = {}
-	r.check(p.susp == 0, "23: the suspension is served by the next game")
+	r.check(p.susp == 0, "23: benched for the next game only: back after it")
 
 # ------------------------------------------------------------------ 24, 25
 func _generation_and_saves() -> void:
-	r.check(CoachEvents.CHANCE == 0.6 and CoachEvents.CATEGORY_WEIGHT == {"dev": 45.0, "challenge": 30.0, "money": 20.0, "discipline": 5.0}
-		and CoachEvents.EVENTS.filter(func(e): return e.weight != 1.0).map(func(e): return e.id) == ["prove_me_wrong"] and CoachEvents.scenario("prove_me_wrong").weight == 0.35,
-		"24: the event chance (60%), category weights and event weights as they were")
+	r.check(CoachEvents.CHANCE == 0.6 and CoachEvents.CATEGORY_WEIGHT == {"dev": 65.0, "dilemma": 25.0, "program": 10.0} and CoachEvents.scenario("prove_me_wrong").weight == 0.35,
+		"24: the event chance (60%), the kinds' weights 65 / 25 / 10, PROVE ME WRONG rare")
 	# the panel never draws from a career's dice: identical careers roll identical events
 	var a: Career = ce._career(613)
 	var b: Career = Career.from_dict(a.to_dict())

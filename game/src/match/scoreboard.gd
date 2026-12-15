@@ -42,16 +42,17 @@ static func tier() -> int:
 	return clampi(Store.looks.worn("scoreboard"), 1, TOP)
 
 ## Draws tier `tier`'s board; returns its rect (every pixel it covers, the centre panel included).
-## `fx`: GoalShow.board_fx (a goal going up on the board).
+## `fx`: GoalShow.board_fx (a goal going up on the board). `cflash`: seconds since the game clock
+## ran out (ClockCountdown.flash_age; < 0 none): its display flashes.
 static func draw(ci: CanvasItem, tier: int, w: float, st: MatchState, us: PoloTeam, them: PoloTeam,
-		us_cap: Color, them_cap: Color, them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}) -> Rect2:
+		us_cap: Color, them_cap: Color, them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}, cflash: float = -1.0) -> Rect2:
 	var trims := [us.c1, them.c2 if them_trim.a == 0.0 else them_trim]
 	match clampi(tier, 1, TOP):
 		2:
-			return _enhanced(ci, w, facts(st, fx), [us, them], [us_cap, them_cap], trims)
+			return _enhanced(ci, w, facts(st, fx, cflash), [us, them], [us_cap, them_cap], trims)
 		3:
-			return _premium(ci, w, facts(st, fx), [us, them], [us_cap, them_cap], trims)
-	return Hud.classic_board(ci, w, st, us, them, us_cap, them_cap, them_trim, fx)
+			return _premium(ci, w, facts(st, fx, cflash), [us, them], [us_cap, them_cap], trims)
+	return Hud.classic_board(ci, w, st, us, them, us_cap, them_cap, them_trim, fx, cflash)
 
 ## How wide tier `tier`'s board is for these two teams (draw()'s rect, without drawing it): the
 ## same sums as _enhanced, _premium and Hud.classic_board.
@@ -72,8 +73,9 @@ static func below(board: Rect2) -> float:
 	return board.end.y + 2.0
 
 ## The numbers a board shows: {score, pens, fs (the side whose score is going up, -1), pen_fs (a
-## shootout goal's side), shoot, q, clock, fx}. A goal on its way up already counts (`fx.add`).
-static func facts(st: MatchState, fx: Dictionary) -> Dictionary:
+## shootout goal's side), shoot, q, clock, secs (the clock in seconds), cflash, fx}. A goal on its
+## way up already counts (`fx.add`).
+static func facts(st: MatchState, fx: Dictionary, cflash: float = -1.0) -> Dictionary:
 	var score := [int(st.score[0]), int(st.score[1])]
 	var pens := [int(st.shootout[0]), int(st.shootout[1])]
 	var fs := int(fx.get("side", -1))
@@ -81,7 +83,7 @@ static func facts(st: MatchState, fx: Dictionary) -> Dictionary:
 		var up: Array = pens if st.in_shootout else score
 		up[fs] += int(fx.get("add", 1))
 	return {"score": score, "pens": pens, "fs": -1 if st.in_shootout else fs, "pen_fs": fs if st.in_shootout else -1,
-		"shoot": st.in_shootout, "q": st.quarter, "clock": st.clock_text(), "fx": fx}
+		"shoot": st.in_shootout, "q": st.quarter, "clock": st.clock_text(), "secs": st.clock, "cflash": cflash, "fx": fx}
 
 ## A team's scoreboard abbreviation: a one-word place's first three letters (BRONX: BRO), a longer
 ## place's initials (SAN DIEGO: SD), and the mascot's initial too where two schools share a place
@@ -254,14 +256,17 @@ static func _premium(ci: CanvasItem, w: float, f: Dictionary, teams: Array, _cap
 		UI.text(ci, Vector2(mf.position.x, mf.end.y - 2), "%d-%d" % [f.pens[0], f.pens[1]], 20, pc, "big", HORIZONTAL_ALIGNMENT_CENTER, mf.size.x)
 	else:
 		UI.text(ci, Vector2(tab.position.x, tab.end.y - 2), _q_text(int(f.q)), 8, UI.GOLD, "caps", HORIZONTAL_ALIGNMENT_CENTER, tab.size.x)
-		clock(ci, mf.get_center().x, mf.end.y - 2, String(f.clock), 20, UI.TEXT, INK)
+		var cf := float(f.get("cflash", -1.0))
+		clock(ci, mf.get_center().x, mf.end.y - 2, String(f.clock), 20, ClockCountdown.clock_col(float(f.get("secs", 99.0)), UI.TEXT, cf >= 0.0), INK)
+		ClockCountdown.draw_flash(ci, mf, cf)
 	_glint(ci, r, 7.0)
 	return Rect2(x, 0, bw + 2.0, P_Y + P_H + 2.0)
 
 # ------------------------------------------------------------------ the shot clock
-## The shot clock beside tier `tier`'s board: the same seconds and the same final-five heartbeat
-## (Hud.sc_digits) in each tier's own box. Returns its rect.
-static func shot_clock(ci: CanvasItem, tier: int, board: Rect2, secs: float) -> Rect2:
+## The shot clock beside tier `tier`'s board: the same seconds
+## (Hud.sc_digits) in each tier's own box. Returns its rect. `flash`: seconds since it ran out
+## (ClockCountdown.flash_age; < 0 none): that box alone flashes.
+static func shot_clock(ci: CanvasItem, tier: int, board: Rect2, secs: float, flash: float = -1.0) -> Rect2:
 	match clampi(tier, 1, TOP):
 		2:
 			# SC beside the digits (not over them): the pair centred in the box, the digits'
@@ -280,24 +285,25 @@ static func shot_clock(ci: CanvasItem, tier: int, board: Rect2, secs: float) -> 
 			var gx := roundf(inner.get_center().x - gw / 2.0)
 			var base := roundf(inner.get_center().y + Hud.SC_FS * 0.525 / 2.0)
 			Hud.sc_digits(ci, r, secs, label, Vector2(gx, base), Vector2(gx + gw - dw, base))
+			ClockCountdown.draw_flash(ci, inner, flash, Hud.SC_FLASH)
 			return r
 		3:
 			var r := Rect2(board.position.x - 37, P_Y, 34, P_H)
-			var hot := ceilf(secs) <= Hud.SC_FINAL
+			var hot := ceilf(secs) <= ClockCountdown.FINAL   # (its rim goes red for the final three)
 			_notched(ci, Rect2(r.position + Vector2(2, 2), r.size), Color(0, 0, 0, 0.4))
 			_notched(ci, r, INK)
 			if hot:
-				_metal(ci, r.grow(-1), Color("ffb3b3"), Hud.SC_RED, Color("7a0a14"))
+				_metal(ci, r.grow(-1), Color("ffb3b3"), Color("ff2020"), Color("7a0a14"))
 			else:
 				_metal(ci, r.grow(-1), SILVER_HI, SILVER, SILVER_LO)
 			ci.draw_rect(r.grow(-2), INK)
 			ci.draw_rect(r.grow(-3), LED_WELL)
-			if not hot:
-				UI.text(ci, Vector2(r.position.x, r.position.y + 10), "SHOT", 8, UI.GOLD, "body", HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			UI.text(ci, Vector2(r.position.x, r.position.y + 10), "SHOT", 8, UI.GOLD, "body", HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 			Hud.sc_digits(ci, Rect2(r.position + Vector2(0, 4), r.size - Vector2(0, 4)), secs, "", Vector2.ZERO, r.position + Vector2(7, 23))
+			ClockCountdown.draw_flash(ci, r.grow(-3), flash, Hud.SC_FLASH)
 			return Rect2(r.position, r.size + Vector2(2, 2))
 	var pos := Vector2(board.position.x - 34, 2)
-	Hud.shot_clock(ci, pos, secs)
+	Hud.shot_clock(ci, pos, secs, flash)
 	return Rect2(pos, Vector2(30, 21))
 
 # ------------------------------------------------------------------ pieces
@@ -346,11 +352,16 @@ static func _mid_line(ci: CanvasItem, r: Rect2, f: Dictionary, small_y: float, b
 	var b := "%d-%d" % [f.pens[0], f.pens[1]] if bool(f.shoot) else String(f.clock)
 	if bool(f.shoot) and int(f.pen_fs) >= 0 and float(f.fx.get("t", 9.0)) < Hud.SCORE_FLASH * 1.5:
 		c_col = UI.GOLD
+	var cf := float(f.get("cflash", -1.0))
+	if not bool(f.shoot):
+		c_col = ClockCountdown.clock_col(float(f.get("secs", 99.0)), c_col, cf >= 0.0)
 	var aw := UI.text_width(a, 8, "caps")
 	var bw := clock_w(b, 16)
 	var x0 := roundf(r.position.x + (r.size.x - aw - 4.0 - bw) / 2.0)
 	UI.text(ci, Vector2(x0, small_y), a, 8, q_col, "caps")
 	clock(ci, x0 + aw + 4.0 + bw / 2.0, big_y, b, 16, c_col, Color(INK, 0.8))
+	if not bool(f.shoot):
+		ClockCountdown.draw_flash(ci, r, cf)
 
 ## `n` in the big font, its ink centred in `r` (`dy` px down), over an optional drop shadow.
 static func _num(ci: CanvasItem, r: Rect2, n: int, size: int, col: Color, dy := 0.0, shadow := Color.TRANSPARENT) -> void:

@@ -107,7 +107,9 @@ func _device_loss() -> Vector2:
 	var design := Vector2(480, 270) - Vector2(MARGIN.x + MARGIN.z, MARGIN.y + MARGIN.w)
 	return Vector2(maxf(0.0, design.x - room.x), maxf(0.0, design.y - room.y))
 
-func build(title: String, back: bool = true, show_status: bool = false) -> VBoxContainer:
+## `show_credits` false: the status side shows only the season and date, no Polo Points chip (the
+## matchup and the game summary, where the balance isn't what the page is about).
+func build(title: String, back: bool = true, show_status: bool = false, show_credits: bool = true) -> VBoxContainer:
 	c = Game.career
 	theme = UI.theme
 	var bg := UI.canvas(0, 0, _draw_bg)
@@ -155,7 +157,8 @@ func build(title: String, back: bool = true, show_status: bool = false) -> VBoxC
 	header_right = UI.hbox(4)
 	head.add_child(header_right)
 	if show_status and c != null:
-		header_right.add_child(credits_chip())
+		if show_credits:
+			header_right.add_child(credits_chip())
 		header_right.add_child(_chip("%s  %s" % [c.season_label(), c.calendar_text()], UI.DIM))
 	# the title, never cut off (_fit_title): centred on the page while it fits, else smaller, else
 	# centred in the room between the two sides
@@ -405,9 +408,14 @@ func flat_button(t: String, cb: Callable, fill: Color, border: Color, font_col: 
 	b.add_theme_font_size_override("font_size", 8)
 	return b
 
-## The Polo Points chip (the one balance: Wallet.yellow): tap it to open the shop.
-func credits_chip() -> Control:
-	var b := Deck.cost_button(Wallet.yellow(c), func(): Game.goto("store"), 0, 18)
+## The Polo Points chip (the one balance: Wallet.yellow): tap it to open the shop (or `on_tap`:
+## the home screen's POLO POINTS popup).
+## Its number is PointsReward.shown_balance: the balance less any earned coins still to fly into it
+## (PointsReward, which a chip on screen wakes, brings it up to the real balance as they land).
+func credits_chip(on_tap: Callable = Callable()) -> Control:
+	var tap := on_tap if on_tap.is_valid() else func(): Game.goto("store")
+	PointsReward.instance()
+	var b := Deck.cost_button(PointsReward.shown_balance(c), tap, 0, 18)
 	b.tooltip_text = "Polo Points (PP): recruits, upgrades and everything else. Tap for the Polo Points Shop."
 	b.name = "YellowChip"
 	return b
@@ -418,7 +426,7 @@ func refresh_credits_chip() -> void:
 		return
 	var chip := header_right.get_node_or_null("YellowChip") as Button
 	if chip != null:
-		CreditCoin.set_button(chip, CreditCoin.tag(Wallet.yellow(c)))
+		CreditCoin.set_button(chip, CreditCoin.tag(PointsReward.shown_balance(c)))
 
 func _chip(text: String, col: Color) -> Control:
 	var p := UI.panel(Color(0, 0, 0, 0.18), col if col != UI.DIM else Color(1, 1, 1, 0.55))

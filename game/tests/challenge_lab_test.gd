@@ -29,7 +29,7 @@ func run(runner) -> void:
 	await _buttons()
 	r.check(JSON.stringify(c.to_dict()) == before and c.wallet() == w0 and c.coach_pending.size() == 1 and c.coach_results.is_empty(),
 		"25-29: after every preview: the save byte for byte as it was (no XP, credits, HOT/COLD, stats, the real challenge still waiting)")
-	r.check(L.trigger_block(c, "rough_night", c.team().starters()[0].id, true) == "", "30: live testing (EVENTS > TRIGGER EVENT) as it was")
+	r.check(L.trigger_block(c, "keeper_confidence", c.team().starters()[0].id, true) == "", "30: live testing (EVENTS > TRIGGER EVENT) as it was")
 	Game.settings.dev_mode = dev_was
 	Game.career = null
 	Game.goto("title")
@@ -64,18 +64,20 @@ func _tab() -> void:
 	await _frames()
 	var list: Node = _find("AnimList")
 	var ids: Array = list.get_children().map(func(b): return String(b.name).trim_prefix("Anim_"))
-	r.check(ids == ["star_in_making", "keeper_confidence", "rough_night", "defensive_masterclass", "big_rivalry", "learning_experience", "cost_of_victory"],
-		"2: the seven with a statistical objective %s" % str(ids))
-	r.check(not ids.has("captains_speech") and not ids.has("recruiting_ripple") and not ids.has("practice_discipline") and not ids.has("prove_me_wrong") and _texts(list).contains("THE BIG RIVALRY - SPECIAL"),
-		"3/31: none without one (PROVE ME WRONG untouched); THE BIG RIVALRY as its special version only")
-	_press("Anim_rough_night")
+	r.check(ids == ["star_in_making", "captains_speech", "keeper_confidence", "defensive_masterclass", "learning_experience"],
+		"2: the development events, each a player's own objective %s" % str(ids))
+	r.check(not ids.has("recruiting_ripple") and not ids.has("practice_discipline") and not ids.has("prove_me_wrong") and not ids.has("rough_night"),
+		"3/31: dilemmas and program opportunities aren't (PROVE ME WRONG needs a real backup)")
+	_press("Anim_keeper_confidence")
 	await _frames()
-	var keepers: Array = L.candidates(Game.career, "rough_night").filter(func(p): return p.is_keeper())
+	var keepers: Array = L.candidates(Game.career, "keeper_confidence").filter(func(p): return p.is_keeper())
 	L.anim_pid = keepers[0].id
 	Game.current_screen._refresh()
 	await _frames()
 	var t := _texts(_find("AnimDetails"))
-	r.check(t.contains("A ROUGH NIGHT") and t.contains("CHALLENGE: 8 SAVES") and t.contains("SUCCESS: +160 XP") and t.contains("FAILURE: 0.5X GAME XP"), "4: A ROUGH NIGHT for a keeper: 8 SAVES, +160 XP, 0.5X (from the event itself)")
+	r.check(t.contains("GOALKEEPER") and t.contains("SAVES") and t.contains("SUCCESS: +") and t.contains("FAILURE: NO BONUS"), "4: A GOALKEEPER'S CONFIDENCE: his saves objective, its rewards, a miss no bonus (from the event itself) (%s)" % t)
+	_press("Anim_star_in_making")
+	await _frames()
 	var name0 := (_find("AnimPlayer") as Label).text
 	_press("AnimNext")
 	await _frames()
@@ -85,32 +87,22 @@ func _tab() -> void:
 func _values(c: Career) -> void:
 	var k: PoloPlayer = c.team().starters()[0]
 	var f: PoloPlayer = ce._dev(c)
-	var a: Dictionary = L.preview_custom("rough_night", k.id, false, {"sv": 10}, true, -1)
-	var b: Dictionary = L.preview_custom("rough_night", k.id, false, {"sv": 5}, true, -1)
-	r.check(a.res.outcome == "ok" and ChallengeShow.title_of(a.res) == "CHALLENGE COMPLETE!" and ChallengeShow.consequence(a.res)[1] == "+160 XP" and ChallengeShow.progress_text(a.res) == "10 / 8 SAVES",
-		"6/9/17: 10 saves of 8: CHALLENGE COMPLETE!, +160 XP")
-	r.check(b.res.outcome == "fail" and ChallengeShow.title_of(b.res) == "CHALLENGE FAILED" and ChallengeShow.consequence(b.res)[1] == "0.5X GAME XP" and ChallengeShow.progress_text(b.res) == "5 / 8 SAVES",
-		"6/9/13: 5 of 8: CHALLENGE FAILED, 0.5X GAME XP")
+	var a: Dictionary = L.preview_custom("keeper_confidence", k.id, false, {"sv": 10}, true, 8)
+	var b: Dictionary = L.preview_custom("keeper_confidence", k.id, false, {"sv": 5}, true, 8)
+	r.check(a.res.outcome == "ok" and ChallengeShow.title_of(a.res) == "CHALLENGE COMPLETE!" and not ChallengeShow.rewards_of(a.res).is_empty() and ChallengeShow.progress_text(a.res).begins_with("10 / "),
+		"6/9/17: 10 saves: CHALLENGE COMPLETE!, its rewards (%s)" % str(ChallengeShow.rewards_of(a.res)))
+	r.check(b.res.outcome == "fail" and ChallengeShow.title_of(b.res) == "CHALLENGE FAILED" and ChallengeShow.consequence(b.res)[1] == "NO BONUS" and ChallengeShow.progress_text(b.res).begins_with("5 / "),
+		"6/9/13: 5 saves: CHALLENGE FAILED, NO BONUS")
 	var other: PoloPlayer = c.team().starters()[3] if c.team().starters()[3] != f else c.team().starters()[4]
-	var g: Dictionary = L.preview_custom("star_in_making", other.id, false, {"g": 2, "a": 2}, true, -1)
-	r.check(int(g.res.have) == 4 and ChallengeShow.parts_text(g.res) == "2 GOALS + 2 ASSISTS" and g.res.outcome == "ok" and ChallengeShow.consequence(g.res)[1] == "2X GAME XP", "7/12/18: 2 goals + 2 assists = 4 of 3: 2X GAME XP")
-	var d: Dictionary = L.preview_custom("defensive_masterclass", other.id, true, {"st": 2, "bl": 1}, true, -1)
-	r.check(int(d.res.have) == 3 and ChallengeShow.progress_text(d.res) == "3 / 5 STL+BLK" and ChallengeShow.title_of(d.res) == "CHALLENGE FAILED" and ChallengeShow.consequence(d.res)[1] == "0.75X GAME XP",
-		"7/16: the special DEFENSIVE LEGEND, 3 of 5: the ordinary failure, 0.75X (no extra penalty)")
-	var s: Dictionary = L.preview_custom("star_in_making", other.id, true, {"g": 6}, true, -1)
-	r.check(ChallengeShow.title_of(s.res) == "LEGENDARY CHALLENGE COMPLETE!" and ChallengeShow.consequence(s.res)[1] == "3X GAME XP" and ChallengeShow.progress_text(s.res) == "6 / 5 GOALS",
-		"14/15: special chosen directly: 6 / 5 GOALS, LEGENDARY, 3X")
-	# 8: the result conditions
-	var lead := CoachEvents.leader(c)
-	var lw: Dictionary = L.preview_custom("big_rivalry", lead.id, true, L.case_vals(String(CoachEvents.challenge(c, {"id": "big_rivalry", "pid": lead.id, "special": true}).stat), 16 if lead.is_keeper() else 5, true), true, -1)
-	var ll: Dictionary = L.preview_custom("big_rivalry", lead.id, true, lw.res.line if not lead.is_keeper() else {"sv": 16}, false, -1)
-	var lm: Dictionary = L.preview_custom("big_rivalry", lead.id, true, {"sv": 3} if lead.is_keeper() else {"g": 1, "a": 1}, true, -1)
-	r.check(lw.res.outcome == "ok" and ChallengeShow.consequence(lw.res)[1] == "3X GAME XP", "8: THE BIG RIVALRY special: a win and his line: complete, 3X")
-	r.check(ll.res.outcome == "fail" and ChallengeShow.consequence(ll.res)[1] == "0.5X GAME XP" and ChallengeShow.conditions(ll.res)[0][1] == false, "8: a loss, his line made: failed, 0.5X")
-	r.check(lm.res.outcome == "even" and ChallengeShow.consequence(lm.res)[1] == "NORMAL GAME XP" and ChallengeShow.title_of(lm.res) == "CHALLENGE FAILED", "8/21: a win, his line missed: failed, normal game XP (the event's own rule)")
-	var lw2: Dictionary = L.preview_custom("learning_experience", other.id, false, {"g": 2}, true, -1)
-	var ll2: Dictionary = L.preview_custom("learning_experience", other.id, false, {"g": 2}, false, -1)
-	r.check(not lw2.popup and ll2.popup and ll2.res.outcome == "ok", "8: THE LEARNING EXPERIENCE: won, no popup in the game (normal XP); lost with 2 G+A, complete")
+	var g: Dictionary = L.preview_custom("star_in_making", other.id, false, {"g": 4, "a": 4}, true, -1)
+	r.check(g.res.outcome == "ok" and not ChallengeShow.rewards_of(g.res).is_empty(), "7/12/18: 4 goals + 4 assists: his objective made, its rewards (%s)" % ChallengeShow.progress_text(g.res))
+	var d: Dictionary = L.preview_custom("defensive_masterclass", other.id, true, {"st": 2, "bl": 1}, true, 5)
+	r.check(int(d.res.have) == 3 and ChallengeShow.progress_text(d.res) == "3 / 5 STEALS + BLOCKS" and ChallengeShow.title_of(d.res) == "CHALLENGE FAILED" and ChallengeShow.consequence(d.res)[1] == "NO BONUS",
+		"7/16: the special DEFENSIVE LEGEND, 3 of 5: the ordinary failure, no bonus (no penalty)")
+	var s: Dictionary = L.preview_custom("star_in_making", other.id, true, {"g": 6}, true, 5)
+	r.check(ChallengeShow.title_of(s.res) == "LEGENDARY CHALLENGE COMPLETE!" and ChallengeShow.rewards_of(s.res).any(func(x): return x[1] in ["xp", "hot"])
+		and not ChallengeShow.rewards_of(s.res).any(func(x): return x[1] == "pp") and ChallengeShow.progress_text(s.res) == "6 / 5 GOALS",
+		"14/15: special chosen directly: 6 / 5 GOALS, LEGENDARY, its XP and HEATING UP (no Polo Points)")
 	# 10/11: the cases
 	var bad: Array = []
 	for it in L.ANIM_EVENTS:
@@ -121,7 +113,7 @@ func _values(c: Career) -> void:
 				bad.append("%s %s" % [it[0], sp])
 	r.check(bad.is_empty(), "10/11: SUCCESS and FAILURE cases pass and fail through the game's own evaluation, every challenge and variant %s" % str(bad))
 	# 19/20: the bar
-	var fills: Array = [0, 4, 8, 12].map(func(v): return ChallengeShow.fill(L.preview_custom("rough_night", k.id, false, {"sv": v}, true, -1).res))
+	var fills: Array = [0, 4, 8, 12].map(func(v): return ChallengeShow.fill(L.preview_custom("keeper_confidence", k.id, false, {"sv": v}, true, 8).res))
 	r.check(fills == [0.0, 0.5, 1.0, 1.0], "19/20: 0, 4, 8, 12 of 8 saves: 0%%, 50%%, 100%%, and full (not past it) %s" % str(fills))
 	# 21: long names fit
 	var long := Deck.fit("MAXIMILIAN VANDERBERGH-SZABO", 220.0, 16, "big")
@@ -129,13 +121,13 @@ func _values(c: Career) -> void:
 
 # ------------------------------------------------------------------ 22-24
 func _buttons() -> void:
-	L.anim_sel = "rough_night"
+	L.anim_sel = "keeper_confidence"
 	L.anim_pid = Game.career.team().starters()[0].id
 	Game.current_screen._refresh()
 	await _frames()
 	L.anim_vals = {"sv": 10}
 	L.anim_won = true
-	L.anim_target = -1
+	L.anim_target = 8   # (a keeper's target is set from his own expected saves: pinned here)
 	_press("AnimResult")
 	await _frames()
 	var sh := Game.current_screen.find_children("*", "ChallengeShow", true, false)
@@ -187,7 +179,7 @@ static func shots(runner, out: String) -> void:
 	await tree.create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	runner.get_viewport().get_texture().get_image().save_png(out.path_join("a1_tab.png"))
-	Lb.anim_sel = "big_rivalry"
+	Lb.anim_sel = "keeper_confidence"
 	Game.current_screen._refresh()
 	await tree.create_timer(0.3).timeout
 	await RenderingServer.frame_post_draw

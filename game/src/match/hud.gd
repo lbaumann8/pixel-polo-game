@@ -23,10 +23,13 @@ static func cap_chip(ci: CanvasItem, pos: Vector2, cap: Color, trim: Color) -> v
 ## upgrade's four looks). Returns the board (every pixel it covers).
 ## `fx` (GoalShow.board_fx): a goal going up on the board, {side, add, t (seconds since), col
 ## (the scorer's cap), big}: that side's number (the shootout's, in a shootout) shows `add`
-## more than the state and goes up in the tier's own way.
+## more than the state and goes up in the tier's own way. `cflash`: seconds since the game clock
+## ran out (ClockCountdown.flash_age; < 0 none): the clock's display flashes. The final five's
+## heartbeat (ClockCountdown.clock_col) is read straight off the clock, in every tier.
 static func scoreboard(ci: CanvasItem, w: float, st: MatchState, us: PoloTeam, them: PoloTeam,
-		us_cap: Color, them_cap: Color, them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}, tier: int = -1) -> Rect2:
-	return Scoreboard.draw(ci, Scoreboard.tier() if tier < 1 else tier, w, st, us, them, us_cap, them_cap, them_trim, fx)
+		us_cap: Color, them_cap: Color, them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}, tier: int = -1,
+		cflash: float = -1.0) -> Rect2:
+	return Scoreboard.draw(ci, Scoreboard.tier() if tier < 1 else tier, w, st, us, them, us_cap, them_cap, them_trim, fx, cflash)
 
 ## Level 1, CLASSIC: LOGO CULA 3  Q2 3:12  2 BRO LOGO, each team by its list-mark logo
 ## (TeamLogo, the 20 x 12 box, 1:1 on the pixel grid) and its abbreviation (Scoreboard.abbr).
@@ -36,7 +39,7 @@ static func scoreboard(ci: CanvasItem, w: float, st: MatchState, us: PoloTeam, t
 const C_LOGO := Vector2(20, 12)    # Classic's logo box (TeamLogo.SMALL)
 const C_PAD := 3.0                 # board edge to logo, and logo to the name slot
 static func classic_board(ci: CanvasItem, w: float, st: MatchState, us: PoloTeam, them: PoloTeam,
-		_us_cap: Color, _them_cap: Color, _them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}) -> Rect2:
+		_us_cap: Color, _them_cap: Color, _them_trim: Color = Color.TRANSPARENT, fx: Dictionary = {}, cflash: float = -1.0) -> Rect2:
 	var a := Scoreboard.abbr_label(us)
 	var b := Scoreboard.abbr_label(them)
 	var slot := maxf(NAME_MIN, maxf(float(a.w), float(b.w)))
@@ -68,7 +71,18 @@ static func classic_board(ci: CanvasItem, w: float, st: MatchState, us: PoloTeam
 			_score_pop(ci, cx, score[i], fx)
 		else:
 			UI.text(ci, Vector2(cx, 20), str(score[i]), 20, UI.GOLD, "big", HORIZONTAL_ALIGNMENT_CENTER, 22)
-	UI.text(ci, Vector2(x + 37 + slot, 15), mid, 8, mid_col, "caps", HORIZONTAL_ALIGNMENT_CENTER, 52)
+	var mid_r := Rect2(x + 37 + slot, r.position.y + 2, 52, r.size.y - 4)
+	if st.in_shootout:
+		UI.text(ci, Vector2(mid_r.position.x, 15), mid, 8, mid_col, "caps", HORIZONTAL_ALIGNMENT_CENTER, 52)
+	else:
+		# the quarter, then the clock in its own colour (the final five's heartbeat)
+		var q := "Q%d  " % st.quarter
+		var c := st.clock_text()
+		var qw := UI.text_width(q, 8, "caps")
+		var x0 := roundf(mid_r.get_center().x - (qw + UI.text_width(c, 8, "caps")) / 2.0)
+		UI.text(ci, Vector2(x0, 15), q, 8, mid_col, "caps")
+		UI.text(ci, Vector2(x0 + qw, 15), c, 8, ClockCountdown.clock_col(st.clock, mid_col, cflash >= 0.0), "caps")
+		ClockCountdown.draw_flash(ci, mid_r, cflash)
 	draw_name(ci, b, Vector2(x + 112 + slot, 15), HORIZONTAL_ALIGNMENT_CENTER, slot)
 	TeamLogo.draw_in(ci, Rect2(r.end.x - C_PAD - C_LOGO.x, ly, C_LOGO.x, C_LOGO.y), them)
 	return r
@@ -116,48 +130,26 @@ static func draw_name(ci: CanvasItem, d: Dictionary, pos: Vector2, align: int, w
 	for i in lines.size():
 		UI.text(ci, pos + Vector2(0, ys[i]), String(lines[i]), int(d.size), col, String(d.font), align, w)
 
-## The shot clock: SC and the seconds in LED red. The last five beat like a heart: each new
-## second (5, 4, 3, 2, 1) one solid red digit with a black edge, centred on the box, pops in at
-## SC_PULSE x the normal digits, eases down to their size over SC_SHRINK s and holds there till
-## the next one (0, as it runs out, sits at rest). All read straight off `secs` (the play's
-## clock): no timer of its own, so it stops whenever the play does and is gone on a reset.
-const SC_FINAL := 5
-const SC_RED := Color("ff2020")
-const SC_INK := Color("0a0a12")
-const SC_FS := 20              # the normal digits' size: the countdown's resting size
-const SC_PULSE := 1.5          # ...and how much bigger each new second starts
-const SC_SHRINK := 0.25        # s to ease back down
-## Each digit's inked width per px of font size ("big" starts every digit's ink at the pen and
-## ends it short of the advance by a varying gap, so the advance won't centre it), and its ink
-## height (0.525): measured off the font.
-const SC_INK_W := [1.0 / 3.0, 1.0 / 6.0, 0.38, 0.38, 1.0 / 3.0, 1.0 / 3.0]
+## The shot clock: SC and the seconds in LED red, steady to the end (the final seconds' big
+## 3, 2, 1 is ClockCountdown's, over the pool: the box doesn't count down against it).
+## `flash`: seconds since it ran out (ClockCountdown.flash_age; < 0 none): the box alone flashes.
+const SC_FLASH := Color("ffd0d0")   # its box's flash as it runs out (ClockCountdown.draw_flash)
+const SC_FS := 20              # the digits' size
 
-static func shot_clock(ci: CanvasItem, pos: Vector2, secs: float) -> void:
+static func shot_clock(ci: CanvasItem, pos: Vector2, secs: float, flash: float = -1.0) -> void:
 	var r := Rect2(pos, Vector2(30, 21))
 	ci.draw_rect(r, PANEL_BG)
 	ci.draw_rect(r, UI.BORDER, false, 1.0)
 	sc_digits(ci, r, secs, "SC", pos + Vector2(3, 8), pos + Vector2(11, 19))
+	ClockCountdown.draw_flash(ci, r, flash, SC_FLASH)
 
-## The shot clock's seconds in box `r` (any tier's): above the final five, `label` (if any) at
-## `label_at` and the two LED digits at `digits_at` (their baseline); in them, the heartbeat
-## digit centred on `r`.
-static func sc_digits(ci: CanvasItem, r: Rect2, secs: float, label: String, label_at: Vector2, digits_at: Vector2) -> void:
+## The shot clock's seconds in box `r` (any tier's): `label` (if any) at `label_at` and the two
+## LED digits at `digits_at` (their baseline).
+static func sc_digits(ci: CanvasItem, _r: Rect2, secs: float, label: String, label_at: Vector2, digits_at: Vector2) -> void:
 	var s := maxi(0, int(ceilf(secs)))
-	if s > SC_FINAL:
-		if label != "":
-			UI.text(ci, label_at, label, 8, UI.TEXT, "body")
-		UI.text(ci, digits_at, "%02d" % s, SC_FS, LED, "big")
-		return
-	var u := clampf((float(s) - secs) / SC_SHRINK, 0.0, 1.0) if s > 0 else 1.0
-	var fs := int(roundf(SC_FS * lerpf(SC_PULSE, 1.0, 1.0 - pow(1.0 - u, 3.0))))
-	var d := str(s)
-	var c := r.get_center()
-	var ink := Vector2(roundf(fs * float(SC_INK_W[s])), roundf(fs * 0.525))
-	var at := Vector2(roundf(c.x - ink.x / 2.0), roundf(c.y + (ink.y + 1.0) / 2.0))
-	for o: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1),
-			Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		UI.text(ci, at + o, d, fs, SC_INK, "big")
-	UI.text(ci, at, d, fs, SC_RED, "big")
+	if label != "":
+		UI.text(ci, label_at, label, 8, UI.TEXT, "body")
+	UI.text(ci, digits_at, "%02d" % s, SC_FS, LED, "big")
 
 ## The power play's countdown. `down`: it's your team that's a man short.
 ## `y`: its top (Scoreboard.below the board).

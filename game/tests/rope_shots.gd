@@ -1,7 +1,7 @@
 extends RefCounted
-## Screenshots of the floating side ropes (PoolArt._rope) on a real match screen: close up at the
+## Screenshots of the pool's water, walls and goals (no ropes) on a real match screen: close up at the
 ## top and bottom of the pool, round both goals, mirrored (defending), and pulled back to the whole pool; each at two
-## moments of the bob.
+## moments of the water.
 ##   godot --path game -- --test rope_png <outdir>   (needs a window)
 
 static func run(runner, dir: String) -> void:
@@ -24,8 +24,8 @@ static func run(runner, dir: String) -> void:
 		if s[1] == 0.0:
 			ms.view.wide(true)
 		else:
-			ms.view.zoom_to = 1.0
-			ms.view.zoom = 1.0
+			ms.view.zoom_to = PoolView.PLAY_ZOOM
+			ms.view.zoom = PoolView.PLAY_ZOOM
 		for tt in [0.0, 0.7]:
 			ms.t = 3.0 + tt
 			ms.view.snap_to(s[0])

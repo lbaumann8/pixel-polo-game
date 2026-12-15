@@ -8,7 +8,8 @@ extends RefCounted
 ## mid-write leaves either the old file or the new one, never half of one. If the real file is
 ## ever unreadable, readers fall back to `.prev` (read_text / load_config).
 ##
-## The file formats don't change: existing saves load exactly as before.
+## The file formats don't change: existing saves load exactly as before. A --test run's writes
+## into the player's real save folder are refused (Game.write_allowed: the test sandbox).
 
 const TMP := ".tmp"
 const PREV := ".prev"
@@ -18,6 +19,8 @@ static func _abs(p: String) -> String:
 
 ## Writes `text` to `path` atomically. False (and the old file untouched) on any failure.
 static func write_text(path: String, text: String) -> bool:
+	if not Game.write_allowed(path):
+		return false
 	var tmp := path + TMP
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -40,6 +43,8 @@ static func write_text(path: String, text: String) -> bool:
 
 ## Saves a ConfigFile to `path` atomically (same rules as write_text).
 static func save_config(cf: ConfigFile, path: String) -> bool:
+	if not Game.write_allowed(path):
+		return false
 	var tmp := path + TMP
 	var err := cf.save(tmp)
 	if err != OK:
@@ -103,6 +108,8 @@ static func load_config(cf: ConfigFile, path: String) -> Error:
 
 ## Removes `path` and its tmp/prev companions (a deleted career slot, RESET GAME).
 static func remove_all(path: String) -> void:
+	if not Game.write_allowed(path):
+		return
 	for p in [path, path + TMP, path + PREV]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(_abs(p))

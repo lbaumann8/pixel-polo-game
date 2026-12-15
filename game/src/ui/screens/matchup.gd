@@ -18,7 +18,7 @@ func _ready() -> void:
 	c.catch_up()   # the days before this game are played first
 	back_target = "hub"
 	var n := Schedule.game_no(c.schedule, c.school, c.my_game())
-	build("GAME %d" % n if n > 0 else c.round_name().to_upper(), true, true)
+	build("GAME %d" % n if n > 0 else c.round_name().to_upper(), true, true, false)
 	var round := UI.label(c.round_name().to_upper(), 8, UI.DIM, "caps")
 	round.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(round)
@@ -105,6 +105,8 @@ func _draw_challenge(ci: CanvasItem, e: Dictionary, more: int, out: String) -> v
 			goal = "WIN + " + goal
 		elif k == "learn":
 			goal = "LOSE + " + goal
+	elif e.has("pp"):
+		goal = String(e.get("label", goal))   # (a decision made now: "WIN WITHOUT X", "WIN WITH X STARTING")
 	elif k == "susp":
 		goal = "%s STARTS" % who
 	elif k == "pmw":
@@ -141,19 +143,28 @@ func _draw_challenge(ci: CanvasItem, e: Dictionary, more: int, out: String) -> v
 	# what it pays: up a hit, down a miss (HOT star progress: the burning star)
 	var hit := ""
 	var miss := ""
-	if k == "pmw":
+	if e.has("pp"):
+		# (a decision made now: its XP, MAX XP's Polo Points, or a team challenge's Polo Points; or no bonus)
+		if int(e.get("max_pp", 0)) > 0:
+			hit = "MAX XP +%d{coin}" % int(e.max_pp)
+		elif int(e.get("rxp", 0)) > 0:
+			hit = "+%d XP" % int(e.rxp)
+		elif int(e.pp) > 0:
+			hit = "+%d{coin}" % int(e.pp)
+	elif k == "pmw":
 		hit = "1.5X TEAM"
 		miss = "0.75X TEAM"
 	else:
 		if e.has("mult"):
 			hit = "%s XP" % CoachEvents.mx(float(e.mult))
 		elif e.has("xp"):
-			hit = "+%d XP" % int(e.xp)
+			# (a fully developed man's: the Polo Points it pays him instead)
+			hit = "+%d XP" % int(e.xp) if k == "team" else CoachEvents.xp_text(c, int(e.get("pid", -1)), int(e.xp), "chal")
 		elif e.has("coins"):
 			hit = "+%d{coin}" % int(e.coins)
 		if float(e.get("fail_mult", 0.0)) > 0.0:
 			miss = "%s XP" % CoachEvents.mx(float(e.fail_mult))
-	var hot_hit := k != "pmw" and e.has("hot_gain")   # (drawn as "+" and the burning HOT star)
+	var hot_hit := (k != "pmw" and e.has("hot_gain") and not e.has("pp")) or (e.has("pp") and int(e.get("rpct", 0)) > 0)   # (drawn as "+" and the burning HOT star)
 	var hot_miss := k != "pmw" and e.has("hot_loss")
 	var rows: Array = []
 	if hit != "" or hot_hit:
@@ -170,7 +181,7 @@ func _coaching_text() -> Control:
 	var segs: Array = []   # the second line: [text, color], joined
 	var red := Color("ff5a5a")
 	for e in c.coach_pending:
-		if String(e.k) == "pmw":
+		if String(e.k) == "pmw" and not e.has("pp"):
 			var n := CoachEvents._name(c, int(e.pid))
 			head = "HIGH-STAKES COACHING DECISION: %s STARTING" % n
 			segs = [["WIN: TEAM 1.5X / %s 2X XP" % n, UI.GOLD], ["LOSS: TEAM 0.75X / %s XP BAR RESET" % n, red]]
@@ -184,9 +195,9 @@ func _coaching_text() -> Control:
 		if p.is_suspended():
 			if head == "":
 				head = "COACHING DECISION"
-				segs.append(["%s SUSPENDED: MISSES THIS GAME" % p.short_name().to_upper(), red])
+				segs.append(["%s BENCHED: MISSES THIS GAME" % p.short_name().to_upper(), red])
 			else:
-				head += "  -  %s SUSPENDED" % p.short_name().to_upper()
+				head += "  -  %s BENCHED" % p.short_name().to_upper()
 	if head == "":
 		return null
 	var v := UI.vbox(0)
@@ -274,7 +285,7 @@ func _side(t: PoloTeam) -> Control:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		big.add_child(l)
 	big.add_child(UI.spacer(6, 0))
-	var rec := UI.label(("#%d  " % seed if seed > 0 else "") + c.record_text(t.id), 8, UI.DIM, "caps")
+	var rec := UI.label(("#%d  " % seed if seed > 0 else "") + "(%s)" % c.record_text(t.id), 8, UI.DIM, "caps")
 	rec.name = "Record"
 	rec.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	big.add_child(rec)

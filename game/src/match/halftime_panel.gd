@@ -2,16 +2,21 @@ class_name HalftimePanel
 extends RefCounted
 ## The halftime break's MID-GAME ADJUSTMENT. Under the HALFTIME card, a yellow button
 ## opens it (only at halftime, only until you've decided: MatchFlow.can_adjust). Left: the four
-## drops, the one you're on highlighted, the pick's description and CONFIRM ADJUSTMENT. Right:
+## drops, the one you're on highlighted, the pick's whiteboard (PlayDiagram.paint: the same board
+## as Coaching's), its description and CONFIRM ADJUSTMENT. Right:
 ## their first half (MatchFlow.half_stats, frozen at the end of Q2). Nothing changes until you
 ## confirm (MatchFlow.adjust_drop); once it's open, Q3 can't start until you do, and once you have
 ## the button is gone for the match. The decision is only which drop your bar offers: no
 ## formation plays any differently.
 
+const PlayDiagram := preload("res://src/ui/play_diagram.gd")
+
 const BTN := Vector2(184, 26)       # the card's button
 const MARGIN := 8.0
 const GAP := 8.0
-const DROP_H := 28.0
+const DROP_H := 26.0
+const DROP_GAP := 4.0
+const LINE_H := 10.0
 const CONFIRM_H := 30.0
 const ROW_H := 15.0
 
@@ -20,6 +25,9 @@ var pick := -1                       # the drop picked on the panel, not yet con
 var button := Rect2()                # the card's button, while it's up
 var drops: Array[Rect2] = []         # the four drops (DefenseFormation.DROPS' order)
 var confirm := Rect2()
+var board := Rect2()                 # the whiteboard (visual only: taps go through to nothing)
+var desc_top := 0.0                  # the description's first line (its middle)
+var _plans := {}                     # PlayDiagram.build, per drop, built once
 
 ## The button under the halftime card (`card`: Hud.break_card's rect). Before the decision it's
 ## the way in; after it, a plain note of your second-half drop.
@@ -70,26 +78,43 @@ func _left(ci: CanvasItem, r: Rect2, flow: MatchFlow) -> void:
 	var iw := r.size.x - 16.0
 	var y := r.position.y + 13.0
 	title(ci, x, y, "MID-GAME ADJUSTMENT", iw)
-	y += 14.0
+	y += 13.0
 	Deck.text(ci, x, y, "1ST HALF: %s" % DefenseFormation.NAMES[flow.first_drop], 8, UI.DIM)
-	y += 9.0
+	y += 8.0
 	drops.clear()
 	var bw := floorf((iw - 6.0) / 2.0)
 	for i in DefenseFormation.DROPS.size():
 		var f: int = DefenseFormation.DROPS[i]
-		var b := Rect2(x + (i % 2) * (bw + 6.0), y + floorf(i / 2.0) * (DROP_H + 5.0), bw, DROP_H)
+		var b := Rect2(x + (i % 2) * (bw + 6.0), y + floorf(i / 2.0) * (DROP_H + DROP_GAP), bw, DROP_H)
 		drops.append(b)
 		var on := f == pick
 		Deck.frame(ci, b, UI.GOLD if on else Deck.NAVY_HEAD, UI.BORDER, false, UI.BEVEL_DOUBLE if on else UI.BEVEL_RAISED)
 		Deck.ctext(ci, b, DefenseFormation.NAMES[f], 8, UI.INK if on else UI.TEXT)
-	y += DROP_H * 2.0 + 12.0
-	for line in wrap_text(String(DefenseFormation.DROP_TEXT.get(pick, "")), iw):
-		Deck.text(ci, x, y, line, 8, UI.TEXT, "body")
-		y += 10.0
+	y += DROP_H * 2.0 + DROP_GAP + 5.0
+	# from the bottom up: CONFIRM, the 2ND HALF line, the description (room for the longest, so the
+	# board never jumps between picks), and the whiteboard filling what's left under the drops
 	confirm = Rect2(x, r.end.y - 8.0 - CONFIRM_H, iw, CONFIRM_H)
-	Deck.text(ci, x, confirm.position.y - 9.0, "2ND HALF: %s" % DefenseFormation.NAMES[pick], 8, UI.GOLD)
+	var half_y := confirm.position.y - 9.0
+	desc_top = half_y - 13.0 - (desc_lines(iw) - 1) * LINE_H
+	board = Rect2(x, y, iw, floorf(desc_top - 9.0 - y))
+	if board.size.y >= 40.0:
+		if not _plans.has(pick):
+			_plans[pick] = PlayDiagram.build(pick)
+		PlayDiagram.paint(ci, board, pick, _plans[pick])
+	var ly := desc_top
+	for line in wrap_text(String(DefenseFormation.DROP_TEXT.get(pick, "")), iw):
+		Deck.text(ci, x, ly, line, 8, UI.TEXT, "body")
+		ly += LINE_H
+	Deck.text(ci, x, half_y, "2ND HALF: %s" % DefenseFormation.NAMES[pick], 8, UI.GOLD)
 	Deck.frame(ci, confirm, UI.GOLD, UI.BORDER, false, UI.BEVEL_RAISED)
 	Deck.ctext(ci, confirm, "CONFIRM ADJUSTMENT", 16, UI.INK, "big")
+
+## The longest drop description's lines in `w` px (the room the description keeps).
+static func desc_lines(w: float) -> int:
+	var n := 1
+	for f in DefenseFormation.DROPS:
+		n = maxi(n, wrap_text(String(DefenseFormation.DROP_TEXT.get(f, "")), w).size())
+	return n
 
 ## "HALFTIME  BRONX 7 - 5 ERIE" in `w` px: the longest of these that fits, so the score always
 ## shows whole: the short names (Colleges.short_name), then without HALFTIME, then the mascots.

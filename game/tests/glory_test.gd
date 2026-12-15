@@ -5,7 +5,7 @@ extends RefCounted
 ##   godot --headless --path game -- --test glory
 ##   godot --path game -- --test glory_png <dir>   (shots, and the T10 layouts: needs a window)
 
-const DIR := "user://test_glory/"
+static var DIR: String = Game.data_dir + "test_glory/"
 
 var r   # the test runner
 

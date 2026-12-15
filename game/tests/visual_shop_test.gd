@@ -16,6 +16,7 @@ func run(runner) -> void:
 	print("  page: ", r.get_viewport().get_visible_rect().size)
 	await _hub()
 	await _upgrades()
+	await _hub_polish()
 	await _team_previews()
 	await _store()
 	await _dynasties()
@@ -75,7 +76,7 @@ func _hub() -> void:
 	var names := []
 	for ch in grid.get_children():
 		names.append(String(ch.name))
-	r.check(names == ["Card_program", "Card_news", "Card_team_trophies", "Card_records", "Card_store", "Card_settings", "Card_visual_shop", "Card_recruiting"], "1: the other cards are where they were")
+	r.check(names == ["Card_program", "Card_news", "Card_recruiting", "Card_team_trophies", "Card_records", "Card_store", "Card_visual_shop", "Card_settings"], "1: the other cards are where they were (SETTINGS bottom right)")
 	var card_w: float = (grid.get_child(6) as Control).size.x - 15
 	r.check(Deck.fit("VISUAL UPGRADES", card_w, 16, "big") == "VISUAL UPGRADES", "the card's title isn't cut short")
 	await _press(_node("Card_visual_shop"))
@@ -85,7 +86,7 @@ func _hub() -> void:
 	var help_goes := FileAccess.get_file_as_string("res://src/ui/screens/title.gd").contains('Game.goto("howto")')
 	r.check(help_goes, "the Game Guide is still on the title screen's help button")
 
-const NAMES := ["GOAL CELEBRATIONS", "CROWD ATMOSPHERE", "BROADCAST PRESENTATION", "PREGAME PRESENTATION", "SCOREBOARD"]
+const NAMES := ["GOAL CELEBRATIONS", "CROWD ATMOSPHERE", "POOL ARENA", "BROADCAST PRESENTATION", "PREGAME PRESENTATION", "SCOREBOARD"]
 
 ## A category's page, through its gallery card.
 func _page(id: String) -> void:
@@ -134,12 +135,12 @@ func _upgrades() -> void:
 	var order := []
 	for row: Control in grid.get_children():
 		order.append(row.get_children().map(func(ch): return String(ch.name)))
-	r.check(order == [["Upgrade_goal", "Upgrade_crowd"], ["Upgrade_broadcast", "Upgrade_pregame"], ["Upgrade_scoreboard"]],
-		"1: five cards: two rows of two, SCOREBOARD across the bottom (%s)" % str(order))
+	r.check(order == [["Upgrade_goal", "Upgrade_crowd"], ["Upgrade_arena", "Upgrade_pregame"], ["Upgrade_broadcast", "Upgrade_scoreboard"]],
+		"1: six cards: three rows of two, POOL ARENA third (%s)" % str(order))
 	var names := []
 	for cd in VisualUpgrades.CATS:
 		names.append(String(cd.name))
-	r.check(names == NAMES and not names.has("VICTORY PRESENTATION") and not names.has("INSTANT REPLAY"), "1: the five, in order (no Instant Replay, no Victory Presentation)")
+	r.check(names == NAMES and not names.has("VICTORY PRESENTATION") and not names.has("INSTANT REPLAY"), "1: the six, in order (no Instant Replay, no Victory Presentation)")
 	r.check(_node("Upgrade_replay") == null and _node("ReplayBuy") == null and not _labels().contains("REPLAY"), "Instant Replay is nowhere on the gallery")
 	r.check(_node("Buy_goal") == null and _node("Equip_goal_1") == null and _node("Preview_goal") == null, "no tier buttons, buying or previews on the gallery")
 	# 26-28: laid out, nothing clipped, all reachable
@@ -158,15 +159,18 @@ func _upgrades() -> void:
 		rects.append(ch.get_global_rect())
 	var half: Control = _node("Upgrade_goal")
 	var wide: Control = _node("Upgrade_scoreboard")
-	var text_w: float = half.size.x - 1 - (6 + s.ART_W + 7) - 7
+	var box := Rect2(Vector2.ZERO, half.size - Vector2(1, 2))
+	var text_w: float = box.end.x - (s.art_rect(box).end.x + 7) - 6
+	r.check(s.art_rect(box).size.x >= s.ART_W and s.art_rect(box).size.y >= s.ART_H, "the scenes are at least their old size (%s)" % s.art_rect(box))
 	for cd in VisualUpgrades.CATS:
 		for w in String(cd.name).split(" "):
 			r.check(Deck.fit(w, text_w, 16, "big") == w, "27: %s fits its card (two lines at most)" % cd.name)
-	r.check(Deck.text_w("LEVEL 4 / 4 UNLOCKED") <= text_w and Deck.text_w("VIEW CELEBRATIONS") + 16 <= text_w, "27: the progress line and the cue fit")
+	r.check(Deck.text_w("LEVEL 4 / 4") + 5 + 3 * 8 <= text_w and Deck.text_w("3 / 3 OWNED") + 5 + 3 * 8 <= text_w, "27: the level line and a bar of 3 fit")
+	r.check(Deck.text_w("UPGRADE 500") + 5 + CreditCoin.height(16) + 10 <= text_w and Deck.text_w("NEED 500") + 14 + CreditCoin.height(16) + 10 <= text_w, "27: the status line fits")
 	r.check(half.size.y >= s.CARD_H and wide.size.y >= s.CARD_H and absf(wide.size.y - half.size.y) <= 1.0, "27: every row the same height, the scenes fit (%s, %s)" % [half.size, wide.size])
-	r.check(absf(wide.get_global_rect().position.x - half.get_global_rect().position.x) <= 1.0 and absf(wide.get_global_rect().end.x - _node("Upgrade_crowd").get_global_rect().end.x) <= 1.0,
-		"SCOREBOARD spans both columns")
-	# 28: all five on the screen at once, nothing to scroll
+	r.check(absf(_node("Upgrade_broadcast").get_global_rect().position.x - half.get_global_rect().position.x) <= 1.0 and absf(wide.get_global_rect().end.x - _node("Upgrade_crowd").get_global_rect().end.x) <= 1.0,
+		"the two columns line up, row to row")
+	# 28: all six on the screen at once, nothing to scroll
 	var page: Rect2 = s.get_viewport_rect()
 	for ch: Control in cards:
 		r.check(page.encloses(ch.get_global_rect()), "28: %s is on the screen without scrolling (%s in %s)" % [ch.name, ch.get_global_rect(), page])
@@ -177,7 +181,7 @@ func _upgrades() -> void:
 	var coins: int = Wallet.yellow(c)
 	for cd in VisualUpgrades.CATS:
 		await _category(cd)
-	r.check(Wallet.yellow(c) == coins and Store.looks.celebs.is_empty(), "10: all those previews cost nothing and own nothing")
+	r.check(Wallet.yellow(c) == coins and Store.looks.celebs.is_empty() and Store.looks.arenas.is_empty(), "10: all those previews cost nothing and own nothing")
 	await _buying()
 
 func _category(cd: Dictionary) -> void:
@@ -193,7 +197,7 @@ func _category(cd: Dictionary) -> void:
 		var tier: Array = cd.tiers[n - 1]
 		r.check(d.sel == n and String(_node("LevelDesc").text) == String(tier[1]), "7: %s level %d: its description (sel %d, \"%s\", screen %s)" % [id, n, d.sel, String(_node("LevelDesc").text), Game.current_name])
 		r.check(not _labels().contains(String(cd.tiers[n % cd.tiers.size()][1])), "only the selected level's description")
-		var tw: float = (_node("Tier_%d" % n) as Control).size.x - (43 if id == "goal" else 12)   # (a celebration card's icon)
+		var tw: float = (_node("Tier_%d" % n) as Control).size.x - (43 if id == "goal" or id == "arena" else 12)   # (a celebration or arena card's icon)
 		var short: String = tier[2] if tier.size() > 2 else tier[0]
 		r.check(Deck.fit(short, tw) == short, "27: %s fits its level card" % short)
 		r.check(_node("LevelInfo").get_parent().get_combined_minimum_size().y <= (_node("PreviewWindow") as Control).size.y, "27: %s level %d's panel fits" % [id, n])
@@ -205,6 +209,17 @@ func _category(cd: Dictionary) -> void:
 		r.check(d.lv == n and d.status.contains(String(tier[0])), "8, 9: %s level %d previews itself, owned or not (%s)" % [id, n, d.status])
 		if id == "goal":
 			r.check(d.lab_goal_level() == n - 1, "9: the goal show with celebration LEVEL %d" % (n - 1))
+			# the celebration alone: no GOAL! strip, no BAR-DOWN!, the show itself still running it
+			r.check(not d.callouts() and d.play.bar_mode == BarHit.Override.NEVER, "celebration previews: no GOAL! / BAR-DOWN! over the pool (level %d)" % (n - 1))
+			var saw_show := false
+			var saw_fx := false
+			var saw_bar := false
+			for i in 120:
+				d._process(1.0 / 30.0)
+				saw_show = saw_show or (d.goal_show.active() and d.goal_show.t >= GoalShow.CELEBRATE_AT)
+				saw_fx = saw_fx or d.goal_fx.active()
+				saw_bar = saw_bar or d.bar_show.active()
+			r.check(saw_show and saw_fx == (n > 1) and not saw_bar, "level %d's celebration plays in full, its own effects and no bar hit (show %s fx %s bar %s)" % [n - 1, saw_show, saw_fx, saw_bar])
 		if id == "crowd":
 			r.check(int(d.lab_style().get("lv", 1)) == n and (n == 1 or bool(d.lab_style().big)), "9: the stands at level %d" % n)
 	r.check(String(_node("DetailPreview").text) == "PREVIEW AGAIN", "a level that's played offers PREVIEW AGAIN")
@@ -214,6 +229,9 @@ func _category(cd: Dictionary) -> void:
 			"14: GOALPOST FIRE BLAST is on sale from the start: nothing to unlock first")
 		r.check(_node("Tier_1").get_meta("state") == "EQUIPPED" and _node("Tier_2").get_meta("state") == "PURCHASE" and _node("Tier_3").get_meta("state") == "PURCHASE",
 			"CLASSIC owned and equipped; the other three for sale")
+	elif id == "arena":
+		r.check(String(_node("DetailAction").text).begins_with("PURCHASE") and not (_node("DetailAction") as Button).disabled and _node("Tier_4").get_meta("state") == "PURCHASE"
+			and _node("Tier_1").get_meta("state") == "EQUIPPED", "14: CHAMPIONSHIP ARENA is on sale from the start; CLASSIC POOL equipped")
 	elif VisualUpgrades.top(id) == 2:   # (PREGAME: two levels, its top is the next one up)
 		r.check(String(_node("DetailAction").text).begins_with("UNLOCK") and not (_node("DetailAction") as Button).disabled, "14: a two-level upgrade's top is on sale at once")
 	else:
@@ -238,7 +256,7 @@ func _team_previews() -> void:
 	await _open("VISUAL UPGRADES")
 	var s = Game.current_screen
 	r.check(s.rival == c.teams[rival], "T2: the gallery's cards draw the real rival")
-	for id in ["goal", "crowd", "broadcast", "pregame", "scoreboard"]:
+	for id in ["goal", "crowd", "arena", "broadcast", "pregame", "scoreboard"]:
 		await _page(id)
 		var d = Game.current_screen
 		r.check(d.us.id == c.school and d.us.name == c.team().name and d.us.c1 == c.team().c1 and d.us.c2 == c.team().c2, "T3: %s previews your program (%s)" % [id, d.us.id])
@@ -321,8 +339,8 @@ func _buying() -> void:
 	await _open("VISUAL UPGRADES")
 	r.check(Store.looks.celebs == [1, 3] and Store.looks.worn_celeb() == VisualUpgrades.FIREWORKS, "16, 18: bought and equipped celebrations stay")
 	var s = Game.current_screen
-	r.check(s.progress("goal") == "2 / 3 OWNED" and s.cue("goal") == "VIEW CELEBRATIONS", "20, 21: two of three celebrations owned")
-	r.check(s.progress("crowd") == "LEVEL 1 / 3 UNLOCKED" and s.cue("crowd") == "VIEW UPGRADES", "20: the others as they stand")
+	r.check(s.progress("goal") == "2 / 3 OWNED" and s.state("goal") != "MAXED", "20, 21: two of three celebrations owned")
+	r.check(s.progress("crowd") == "LEVEL 1 / 3" and s.state("crowd") != "MAXED", "20: the others as they stand")
 	# the store's detour keeps the page
 	await _page("pregame")
 	await _press(_node("YellowChip"))
@@ -414,3 +432,100 @@ func _dev_tools() -> void:
 		await _frames()
 		r.check(Game.current_name == scr, "25: %s opens" % scr)
 	Game.settings.dev_mode = false
+
+## The presentation hub: PROGRAM PRESENTATION X / Y, the card states (LOCKED only when the next
+## purchase really can't be made, AVAILABLE only when it can, MAXED), the bars, the page's NEXT /
+## MAX LEVEL REACHED and its PREVIEW badge, a purchase's feedback, saving, and other screen shapes.
+func _hub_polish() -> void:
+	Store.reset_for_tests()
+	var c := _career(805)
+	Game.career = c
+	c.credits = 0
+	var y := 0
+	for cd in VisualUpgrades.CATS:
+		y += (cd.tiers as Array).size() - 1
+	r.check(VisualUpgrades.total_buyable() == y and Store.looks.total_owned() == 0, "H1: Y counted from the upgrades themselves (%d)" % y)
+	await _open("VISUAL UPGRADES")
+	var s = Game.current_screen
+	r.check(String(_node("ProgramText").text) == "PROGRAM PRESENTATION: 0 / %d UPGRADES" % y, "H1: the summary under the title (%s)" % _node("ProgramText").text)
+	r.check(_node("ProgramProgress").get_global_rect().end.y <= _node("UpgradeGrid").get_global_rect().position.y, "H1: above the cards")
+	# no Polo Points: nothing AVAILABLE, every card LOCKED and saying what it needs
+	for cd in VisualUpgrades.CATS:
+		var id := String(cd.id)
+		r.check(_node("Upgrade_" + id).get_meta("state") == "LOCKED" and Store.looks.next_block(id, c) == "NOT ENOUGH POLO POINTS", "H2: %s LOCKED with no Polo Points" % id)
+		r.check(Store.looks.next_cost(id) == VisualUpgrades.price_of(id, Store.looks.next_buy(id)) and Store.looks.next_cost(id) > 0, "H2: %s needs its real next price (%d)" % [id, Store.looks.next_cost(id)])
+	# enough for exactly the cheapest crowd tier: AVAILABLE where that's true, LOCKED where it isn't
+	Wallet.grant_yellow(c, VisualUpgrades.price_of("crowd", 2), "T-HUB")
+	await _open("VISUAL UPGRADES")
+	for cd in VisualUpgrades.CATS:
+		var id := String(cd.id)
+		var can := Store.looks.next_block(id, c) == ""
+		r.check(_node("Upgrade_" + id).get_meta("state") == ("AVAILABLE" if can else "LOCKED"), "H3: %s is AVAILABLE only if it can be bought (%s)" % [id, _node("Upgrade_" + id).get_meta("state")])
+	r.check(_node("Upgrade_crowd").get_meta("state") == "AVAILABLE", "H3: CROWD's next tier is affordable: AVAILABLE")
+	# the bars: real saved levels
+	r.check(Game.current_screen.lit_segments("crowd") == [true, false, false] and Game.current_screen.progress("crowd") == "LEVEL 1 / 3", "H4: LEVEL 1 / 3 [#..]")
+	# the page: NEXT and its price, the badge
+	await _page("crowd")
+	var d = Game.current_screen
+	r.check(String(_node("NextText").text) == "NEXT: LEVEL 2" and String(_node("NextCost").find_child("Amount", true, false).text) == str(VisualUpgrades.price_of("crowd", 2)), "H5: NEXT: LEVEL 2 and its price")
+	r.check(_node("LevelProgress") != null and _node("MaxReached") == null, "H5: the page's bar, not maxed")
+	r.check(String(_node("BadgeText").text) == "EQUIPPED", "H6: the worn level's preview says EQUIPPED")
+	await _press(_node("Tier_3"))
+	r.check(String(_node("BadgeText").text) == "PREVIEW: NOT OWNED" and (_node("DetailAction") as Button).disabled, "H6: a locked level previews, clearly not owned, nothing to buy on it")
+	# buying: the feedback, the balance, the bar
+	await _press(_node("Tier_2"))
+	var was: int = Wallet.yellow(c)
+	d.do_buy("crowd")
+	await _frames()
+	r.check(Store.looks.level("crowd") == 2 and Wallet.yellow(c) == was - VisualUpgrades.price_of("crowd", 2), "H7: the purchase went through, priced as ever")
+	r.check(d.flash_n == 2 and String(Shop().fresh.get("id", "")) == "crowd" and int(Shop().fresh.get("seg", -1)) == 1, "H7: the new level lights, the gallery's segment will fill")
+	r.check(String(_node("YellowChip").text).contains(str(PointsReward.shown_balance(c))), "H7: the balance updates")
+	r.check(String(_node("BadgeText").text) == "EQUIPPED" and d.lv == 2, "H7: the preview shows the new level, equipped")
+	r.check(String(_node("Tier_2").get_meta("state")) == "EQUIPPED", "H7: its card says so")
+	# the gallery after: X moved at once
+	d.on_back()
+	await _frames()
+	r.check(String(_node("ProgramText").text) == "PROGRAM PRESENTATION: 1 / %d UPGRADES" % y and Game.current_screen.progress("crowd") == "LEVEL 2 / 3", "H8: the summary and the card follow the purchase")
+	r.check(_node("Upgrade_crowd").get_meta("state") == "LOCKED", "H8: CROWD's next one is out of reach again: LOCKED")
+	# MAXED: everything in a category
+	Wallet.grant_yellow(c, 5000, "T-HUB")
+	Store.buy_tier("crowd")
+	await _open("VISUAL UPGRADES")
+	r.check(_node("Upgrade_crowd").get_meta("state") == "MAXED" and Game.current_screen.lit_segments("crowd") == [true, true, true] and Game.current_screen.progress("crowd") == "LEVEL 3 / 3", "H9: MAXED, every segment lit")
+	await _page("crowd")
+	r.check(_node("MaxReached") != null and String(_node("MaxReached").text) == "MAX LEVEL REACHED" and _node("NextRow") == null, "H9: MAX LEVEL REACHED on the page")
+	for n in range(1, 4):
+		await _press(_node("Tier_%d" % n))
+		var t := String(_node("DetailAction").text)
+		r.check(not t.begins_with("UNLOCK") and not t.begins_with("PURCHASE"), "H9: no purchase button on a maxed category (level %d: %s)" % [n, t])
+	# GOAL CELEBRATIONS / POOL ARENA: owned in any order, counted right
+	Store.buy_celeb(VisualUpgrades.FIREWORKS)
+	Store.buy_arena(VisualUpgrades.ARENA_COMPETITION)
+	r.check(Store.looks.owned_count("goal") == 1 and Store.looks.next_buy("goal") == 2 and Store.looks.owned_count("arena") == 2 and Store.looks.next_buy("arena") == 4, "H10: owned in any order; the next is the cheapest not owned")
+	await _open("VISUAL UPGRADES")
+	r.check(Game.current_screen.lit_segments("goal") == [false, false, true] and Game.current_screen.lit_segments("arena") == [true, true, false], "H10: their bars")
+	# saved: a restart reads the same
+	var owned: int = Store.looks.total_owned()
+	Store._load()
+	r.check(Store.looks.total_owned() == owned and Store.looks.level("crowd") == 3 and Store.looks.worn_arena() == VisualUpgrades.ARENA_COMPETITION and Store.looks.owns_celeb(VisualUpgrades.FIREWORKS), "H11: the upgrades come back after a restart (%d)" % owned)
+	# other screen shapes: all six on screen, whole cards as touch targets, nothing overlapping
+	var win: Window = r.get_window()
+	for shape in [Vector2i(584, 270), Vector2i(480, 360), Vector2i(640, 270), Vector2i(480, 270)]:
+		win.size = shape
+		await _open("VISUAL UPGRADES")
+		await _frames()
+		var page: Rect2 = Game.current_screen.get_viewport_rect()
+		var rects := []
+		var ok := true
+		for cd in VisualUpgrades.CATS:
+			var b: Control = _node("Upgrade_" + String(cd.id))
+			var g := b.get_global_rect()
+			ok = ok and b is BaseButton and page.encloses(g) and g.size.y >= 44 and g.size.x >= 120
+			for o: Rect2 in rects:
+				ok = ok and not o.intersects(g)
+			rects.append(g)
+		r.check(ok, "H12: %s: six whole-card buttons, on screen, big enough, apart" % str(shape))
+	Store.reset_for_tests()
+
+func Shop():
+	return load("res://src/ui/screens/visual_shop.gd")

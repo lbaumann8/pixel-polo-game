@@ -4,7 +4,7 @@ extends RefCounted
 ## suites, which tested the two-currency rules; the numbered spec checks are in --test refinement.)
 ##   godot --headless --path game -- --test economy
 
-const DIR := "user://economy_test/"
+static var DIR: String = Game.data_dir + "economy_test/"
 var r
 
 func run(runner) -> void:

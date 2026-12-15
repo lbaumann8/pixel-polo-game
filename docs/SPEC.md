@@ -105,6 +105,10 @@ This is a straight port of Retro Swim's store, with water polo names.
 - **Credit vault:** bought credits survive a new career.
 - **"N CR SHORT" prompt:** offers the smallest pack that covers the gap, then finishes the upgrade.
 - **LUCKY SPIN** (section 4b).
+- **Redeem codes:** all in `PromoCodes.CODES` (`src/core/promo_codes.gd`): coins, Polo Points,
+  Pixel Polo +, an expiry date (UTC) and on/off, in any combination. Each works once per
+  `user://store.cfg` (every dynasty shares it). Pixel Polo + from a code has no store record:
+  `Store.pro_code` is the record. Checked on the device, so the codes can be read out of a build.
 - **Real money needs:**
   - The products created in App Store Connect under your own bundle id (the export preset holds a placeholder).
   - The Paid Apps agreement.

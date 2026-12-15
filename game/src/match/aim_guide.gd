@@ -12,7 +12,7 @@ const SHOT_EXTRA := 4.0      # ...and this many metres of extra pull is a full-p
 const MIN_PULL := 10.0       # shorter than this and the release cancels
 const TAP_SLOP := MIN_PULL   # a touch that moves less than this is a tap, more is a pull
 const MARK_TIME := 0.35      # seconds the tapped pass spot stays marked
-const TAP_MATE_PX := 14.0    # a tap this close (screen px) to a teammate's body is a pass to him
+const TAP_MATE_PX := 17.0    # a tap this close (screen px) to a teammate's body is a pass to him (generous: a thumb, not a stylus)
 
 const DOT_GAP := 9.0         # screen px between guide dots
 const END_GAP := 12.0        # dots stop this far short of the target so they don't cover it
@@ -88,7 +88,7 @@ static func tap_mate(v: PoolView, p: Play, pos: Vector2) -> Swimmer:
 	for a in p.attackers:
 		if a == p.holder or a.out:
 			continue
-		var dd := v.unzoom(pos).distance_to(v.to_screen(a.pos) + Vector2(0, -5)) * v.cine.get_scale().x   # (in screen px, pushed in or not)
+		var dd := v.unzoom(pos).distance_to(v.to_screen(a.pos) + Vector2(0, PoolArt.ps(-5))) * v.cine.get_scale().x   # (in screen px, pushed in or not)
 		if dd < bd:
 			bd = dd
 			best = a

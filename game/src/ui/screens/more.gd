@@ -1,22 +1,22 @@
 extends BaseScreen
 ## THE DYNASTY HUB (the team card on the home screen; the old MORE): eight cards in two rows of
-## four, filling the page. Row one, the program: PROGRAM (program.gd), LEAGUE NEWS (news.gd: scores, news & records),
-## TROPHY CASE (trophy_room.gd in team mode: the program's championships), RECORD BOOK (records.gd). Row two, managing and the rest:
-## SETTINGS, POLO POINTS SHOP (its title drawn with coins: "{coin}SHOP{coin}"), VISUAL UPGRADES (visual_shop.gd), RECRUITING. Each card: a small pixel icon, its title,
+## four, filling the page. Row one, running the dynasty: MY PROGRAM (program.gd), LEAGUE NEWS (news.gd: scores, news & records),
+## RECRUITING, TROPHY CASE (trophy_room.gd in team mode: the program's championships). Row two, history and the rest:
+## RECORD BOOK (records.gd), POLO POINTS SHOP (its title drawn with coins: "{coin}SHOP{coin}"), VISUAL UPGRADES (visual_shop.gd), SETTINGS (always last). Each card: a small pixel icon, its title,
 ## a line about it and, in gold, where it stands now (your record, your credits...).
 
 const GAP := 6
 const COLS := 4
 ## [title, subtitle, icon, screen]
 const CARDS := [
-	["PROGRAM", "Your team's legacy", "shield", "program"],
+	["MY PROGRAM", "Your team's legacy", "shield", "program"],
 	["LEAGUE NEWS", "Scores, news & records", "paper", "news"],
+	["RECRUITING", "Build next year's roster", "player", "recruiting"],
 	["TROPHY CASE", "Your program's championships", "case", "team_trophies"],
 	["RECORD BOOK", "Records, awards & history", "trophy", "records"],
-	["SETTINGS", "Customize your game", "gear", "settings"],
 	["{coin}SHOP{coin}", "Polo Points & Polo +", "coin", "store"],
 	["VISUAL UPGRADES", "Celebrations, crowds & more", "screen", "visual_shop"],
-	["RECRUITING", "Build next year's roster", "player", "recruiting"],
+	["SETTINGS", "Customize your game", "gear", "settings"],
 ]
 ## The icons, 10 x 10 pixel patterns drawn at 2x ("#" ink, "o" gold, "w" white).
 const ICONS := {

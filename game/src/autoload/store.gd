@@ -26,7 +26,9 @@ signal state_changed
 signal purchase_finished(product_id: String, ok: bool, message: String)
 signal spin_claimed(result: Dictionary)   # a LUCKY SPIN paid: {txn, seg, pp}
 
-const SAVE_PATH := "user://store.cfg"
+## store.cfg in Game.data_dir: user:// in the game, the test sandbox's folder in a --test run
+## (Game's _init runs before this autoload is made). Upper case for the callers that read it.
+var SAVE_PATH: String = Game.data_dir + "store.cfg"
 
 const PRO_ID := "pro_unlock"
 const TEAMS_ID := "all_teams_unlock"
@@ -109,6 +111,59 @@ var hold_owned := false
 ## dynasty can't earn them again) and survive RESET EVERYTHING (reset_all keeps them).
 var learn_done: Array = []
 var learn_paid := 0   # (Polo Points paid from finished lessons, LearnProgress)
+## Account-wide promotion history, saved with the shared coin vault in store.cfg.
+## This must remain independent of career slots and seasons.
+var redeemed_codes: Array = []
+
+## PIXEL POLO + came from a redeem code. No store has a record of it, so this is the record: a
+## store's refund never takes it away, and RESTORE PURCHASES brings it back after a reset.
+var pro_code := false
+
+## Redeems a code (PromoCodes.CODES says what each gives). Everything it gives and the note that it's
+## been used go into store.cfg in one write, or, if that fails, none of it happens. Never goes near
+## the purchase backends. `codes`: another catalog, for the tests.
+## {status, coins, points, plus, new_plus, bonus, reward}: status is "ok", "empty", "invalid",
+## "expired", "redeemed" or "save_failed"; new_plus: PIXEL POLO + wasn't owned before; bonus: the
+## Polo Points PIXEL POLO + itself comes with; reward: every point added to the balance.
+func redeem_code(raw_code: String, codes: Dictionary = PromoCodes.CODES) -> Dictionary:
+	var code := PromoCodes.normalize(raw_code)
+	if code == "":
+		return _redeem_failed("empty")
+	if Game.sandbox:
+		return _redeem_failed("invalid")
+	var out := PromoCodes.lookup(code, int(Time.get_unix_time_from_system()), codes)
+	if out.status == "invalid":
+		return _redeem_failed("invalid")
+	var txn := "promo:" + code
+	if code in redeemed_codes or bank.seen(txn):
+		return _redeem_failed("redeemed")   # (said even once it has expired)
+	if out.status == "expired":
+		return _redeem_failed("expired")
+	var was := {"bank": bank.to_dict(), "pro": pro, "pro_coins": pro_coins, "pro_code": pro_code, "receipts": receipts.duplicate()}
+	out.new_plus = bool(out.plus) and not pro
+	out.bonus = 0
+	if out.plus:
+		pro_code = true
+		if out.new_plus:
+			out.bonus = _unlock_pro(true)
+	var n := int(out.coins) + int(out.points)
+	bank.credit(n, txn, "REDEEM CODE " + code, "promotion")
+	out.reward = n + int(out.bonus)
+	redeemed_codes.append(code)
+	_add_receipt("promo_code", int(out.reward), "code", txn)
+	if not _save():
+		bank = CoinVault.from_dict(was.bank)
+		pro = was.pro
+		pro_coins = was.pro_coins
+		pro_code = was.pro_code
+		receipts = was.receipts
+		redeemed_codes.erase(code)
+		return _redeem_failed("save_failed")
+	state_changed.emit()
+	return out
+
+func _redeem_failed(status: String) -> Dictionary:
+	return {"status": status, "coins": 0, "points": 0, "plus": false, "new_plus": false, "bonus": 0, "reward": 0}
 
 ## A store transaction already credited.
 func seen(txn: String) -> bool:
@@ -140,6 +195,23 @@ func equip_celeb(n: int) -> void:
 	if Game.sandbox:
 		return
 	if looks.equip_celeb(n):
+		vault_changed()
+
+## Buys a POOL ARENA level (any one, in any order: VisualUpgrades.buy_arena), saved as buy_tier.
+func buy_arena(n: int, c: Career = Game.career) -> String:
+	if Game.sandbox:
+		return "NOT IN A TUTORIAL"
+	var why := looks.buy_arena(n, c)
+	if why == "":
+		vault_changed()
+		Game.save_career()
+	return why
+
+## Equips an owned POOL ARENA level (saved at once).
+func equip_arena(n: int) -> void:
+	if Game.sandbox:
+		return
+	if looks.equip_arena(n):
 		vault_changed()
 
 func equip_level(id: String, lv: int) -> void:
@@ -248,6 +320,10 @@ func restore() -> void:
 	if hold_owned:
 		hold_owned = false   # (you asked for them back: the reset's hold is over)
 		_save()
+	if pro_code and not pro:
+		_unlock_pro(false)   # (a redeem code's: no store knows about it)
+		_save()
+		state_changed.emit()
 	if not available():
 		purchase_finished.emit.call_deferred("restore", false, "The store isn't available right now.")
 		return
@@ -318,6 +394,8 @@ func _on_failed(id: String, message: String, canceled: bool) -> void:
 
 func _on_revoked(id: String) -> void:
 	if id == PRO_ID and pro:
+		if pro_code:
+			return   # (a redeem code gave it too: a refunded purchase doesn't take that away)
 		pro = false
 	elif id == TEAMS_ID and all_teams:
 		all_teams = false   # (refunded: back to the schools earned on the Road to Glory)
@@ -342,12 +420,7 @@ func _grant(id: String, why: String, token: String = "") -> void:
 	var p := product(id)
 	match p.get("type", ""):
 		"pro":
-			pro = true
-			# the coins come with a real purchase, once: a restore, a re-announced transaction or
-			# another device's sync never pays them, and it's never asked again after one
-			if why == "purchase" and not pro_coins:
-				bank.credit(PRO_COINS, "pro-coins", "PIXEL POLO +", "entitlement")
-			pro_coins = true
+			_unlock_pro(why == "purchase")
 		"teams":
 			all_teams = true   # (only who you can pick: no achievement, no roster, no rating changes)
 		"pack", "starter", "playoff":
@@ -359,15 +432,29 @@ func _grant(id: String, why: String, token: String = "") -> void:
 				cap_selected = "gold"   # the starter pack's gold trim goes straight on
 			if p.type == "playoff":
 				_apply_playoff()
-	receipts.append({"id": id, "credits": int(p.get("credits", 0)), "why": why, "txn": token, "t": int(Time.get_unix_time_from_system())})
-	if receipts.size() > 50:
-		receipts = receipts.slice(receipts.size() - 50)
+	_add_receipt(id, int(p.get("credits", 0)), why, token)
 	_save()
 	Sfx.play("coins")
 	if id != _inflight and why == "purchase":
 		# arrived in the background (an approved Ask to Buy, a purchase made on another device)
 		Game.toast("%s arrived: %s" % [p.get("title", id), CreditCoin.tag(int(p.get("credits", 0)), true)] if p.has("credits") else "%s unlocked" % p.get("title", id), UI.GOLD)
 	state_changed.emit()
+
+## PIXEL POLO + is on (a purchase, a restore, a redeem code). Its coins come with a purchase or a
+## code, once: a restore, a re-announced transaction or another device's sync never pays them, and
+## it's never asked again after one. Returns the coins paid.
+func _unlock_pro(with_coins: bool) -> int:
+	pro = true
+	var paid := 0
+	if with_coins and not pro_coins and bank.credit(PRO_COINS, "pro-coins", "PIXEL POLO +", "entitlement"):
+		paid = PRO_COINS
+	pro_coins = true
+	return paid
+
+func _add_receipt(id: String, credits: int, why: String, txn: String) -> void:
+	receipts.append({"id": id, "credits": credits, "why": why, "txn": txn, "t": int(Time.get_unix_time_from_system())})
+	if receipts.size() > 50:
+		receipts = receipts.slice(receipts.size() - 50)
 
 ## Everyone healthy.
 func _apply_playoff() -> void:
@@ -439,6 +526,8 @@ func _load() -> void:
 	hold_owned = cf.get_value("s", "hold_owned", false)
 	spin = LuckySpin.from_dict(cf.get_value("s", "spin", {}))
 	learn_done = cf.get_value("s", "learn_done", [])
+	redeemed_codes = cf.get_value("s", "redeemed_codes", [])
+	pro_code = cf.get_value("s", "pro_code", false)
 	# (an older save paid +5 per milestone: learn_claimed milestones)
 	learn_paid = int(cf.get_value("s", "learn_paid", int(cf.get_value("s", "learn_claimed", 0)) * 5))
 	migrate_economy()
@@ -453,9 +542,9 @@ func migrate_economy() -> Dictionary:
 		_save()
 	return out
 
-func _save() -> void:
+func _save() -> bool:
 	if Game.test_mode:
-		return
+		return true
 	var cf := ConfigFile.new()
 	cf.set_value("s", "pro", pro)
 	cf.set_value("s", "pro_coins", pro_coins)
@@ -482,8 +571,10 @@ func _save() -> void:
 	cf.set_value("s", "spin", spin.to_dict())
 	cf.set_value("s", "learn_done", learn_done)
 	cf.set_value("s", "learn_paid", learn_paid)
+	cf.set_value("s", "redeemed_codes", redeemed_codes)
+	cf.set_value("s", "pro_code", pro_code)
 	# write, verify, rename (SafeFile): purchased Polo Points and unlocks are never left half-written
-	SafeFile.save_config(cf, SAVE_PATH)
+	return SafeFile.save_config(cf, SAVE_PATH)
 
 ## RESET EVERYTHING (DEV screen): PRO, ALL 30 TEAMS, the starter / playoff offers, the purchased
 ## Polo Points and every visual upgrade are gone from the game; one-time unlocks stay away until
@@ -501,6 +592,8 @@ func reset_all() -> void:
 	var kept_spin := spin
 	var kept_learn := learn_done
 	var kept_paid := learn_paid
+	var kept_codes := redeemed_codes
+	var kept_pro_code := pro_code
 	reset_for_tests()
 	bank.credited = kept_txns
 	ledger = kept_ledger
@@ -510,6 +603,8 @@ func reset_all() -> void:
 	spin = kept_spin
 	learn_done = kept_learn   # (LEARN WP's rewards are paid once per account, reset or not)
 	learn_paid = kept_paid
+	redeemed_codes = kept_codes   # (used is used; a code's PIXEL POLO + comes back with RESTORE PURCHASES)
+	pro_code = kept_pro_code
 	hold_owned = true
 	_save()
 	state_changed.emit()
@@ -537,3 +632,5 @@ func reset_for_tests() -> void:
 	test_force = -1
 	learn_done = []
 	learn_paid = 0
+	redeemed_codes = []
+	pro_code = false

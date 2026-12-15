@@ -1,6 +1,6 @@
 class_name VisualUpgrades
 extends RefCounted
-## THE VISUAL UPGRADES: five categories, bought with Polo Points. Account-wide: the real one is
+## THE VISUAL UPGRADES: six categories, bought with Polo Points. Account-wide: the real one is
 ## Store.looks (user://store.cfg, never a career save), so every dynasty has them and deleting or
 ## making one changes nothing. Cosmetic only: nothing in the game's rules ever reads this.
 ## Level 1 of each is free and always owned; a tier is bought after the one below it; any owned
@@ -13,6 +13,10 @@ extends RefCounted
 ## GOAL CELEBRATIONS are the exception: four separate celebrations (CELEBS, Level 0 CLASSIC free
 ## and always owned), each bought on its own, in any order, none needing another; any owned one
 ## can be equipped, one at a time (celebs, celeb). The tier functions don't sell them (buy_celeb).
+## POOL ARENA is the other one bought outright (ARENA_*, arenas, arena): Level 0 CLASSIC POOL free and
+## always owned, Levels 1-3 each bought on its own in any order, a level owning every level below it
+## (each a grander venue: ArenaArt), any owned one equipped. Your home pool only. CROWD ATMOSPHERE
+## decides who's in its bleachers, at every level.
 ##
 ## BUILT says how far each category's effects really exist: a tier above it isn't on sale, however
 ## many coins you have, because nobody should pay for something that does nothing.
@@ -31,6 +35,11 @@ const CATS := [
 		["SPARSE CROWD", "A quiet college game: about a quarter of the seats taken, fans in everyday clothes scattered round the stands. Always yours."],
 		["FULL CROWD", "A packed house: nearly every seat taken, half the fans in your school's colours, and a lot more cheering."],
 		["MAXIMUM ATMOSPHERE", "Sold out: a student section bouncing together, waving flags, team banners, a wave round the stands and giant flags.", "MAX ATMOSPHERE"]]},
+	{"id": "arena", "name": "POOL ARENA", "tiers": [
+		["CLASSIC POOL", "An outdoor high school pool: open sky, school banners on a chain-link fence, small metal bleachers, a concrete deck and a little scoreboard. Always yours.", "CLASSIC"],
+		["TEAM POOL", "An indoor natatorium: blue-and-white tiled walls, roof beams and clean lights, bigger wooden bleachers, team banners and a digital scoreboard.", "TEAM POOL"],
+		["COMPETITION ARENA", "A regional tournament venue: spotlights on a bright pool, dark sectioned seating under an upper tier, team flags, tournament banners and a large scoreboard.", "COMPETITION"],
+		["CHAMPIONSHIP ARENA", "The national championship: a packed upper bowl, a center-hung scoreboard, your title banners, camera flashes, gold light and your logo on the pool floor.", "CHAMPIONSHIP"]]},
 	{"id": "broadcast", "name": "BROADCAST PRESENTATION", "tiers": [
 		["CLASSIC BROADCAST", "The scoreboard, clocks, team names and match information."],
 		["GAMEDAY BROADCAST", "Animated logos, better scoreboard transitions and scoring notices."],
@@ -51,7 +60,7 @@ const RETIRED := ["victory", "replay"]
 const THEME_DEFAULT := "classic"      # (a save field from the retired broadcast themes)
 
 ## The highest tier of each category whose effects exist so far.
-const BUILT := {"goal": 4, "crowd": 3, "broadcast": 3, "pregame": 2, "scoreboard": 3}
+const BUILT := {"goal": 4, "crowd": 3, "arena": 4, "broadcast": 3, "pregame": 2, "scoreboard": 3}
 
 ## CROWD ATMOSPHERE went from four levels to three (crowd_v 1): an older save's levels move to
 ## the new ones, owned and worn: 1 SMALL CROWD -> 1 SPARSE, 2 HOME SUPPORT and 3 STUDENT SECTION
@@ -73,6 +82,8 @@ var retired_packs: Array = []   # the packs that were owned and refunded, for th
 var bought: Array = []   # every purchase: {txn, what, n, cur}; older entries (no cur) are Blue Coins
 var celebs: Array = []   # GOAL CELEBRATIONS bought (1-3; Level 0 CLASSIC is always owned, never listed)
 var celeb := CLASSIC     # the one equipped
+var arenas: Array = []   # POOL ARENA levels bought (1-3; Level 0 CLASSIC POOL is always owned, never listed)
+var arena := ARENA_CLASSIC   # the one equipped
 var old_replay := 1      # (not saved) the retired INSTANT REPLAY level an old save had: EconomyMigration's
 
 # ------------------------------------------------------------------ GOAL CELEBRATIONS
@@ -145,6 +156,72 @@ func _convert_old_goal() -> void:
 	unlocked.erase("goal")
 	equipped.erase("goal")
 
+# ------------------------------------------------------------------ POOL ARENA
+const ARENA_CLASSIC := 0
+const ARENA_TEAM := 1
+const ARENA_COMPETITION := 2
+const ARENA_CHAMPIONSHIP := 3
+const ARENA_PRICES := [0, 100, 250, 500]
+
+static func arena_name(n: int) -> String:
+	return String(cat("arena").tiers[clampi(n, 0, ARENA_CHAMPIONSHIP)][0])
+
+static func arena_price(n: int) -> int:
+	return int(ARENA_PRICES[clampi(n, 0, ARENA_CHAMPIONSHIP)])
+
+## Level `n` is owned: Level 0, or that level or any above it bought (a grander arena has
+## everything the ones below it have, so it's never sold to you twice).
+func owns_arena(n: int) -> bool:
+	if n <= ARENA_CLASSIC:
+		return true
+	for m in arenas:
+		if int(m) >= n:
+			return true
+	return false
+
+## The highest level owned (0: only the free CLASSIC POOL).
+func arena_top() -> int:
+	return int(arenas.max()) if not arenas.is_empty() else ARENA_CLASSIC
+
+## The equipped arena level (CLASSIC POOL if what's saved isn't owned).
+func worn_arena() -> int:
+	return arena if owns_arena(arena) else ARENA_CLASSIC
+
+## Why arena level `n` can't be bought ("" if it can): it needs no other level first.
+func arena_block(n: int, c: Career, vault: CoinVault = null) -> String:
+	if n < ARENA_CLASSIC or n > ARENA_CHAMPIONSHIP:
+		return "No such arena."
+	if owns_arena(n):
+		return "ALREADY OWNED"
+	if not Wallet.can_afford_yellow(c, arena_price(n), vault):
+		return "NOT ENOUGH POLO POINTS"
+	return ""
+
+## Buys arena level `n` with Polo Points and equips it, as buy_celeb: the coins and the unlock
+## together, or neither. "" or why not.
+func buy_arena(n: int, c: Career, vault: CoinVault = null) -> String:
+	var why := arena_block(n, c, vault)
+	if why != "":
+		return why
+	var price := arena_price(n)
+	var r := Wallet.spend_yellow(c, price, "ARENA %d" % n, vault)
+	if not bool(r.ok):
+		return "NOT ENOUGH POLO POINTS"
+	if String(r.txn) != "":
+		Wallet.legacy_vault(vault).finish(String(r.txn))
+	bought.append({"txn": String(r.txn), "what": "arena:%d" % n, "n": price, "cur": Wallet.YELLOW})
+	arenas.append(n)
+	arenas.sort()
+	arena = n
+	return ""
+
+## Equips an owned arena level. False if it isn't owned.
+func equip_arena(n: int) -> bool:
+	if n < ARENA_CLASSIC or n > ARENA_CHAMPIONSHIP or not owns_arena(n):
+		return false
+	arena = n
+	return true
+
 static func cat(id: String) -> Dictionary:
 	for c in CATS:
 		if String(c.id) == id:
@@ -160,6 +237,8 @@ static func top(id: String) -> int:
 static func price_of(id: String, n: int) -> int:
 	if id == "goal":
 		return celeb_price(n - 1)   # (GOAL CELEBRATIONS: that celebration's own price, not a step)
+	if id == "arena":
+		return arena_price(n - 1)   # (POOL ARENA: that level's own price, LEVEL 0 at n = 1)
 	if n <= 1:
 		return 0
 	if id == "scoreboard":
@@ -179,12 +258,16 @@ static func category_cost(id: String) -> int:
 func level(id: String) -> int:
 	if id == "goal":
 		return 1 + (int(celebs.max()) if not celebs.is_empty() else 0)
+	if id == "arena":
+		return 1 + arena_top()
 	return clampi(int(unlocked.get(id, 1)), 1, top(id))
 
 ## The level worn (GOAL CELEBRATIONS: the equipped one, 1 CLASSIC .. 4 GOALPOST FIRE BLAST).
 func worn(id: String) -> int:
 	if id == "goal":
 		return worn_celeb() + 1
+	if id == "arena":
+		return worn_arena() + 1
 	return clampi(int(equipped.get(id, level(id))), 1, level(id))
 
 ## The next tier's price (0 at the top).
@@ -195,8 +278,8 @@ func next_price(id: String) -> int:
 func tier_block(id: String, c: Career, vault: CoinVault = null, check_built := true) -> String:
 	if cat(id).is_empty():
 		return "No such upgrade."
-	if id == "goal":
-		return "BOUGHT ONE BY ONE"   # (buy_celeb: no tiers to climb)
+	if id == "goal" or id == "arena":
+		return "BOUGHT ONE BY ONE"   # (buy_celeb, buy_arena: no tiers to climb)
 	if level(id) >= top(id):
 		return "MAX LEVEL UNLOCKED"
 	if check_built and level(id) + 1 > int(BUILT.get(id, 1)):
@@ -228,15 +311,86 @@ func buy_tier(id: String, c: Career, vault: CoinVault = null, check_built := tru
 func equip(id: String, lv: int) -> bool:
 	if id == "goal":
 		return equip_celeb(lv - 1)
+	if id == "arena":
+		return equip_arena(lv - 1)
 	if lv < 1 or lv > level(id):
 		return false
 	equipped[id] = lv
 	return true
 
+# ------------------------------------------------------------------ progress (read only)
+## How many purchases `id` holds in all (its free level never counts): GOAL CELEBRATIONS and POOL
+## ARENA three each, a tiered category one fewer than its levels. Read from CATS, never a number.
+static func buyable_count(id: String) -> int:
+	return maxi(0, top(id) - 1)
+
+## How many of them are owned (POOL ARENA: a level owns every one below it).
+func owned_count(id: String) -> int:
+	if id == "goal":
+		return celebs.size()
+	if id == "arena":
+		return arena_top()
+	return level(id) - 1
+
+## Everything in it owned.
+func maxed(id: String) -> bool:
+	return owned_count(id) >= buyable_count(id)
+
+## Every category's purchases, and how many are owned (the gallery's PROGRAM PRESENTATION line).
+static func total_buyable() -> int:
+	var n := 0
+	for cd in CATS:
+		n += buyable_count(String(cd.id))
+	return n
+
+func total_owned() -> int:
+	var n := 0
+	for cd in CATS:
+		n += owned_count(String(cd.id))
+	return n
+
+## The next thing to buy in `id`, as its page numbers its levels (Tier_n): the cheapest one not
+## owned (GOAL CELEBRATIONS and POOL ARENA cost more up the levels, so the lowest), the next tier
+## for the others. 0 when it's all owned.
+func next_buy(id: String) -> int:
+	if maxed(id):
+		return 0
+	if id == "goal":
+		for n in range(CONFETTI, FIREWORKS + 1):
+			if not owns_celeb(n):
+				return n + 1
+		return 0
+	if id == "arena":
+		return arena_top() + 2
+	return level(id) + 1
+
+## Its price (0 when it's all owned).
+func next_cost(id: String) -> int:
+	var n := next_buy(id)
+	return price_of(id, n) if n > 0 else 0
+
+## Why the next purchase can't be made ("" if it can): the same checks the buying itself makes.
+func next_block(id: String, c: Career, vault: CoinVault = null) -> String:
+	var n := next_buy(id)
+	if n == 0:
+		return "MAX LEVEL UNLOCKED"
+	if id == "goal":
+		return celeb_block(n - 1, c, vault)
+	if id == "arena":
+		return arena_block(n - 1, c, vault)
+	return tier_block(id, c, vault)
+
+## A gallery card's state: MAXED (all owned), AVAILABLE (the next one can be bought right now) or
+## LOCKED (it can't yet: too few Polo Points, or not built). Never AVAILABLE unless buying would work.
+func card_state(id: String, c: Career, vault: CoinVault = null) -> String:
+	if maxed(id):
+		return "MAXED"
+	return "AVAILABLE" if next_block(id, c, vault) == "" else "LOCKED"
+
 func to_dict() -> Dictionary:
 	return {"unlocked": unlocked.duplicate(), "equipped": equipped.duplicate(), "packs": packs.duplicate(),
 		"enabled": enabled.duplicate(), "theme": theme, "retired_packs": retired_packs.duplicate(), "bought": bought.duplicate(true),
-		"celebs": celebs.duplicate(), "celeb": celeb, "celeb_v": CELEB_V, "crowd_v": CROWD_V, "pregame_v": PREGAME_V}
+		"celebs": celebs.duplicate(), "celeb": celeb, "arenas": arenas.duplicate(), "arena": arena, "celeb_v": CELEB_V, "crowd_v": CROWD_V, "pregame_v": PREGAME_V}
 
 static func from_dict(d: Dictionary) -> VisualUpgrades:
 	var v := VisualUpgrades.new()
@@ -275,6 +429,13 @@ static func from_dict(d: Dictionary) -> VisualUpgrades:
 		v.celebs.sort()
 		v.celeb = int(d.get("celeb", CLASSIC))
 	v.celeb = v.worn_celeb()   # (CLASSIC whenever what was worn isn't owned)
+	# POOL ARENA (an older save has none: CLASSIC POOL, owned and worn)
+	for n in d.get("arenas", []):
+		if int(n) >= ARENA_TEAM and int(n) <= ARENA_CHAMPIONSHIP and not v.arenas.has(int(n)):
+			v.arenas.append(int(n))
+	v.arenas.sort()
+	v.arena = int(d.get("arena", ARENA_CLASSIC))
+	v.arena = v.worn_arena()
 	return v
 
 # ------------------------------------------------------------------ the previews' teams

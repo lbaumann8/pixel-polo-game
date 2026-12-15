@@ -252,6 +252,9 @@ func _landed(seg: int) -> void:
 		Sfx.play("levelup")
 	else:
 		Sfx.play("coins")
+	# the win flies from the wheel into the balance (PointsReward; the plate already says how much).
+	# Before spin_shown: the shop's balance is rebuilt with these coins still in the air.
+	PointsReward.play(pp, PointsReward.at(wheel), false)   # (the shared vault's: never listed)
 	Store.spin_shown()
 	_result = {}
 	_refresh()

@@ -139,9 +139,13 @@ func _in_a_match() -> void:
 			for n in range(VisualUpgrades.CONFETTI, VisualUpgrades.FIREWORKS + 1):
 				all = all and Store.buy_celeb(n) == ""   # (Goal Celebrations: each on its own)
 			continue
+		if String(c.id) == "arena":
+			for n in range(VisualUpgrades.ARENA_TEAM, VisualUpgrades.ARENA_CHAMPIONSHIP + 1):
+				all = all and Store.buy_arena(n) == ""   # (Pool Arena: each on its own)
+			continue
 		for i in VisualUpgrades.top(String(c.id)) - 1:
 			all = all and Store.buy_tier(String(c.id)) == ""
-	r.check(total == 1525 and all and Store.vault == 0, "every category can be bought in full: %d Polo Points (no Instant Replay or Starting 7)" % total)
+	r.check(total == 2375 and all and Store.vault == 0, "every category can be bought in full: %d Polo Points (no Instant Replay or Starting 7)" % total)
 	Store.reset_for_tests()
 	Game.goto("title")
 	await _frames(1)

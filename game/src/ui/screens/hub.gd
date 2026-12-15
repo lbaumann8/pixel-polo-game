@@ -72,7 +72,90 @@ func _ready() -> void:
 			HotTutorial.maybe_start()
 
 func on_back() -> void:
+	if is_instance_valid(_pp_popup) and not _pp_popup.is_queued_for_deletion():
+		_close_points()   # (the device's back closes the POLO POINTS popup first)
+		return
 	_back()
+
+# ------------------------------------------------------------------ POLO POINTS (tap the balance)
+## A small information popup over the dimmed page: VAULT BALANCE (Wallet.yellow, the chip's own
+## number) and TOTAL POINTS EARNED (Wallet.earned_total: earned by playing, never bought, never
+## lowered by a spend), then CLOSE. Escape or a controller's back closes it too. Nothing to buy.
+var _pp_popup: Control = null
+const PP_POPUP_W := 170
+
+func open_points() -> Control:
+	if is_instance_valid(_pp_popup) and not _pp_popup.is_queued_for_deletion():
+		return _pp_popup
+	var layer := Game.dialog("POLO POINTS", "", [["CLOSE", Callable(), "normal"]], "info")
+	layer.name = "PointsPopup"
+	var p: Control = layer.find_child("Popup", true, false)
+	var pw := minf(PP_POPUP_W, get_viewport_rect().size.x - 16.0)
+	p.custom_minimum_size.x = pw
+	p.pivot_offset.x = pw / 2.0
+	var col: VBoxContainer = p.get_child(0)
+	# (the title was sized to a full dialog: to this one)
+	var title: Control = col.get_child(0).get_child(0)
+	title.custom_minimum_size.x = pw - 2.0 * UI.POPUP_PAD_H - 10.0
+	# (the dialog's empty body line gives way to the two figures)
+	var empty := col.get_child(1)
+	col.remove_child(empty)
+	empty.queue_free()
+	var rows := UI.vbox(5)
+	rows.name = "PointsRows"
+	rows.add_child(_pp_rule())
+	rows.add_child(_pp_figure("VAULT BALANCE", Wallet.yellow(c), "VaultBalance"))
+	rows.add_child(_pp_figure("TOTAL POINTS EARNED", Wallet.earned_total(c), "PointsEarned"))
+	rows.add_child(_pp_rule())
+	col.add_child(rows)
+	col.move_child(rows, 1)
+	(col.get_child(col.get_child_count() - 1) as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	layer.add_child(_CancelCloses.new(_close_points))
+	_pp_popup = layer
+	return layer
+
+func _close_points() -> void:
+	if is_instance_valid(_pp_popup):
+		Sfx.play("back")
+		_pp_popup.queue_free()
+	_pp_popup = null
+
+## One figure: a coin and its name in light blue, the amount big in gold under it, centred.
+func _pp_figure(title: String, n: int, node_name: String) -> Control:
+	var v := UI.vbox(1)
+	v.name = node_name
+	var head := UI.hbox(3)
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	var coin := TextureRect.new()
+	coin.texture = CreditCoin.texture(8)
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(coin)
+	head.add_child(UI.label(title, 8, UI.ACCENT, "caps"))
+	v.add_child(head)
+	var amt := UI.label(Loc.num(n), 16, UI.GOLD, "big")
+	amt.name = "Amount"
+	amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(amt)
+	return v
+
+## A 1 px gold rule across the popup, on its dark pixel shadow.
+func _pp_rule() -> Control:
+	var r := UI.canvas(0, 2, func(ci):
+		ci.draw_rect(Rect2(0, 0, ci.size.x, 1), Color(UI.GOLD, 0.8))
+		ci.draw_rect(Rect2(0, 1, ci.size.x, 1), UI.SHADOW))
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return r
+
+## Calls `close` on Escape or a controller's back (ui_cancel) while its popup is open.
+class _CancelCloses extends Node:
+	var close: Callable
+	func _init(cb: Callable) -> void:
+		close = cb
+	func _unhandled_input(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			close.call()
 
 func _render() -> void:
 	body.add_child(_top_bar())
@@ -127,8 +210,16 @@ func _top_bar() -> Control:
 	h.add_child(UI.spacer(0, 0, true))
 	if Store.pro:
 		h.add_child(_polo_plus())
-	h.add_child(credits_chip())
-	h.add_child(SeasonBox.new(c.season_years() + ",", c.week_text()))
+	# the balance: tap it for what it is and what you've earned (POLO POINTS); the cart is the way
+	# in to the shop (an icon button, the Settings gear's size and style: no SHOP word)
+	var chip := credits_chip(open_points)
+	chip.tooltip_text = "Polo Points (PP): your vault balance and everything you've earned."
+	h.add_child(chip)
+	var shop := Deck.icon_button("cart", func(): Game.goto("store"), 26, 22, "normal", 2)
+	shop.name = "ShopButton"
+	shop.tooltip_text = "The Polo Points Shop"
+	_light(shop)
+	h.add_child(shop)
 	# one height for the whole row: the Settings button's, border and all. Every button and chip
 	# gets it, and fills it, so their tops and bottoms line up; chip text is centred in it.
 	var bar_h := maxf(TOP_BAR_H, gear.get_combined_minimum_size().y)
@@ -622,13 +713,13 @@ func _week(e: Dictionary) -> Dictionary:
 			d.state = "next"
 	return d
 
-## The season so far, beside the heading: 07 / 16 in the regular season (counted from your
+## The season so far, beside the heading: WEEK 7/16 in the regular season (counted from your
 ## schedule), the round and your record in the playoffs.
 func _progress_text() -> String:
 	var total := Schedule.team_games(c.schedule, c.school).size()
 	if c.week < c.schedule.size() and Schedule.is_playoff(c.schedule[c.week]):
 		return "%s  -  %s" % [c.calendar_text(), c.record_text()]
-	return "%02d / %d" % [mini(Schedule.games_played(c.schedule, c.school) + 1, total), total]
+	return "%s/%d" % [Loc.f("WEEK %d", [mini(Schedule.games_played(c.schedule, c.school) + 1, total)]), total]
 
 ## The heading row: SEASON SCHEDULE (or THE OFF-SEASON) and where you are. inline puts the count
 ## as a small badge right beside the heading; otherwise it sits at the far right.

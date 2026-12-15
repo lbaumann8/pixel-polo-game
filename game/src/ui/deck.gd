@@ -30,6 +30,7 @@ const ICONS := {
 	"help": [".####.", "##..##", "....##", "...##.", "..##..", "..##..", "......", "..##..", "..##.."],
 	"edit": [".....#.", "....###", "...###.", "..###..", ".###...", "#.#....", "##....."],
 	"lock": [".###.", "#...#", "#...#", "#####", "##.##", "##.##", "#####"],
+	"cart": ["##.......", ".#######.", ".#######.", "..######.", "..#####..", "..#......", "..######.", "...#..#.."],
 }
 
 static var _tex := {}
@@ -490,10 +491,11 @@ static func attr_boxes(ci: CanvasItem, r: Rect2, v: float, top: float, o: Dictio
 				ci.draw_rect(Rect2(inner.position.x + x_g, inner.position.y, x_o - x_g, inner.size.y), BOX_INJ)
 		if state in ["green", "red"]:
 			ci.draw_rect(Rect2(inner.position, Vector2(inner.size.x, 1)), Color(1, 1, 1, 0.35))   # a lit top pixel row
-		var burning := float(o.get("fire", 0.0)) > 0.0 and _fire_box(ci, b, i, v, float(o.fire), float(o.get("t", 0.0)))
+		if float(o.get("fire", 0.0)) > 0.0:
+			_fire_box(ci, b, i, v, float(o.fire), float(o.get("t", 0.0)))
 		if state == "buy":
-			# (the next upgrade's "+" stays on top of a Hot Star's fire, navy to read on the flames)
-			buy_plus(ci, inner, BOX_OPEN if burning else BOX_PERM)
+			# (the next upgrade's "+" stays on top of a Hot Star's fire, yellow like the rest)
+			buy_plus(ci, inner, BOX_PERM)
 		if i == int(o.get("flash", -1)):
 			var ft := float(o.get("flash_t", 1.0))
 			if ft < 1.0:

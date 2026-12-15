@@ -11,12 +11,14 @@ extends Control
 ##            combined stat); a bar filling to it (full at the target, never past); and, for a
 ##            challenge with a result too (THE LEARNING EXPERIENCE, a LEGENDARY LEADER), each
 ##            condition ticked or crossed
-##   bottom   REWARD EARNED / PENALTY APPLIED / SPECIAL CHALLENGE COMPLETE!: exactly what was
-##            applied (the result's `applied`: fixed XP, the multiplier he got, or none), and a
-##            HOT STAR gain or loss when there was one
+##   bottom   REWARD EARNED / SPECIAL CHALLENGE COMPLETE!: exactly what was applied (the result's
+##            `applied`: its Polo Points; CHALLENGE MISSED: NO BONUS. An older save's challenge:
+##            fixed XP, the multiplier he got, or none, and a HOT STAR gain or loss)
 ##   CONTINUE (usable at once: a tap anywhere else finishes the animation)
 ## It only REPORTS: everything comes from the settled result (Career.coach_results), written once
 ## by CoachEvents.award_game from his real line. Nothing here grants, takes or decides anything.
+
+const HotBadge := preload("res://src/ui/hot_badge.gd")
 
 signal finished
 signal dismissed(r: Dictionary)   # (each one, as it's closed: the caller marks it shown)
@@ -34,7 +36,9 @@ const BAR_TIME := 0.45
 const T_REWARD := 1.1
 const T_DONE := 1.45
 const PORTRAIT := Vector2i(78, 87)
-const UNITS := {"g": ["GOALS", "GOALS"], "ga": ["GOALS + ASSISTS", "G+A"], "sv": ["SAVES", "SAVES"], "stbl": ["STEALS + BLOCKS", "STL+BLK"]}
+const UNITS := {"g": ["GOALS", "GOALS"], "a": ["ASSISTS", "ASSISTS"], "ga": ["GOALS + ASSISTS", "GOALS + ASSISTS"], "sv": ["SAVES", "SAVES"],
+	"st": ["STEALS", "STEALS"], "bl": ["BLOCKS", "BLOCKS"], "stbl": ["STEALS + BLOCKS", "STEALS + BLOCKS"],
+	"and_ga": ["GOALS + ASSISTS", "GOALS + ASSISTS"], "and_stbl": ["STEALS + BLOCKS", "STEALS + BLOCKS"], "": ["WIN", "WIN"]}
 
 var recs: Array = []
 var i := 0
@@ -127,11 +131,46 @@ func _panel() -> Rect2:
 	return UI.inset_rect(size, 14, 8, 14, 8)   # (clear of the notch / home indicator)
 
 # ------------------------------------------------------------------ the words (static: tested)
-## The objective: "5 GOALS", "8 SAVES", "3 GOALS + ASSISTS".
+## The objective: "SCORE 2 GOALS", "MAKE 8 SAVES", "RECORD 2 GOALS + ASSISTS"; a team's: its own
+## words ("WIN BY 3 OR MORE").
 static func goal_text(r: Dictionary) -> String:
-	return "%d %s" % [int(r.get("n", 0)), String(UNITS.get(String(r.get("stat", "")), ["", ""])[0])]
+	if is_team(r):
+		var lb := String(r.get("label", "WIN NEXT GAME"))
+		return lb if lb != "" else "WIN NEXT GAME"
+	return CoachEvents.target_label(String(r.get("stat", "")), int(r.get("n", 0)))
 
-## His number against it: "4 / 3 G+A".
+## A team challenge's result (the team's, no one player): its logo and the score.
+static func is_team(r: Dictionary) -> bool:
+	return bool(r.get("team_ch", false)) and not r.has("stat")
+
+## What actually happened: "5 GOALS + ASSISTS"; a team's "WON 12-9" / "LOST 9-12".
+static func actual_text(r: Dictionary) -> String:
+	if is_team(r):
+		var sc: Array = r.get("score", [])
+		var w := "WON" if bool(r.get("won", false)) else "LOST"
+		if sc.size() < 2:
+			return w
+		match String(r.get("need", "")):
+			"margin": return "%s %d-%d (BY %d)" % [w, int(sc[0]), int(sc[1]), int(sc[0]) - int(sc[1])]
+			"hold": return "ALLOWED %d (%s %d-%d)" % [int(sc[1]), w, int(sc[0]), int(sc[1])]
+		return "%s %d-%d" % [w, int(sc[0]), int(sc[1])]
+	var parts := parts_text(r)
+	return "%d %s%s" % [int(r.get("have", 0)), String(UNITS.get(String(r.get("stat", "")), ["", ""])[0]), ("  (%s)" % parts) if parts != "" else ""]
+
+## Every reward earned, one each: [[text, "xp" | "hot" | "pp"]] (none for a miss). From what was
+## really paid (`paid`), never what was hoped for.
+static func rewards_of(r: Dictionary) -> Array:
+	if not r.has("paid"):
+		var ap: Dictionary = r.get("applied", {})
+		return [[CoachEvents.pp_words(int(ap.pp)), "pp"]] if String(ap.get("kind", "")) == "pp" else []
+	var pd: Dictionary = r.paid
+	var out := CoachEvents.reward_rows(int(pd.get("xp", 0)), int(pd.get("hot", 0)), int(pd.get("pp", 0)), int(pd.get("max_pp", 0)))
+	if int(pd.get("cap", 0)) > 0 and int(pd.get("max_pp", 0)) <= 0:
+		# (his potential: the XP that didn't fit, said, never turned into anything else)
+		out.append(["%d XP OVER HIS POTENTIAL'S CAP" % int(pd.cap) if int(pd.get("xp", 0)) > 0 else "NO XP: FULLY DEVELOPED", "info"])
+	return out
+
+## His number against it, always ONE count: "4 / 3 GOALS + ASSISTS", "2 / 4 SAVES".
 static func progress_text(r: Dictionary) -> String:
 	return "%d / %d %s" % [int(r.get("have", 0)), int(r.get("n", 0)), String(UNITS.get(String(r.get("stat", "")), ["", ""])[1])]
 
@@ -166,9 +205,18 @@ static func consequence(r: Dictionary) -> Array:
 		"ok": head = "REWARD EARNED"
 	var big := "NORMAL GAME XP"
 	var small := ""
+	if r.has("pp"):
+		# a decision made now: what it paid (every reward: rewards_of), or no bonus (never a penalty)
+		var rows := rewards_of(r)
+		if look(r) != "fail" and not rows.is_empty():
+			return [head if look(r) == "legend" else "REWARDS EARNED", String(rows[0][0]), ""]
+		return ["CHALLENGE MISSED", "NO BONUS", ""]
 	match String(ap.get("kind", "none")):
 		"xp":
-			big = ("+%d XP" % int(ap.xp)) if int(ap.xp) > 0 else "NO XP: FULLY DEVELOPED"
+			if int(ap.get("pp", 0)) > 0:   # (fully developed: the Polo Points paid instead)
+				big = "+%d POLO POINT%s" % [int(ap.pp), "" if int(ap.pp) == 1 else "S"]
+			else:
+				big = ("+%d XP" % int(ap.xp)) if int(ap.xp) > 0 else "NO XP: FULLY DEVELOPED"
 		"mult":
 			big = "%s GAME XP" % CoachEvents.mx(float(ap.mult))
 			small = "%d -> %d XP" % [int(ap.base), int(ap.xp)]
@@ -225,24 +273,33 @@ func _draw() -> void:
 		draw_rect(box.grow(3), Color(edge, k))
 		draw_rect(box.grow(1), Color(NAVY, k))
 		draw_rect(box, Color("081650"))
-		if p != null:
+		var team := is_team(r)
+		if team and c != null:
+			# the team's own logo, its pixels kept: the biggest whole fit, centred in the frame
+			var tex := TeamLogo.art_within(c.team(), Vector2i(PORTRAIT.x - 10, PORTRAIT.y - 10))
+			if tex != null:
+				var tsz := tex.get_size()
+				draw_texture_rect(tex, Rect2((box.position + (box.size - tsz) * 0.5).floor(), tsz), false, Color(1, 1, 1, k))
+		elif p != null:
 			var col: Array = Portrait.colors_ours(p, c.team())
 			draw_texture_rect(Portrait.texture_zoomed(p, col[0], col[1], PORTRAIT), box, false, Color(1, 1, 1, k))
 		var ix := pr.position.x + 22 + PORTRAIT.x + 14
 		var iw := pr.end.x - 22 - ix
 		var name := (("%s %s" % [p.first, p.last]) if p != null else "").to_upper()
+		if team and c != null:
+			name = Colleges.display_name(c.team().name).to_upper()
 		var ns := 16 if Deck.text_w(name, 16, "big") <= iw else 8
 		Deck.text(self, ix, top + 10, Deck.fit(name, iw, ns, "big" if ns == 16 else "caps"), ns, Color(UI.TEXT, k), "big" if ns == 16 else "caps")
-		if p != null:
+		if team:
+			Deck.text(self, ix, top + 24, "TEAM CHALLENGE  -  TEAM: %s" % name, 8, Color(CYAN, k))
+		elif p != null:
 			Deck.text(self, ix, top + 24, "#%d  -  %s" % [p.number, Deck.pos_tag(p)], 8, Color(CYAN, k))
 		# the goal, then what he did, a bar filling to it
 		if t >= T_GOAL:
 			var kg := clampf((t - T_GOAL) / 0.12, 0.0, 1.0)
 			Deck.text(self, ix, top + 38, "GOAL: " + goal_text(r), 8, Color(UI.TEXT, kg))
-			var parts := parts_text(r)
-			Deck.text(self, ix, top + 50, "ACTUAL: %d %s%s" % [int(r.get("have", 0)), String(UNITS.get(String(r.get("stat", "")), ["", ""])[0]),
-				("  (%s)" % parts) if parts != "" else ""], 8, Color(UI.ACCENT, kg))
-		if t >= T_BAR:
+			Deck.text(self, ix, top + 50, Deck.fit(("RESULT: " if team else "ACTUAL: ") + actual_text(r), iw, 8, "caps"), 8, Color(UI.ACCENT, kg))
+		if t >= T_BAR:   # (ONE bar, always: a combined total fills the same bar)
 			var kb := clampf((t - T_BAR) / BAR_TIME, 0.0, 1.0) if motion else 1.0
 			var bar := Rect2(Vector2(ix, top + 58), Vector2(minf(150.0, iw - 70.0), 8))
 			draw_rect(bar.grow(1), UI.BORDER)
@@ -265,7 +322,15 @@ func _draw() -> void:
 		var kr := clampf((t - T_REWARD) / 0.15, 0.0, 1.0)
 		var cq := consequence(r)
 		var by := top + PORTRAIT.y + 10
-		var box := Rect2(Vector2(pr.position.x + 60, by), Vector2(pr.size.x - 120, 44))
+		var rows := rewards_of(r) if r.has("pp") and lk != "fail" else []
+		if not rows.is_empty():
+			_draw_rewards(Rect2(Vector2(pr.position.x + 60, by), Vector2(pr.size.x - 120, REW_HEAD + REW_PITCH * rows.size() + 3)), String(cq[0]), rows, acc, kr)
+		else:
+			_draw_consequence(Rect2(Vector2(pr.position.x + 60, by), Vector2(pr.size.x - 120, 44)), cq, lk, acc, kr)
+	_draw_finish(lk)
+
+func _draw_consequence(box: Rect2, cq: Array, lk: String, acc: Color, kr: float) -> void:
+	if box.size.x > 0.0:
 		draw_rect(box, Color(Deck.NAVY_HEAD, kr))
 		draw_rect(box, Color(acc, kr), false, 1.0)
 		UI.text(self, Vector2(box.position.x, box.position.y + 10), String(cq[0]), 8, Color(acc if lk != "fail" else Color("ff8a80"), kr), "caps", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
@@ -276,6 +341,49 @@ func _draw() -> void:
 			ChallengeArt.words(self, roundf(box.get_center().x - sw * 0.5), box.position.y + 35, String(cq[2]), UI.DIM)
 		elif String(cq[2]) != "":
 			UI.text(self, Vector2(box.position.x, box.position.y + 38), String(cq[2]), 8, Color(UI.DIM, kr), "caps", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+
+const REW_HEAD := 17.0     # the REWARDS EARNED line
+const REW_PITCH := 14.0    # a reward a row
+const XP_COL := Color("4fb3ff")
+
+## REWARDS EARNED: every reward on its own centred row, as the coaching card shows them: XP in the
+## XP bars' blue, the game's burning Hot Star before +10% HEATING UP, Polo Points with the coin.
+func _draw_rewards(box: Rect2, head: String, rows: Array, acc: Color, kr: float) -> void:
+	draw_rect(box, Color(Deck.NAVY_HEAD, kr))
+	draw_rect(box, Color(acc, kr), false, 1.0)
+	UI.text(self, Vector2(box.position.x, box.position.y + 10), head, 8, Color(acc, kr), "caps", HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	var cx := box.get_center().x
+	for j in rows.size():
+		var t := String(rows[j][0])
+		var kind := String(rows[j][1])
+		var ym := roundf(box.position.y + REW_HEAD + REW_PITCH * j + REW_PITCH * 0.5)
+		match kind:
+			"hot":
+				var w := 9.0 + 4.0 + Deck.text_w(t, 16, "big")
+				var x := roundf(cx - w * 0.5)
+				HotBadge.one(self, Vector2(x, ym - 5.0))
+				Deck.text(self, x + 13.0, ym, t, 16, Color(GREEN, kr), "big")
+			"max":
+				# MAX XP (+3 POLO POINTS): the words in the XP blue, the Polo Points in gold
+				var cut := t.find(" (")
+				var lead := t.substr(0, cut) if cut >= 0 else t
+				var tail := (t.substr(cut) if cut >= 0 else "")
+				var hw := Deck.text_w(lead, 16, "big")
+				var tw := Deck.text_w(tail, 16, "big")
+				var mx := roundf(cx - (hw + tw) * 0.5)
+				Deck.text(self, mx, ym, lead, 16, Color(XP_COL, kr), "big")
+				Deck.text(self, mx + hw, ym, tail, 16, Color(UI.GOLD, kr), "big")
+			"pp":
+				var pt := t + "{coin}"
+				CreditCoin.draw_text(self, roundf(cx - CreditCoin.text_w(pt, 16, "big") * 0.5), ym, pt, 16, Color(GREEN, kr), "big")
+			"info":
+				Deck.text(self, roundf(cx - Deck.text_w(t, 8, "caps") * 0.5), ym, t, 8, Color(UI.DIM, kr))
+			_:
+				Deck.text(self, roundf(cx - Deck.text_w(t, 16, "big") * 0.5), ym, t, 16, Color(XP_COL, kr), "big")
+
+func _draw_finish(lk: String) -> void:
+	var pr := _panel()
+	var cx := pr.get_center().x
 	# sparkles for a success (more for a legend), a shine across the verdict
 	if lk != "fail" and t >= done_at() - 0.2 and motion:
 		var n := 10 if lk == "legend" else 5

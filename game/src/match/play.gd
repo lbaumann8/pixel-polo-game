@@ -300,6 +300,14 @@ var zone_ball: Swimmer = null    # ...the man it's playing as having the ball...
 var zone_primary: Swimmer = null # ...and the defender stepped out on him
 var loose_t := 0.0
 var loose_skip := 0.0        # nobody can gather the loose ball before this (a deflection)
+## A pass that came down untouched just past its man (outside CATCH_R) and is lying there for him:
+## gathered within GATHER_T it's shown as a catch (the give, the ball easing in, the screen's catch
+## feel), never a scramble. Presentation only: it's still a pick-up for the play (no catch and
+## shoot, no catch foul, no assist), exactly as before.
+const GATHER_T := 0.6
+var soft_land := false
+## The receiver's hands come up to meet a pass over the last REACH_TIME of its flight (Swimmer.reach: art only).
+const REACH_TIME := 0.2
 var frame_rebound := false   # the loose ball came off the post or the bar (_center_rebound_foul)
 var over := false
 var result: Dictionary = {}
@@ -835,22 +843,31 @@ func shoot_at(target: Vector2, power: float) -> String:
 func _hand(s: Swimmer) -> Vector2:
 	return s.pos + Vector2(0.2 * s.facing, -0.05)
 
-## The ball goes where the man with it has it (held_at), every frame.
+## The ball goes where the man with it has it (held_at), every frame; it's drawn in his hands at
+## the swimmers' size (held_look: art only).
 func _hold_ball() -> void:
 	if holder != null:
-		ball.put(held_at(holder))
+		ball.put(held_at(holder), held_look(holder))
 
 ## Where the ball is in `s`'s hands (x, y, height). Down, it sits on the water in front of his
 ## head; up, it's overhead in his hand: a lefty's left, behind his head where his art has it
 ## (PoolArt.arm_px; LEFT_HAND_X). A keeper in a dive, or getting back up from one, has it where
 ## his art has his hands (KeeperDive.held).
+## `art`: where it's drawn (held_look); else the play's own.
 const LEFT_HAND_X := -0.17
-static func held_at(s: Swimmer) -> Vector3:
+static func held_at(s: Swimmer, art: bool = false) -> Vector3:
 	var up := LEFT_HAND_X if s.player != null and s.player.is_lefty() and not s.keeper else 0.2
-	var rest := Vector3(lerpf(0.35, up, s.arm), -0.05, lerpf(0.02, 0.9, s.arm))
+	var k := PoolArt.PLAYER_SCALE if art else 1.0
+	var rest := Vector3(lerpf(0.35, up, s.arm) * k, -0.05, lerpf(0.02, 0.9, s.arm) * k)
 	if s.keeper and s.pose != null and not s.pose.done():
-		rest = s.pose.held(rest)
+		rest = s.pose.held(rest, art)
 	return Vector3(s.pos.x + rest.x * s.facing, s.pos.y + rest.y, rest.z)
+
+## Where the ball is DRAWN in `s`'s hands: held_at's hands at the swimmers' size
+## (PoolArt.PLAYER_SCALE), where his smaller art has them. Art only (Ball.look_off): the play's
+## ball is held_at's.
+static func held_look(s: Swimmer) -> Vector3:
+	return held_at(s, true)
 
 ## The ball goes up as fast as his release (Attributes.release_mult: SHOOTING), and down again.
 func _ease_arm(dt: float) -> void:
@@ -1180,6 +1197,8 @@ func _fly_pass(dt: float) -> void:
 	ball.pos = ball.from.lerp(ball.to, u)
 	# a dry pass is caught above the head, so it lands high
 	ball.z = pass_z(u, ball.peak)
+	if ball.receiver != null:
+		ball.receiver.reach = clampf(1.0 - (1.0 - u) * ball.dur / REACH_TIME, 0.0, 1.0)
 	# the first pass in to the centre, through his man: it gets to his hand and goes no further
 	if not first_entry.is_empty() and u >= float(first_entry.u):
 		_first_entry_hit()
@@ -1230,6 +1249,7 @@ func _fly_pass(dt: float) -> void:
 			_catch(catcher, true)
 		elif not _keeper_claims():
 			_go_loose(Vector2.ZERO)
+			soft_land = ball.receiver != null and attackers.has(ball.receiver)
 
 ## A pass's height `u` of the way along a flight that loops `peak` (the flight, the pick-offs and
 ## pass_risk share it): a dry pass is caught above the head, so it lands high.
@@ -1709,6 +1729,7 @@ func _resolve_shot() -> void:
 
 func _go_loose(drift: Vector2, skip: float = 0.0) -> void:
 	frame_rebound = false
+	soft_land = false
 	ball.passer = null
 	ball.state = Ball.State.LOOSE
 	ball.z = 0.0
@@ -1745,7 +1766,7 @@ func _loose(dt: float) -> void:
 	frame_rebound = false   # (one rebound, one gather: whoever it is)
 	if best.side == Swimmer.Side.US:
 		events.append({"k": "recover"})
-		_catch(best, false)
+		_catch(best, false, soft_land and loose_t < GATHER_T)
 		if off_frame and best.tag == "C":
 			_center_rebound_foul(best)
 	elif ball.tipped_by != null and not best.keeper:
@@ -1765,9 +1786,15 @@ func _center_rebound_foul(c: Swimmer) -> void:
 	events.append({"k": "center_rebound", "by": d.player})
 	_ordinary_foul(c, d, false)
 
-func _catch(s: Swimmer, from_pass: bool) -> void:
+## `gather`: a pass that came down just past him, taken up off the water (soft_land): it looks and
+## sounds like the catch it nearly was, but for the play it's a pick-up (`from_pass` false).
+func _catch(s: Swimmer, from_pass: bool, gather := false) -> void:
+	soft_land = false
+	if from_pass or gather:
+		ball.secure()   # (drawing only: from where it met him it eases into his hands, Ball.put)
+		s.caught = Swimmer.CATCH_GIVE
 	give_ball(s)
-	events.append({"k": "catch", "tag": s.tag, "f": formation, "pass": from_pass})
+	events.append({"k": "catch", "tag": s.tag, "f": formation, "pass": from_pass, "gather": gather})
 	if from_pass:
 		catch_t = 0.0
 	if from_pass and kind != Kind.PENALTY:

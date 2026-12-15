@@ -201,7 +201,7 @@ func _process(dt: float) -> void:
 func _held(dt: float) -> void:
 	t += dt
 	view.fit(get_viewport_rect().size)
-	view.cine = view.base_xform() * mcam.xform()
+	view.push = view.base_xform() * mcam.xform()
 	_zoom_detail()
 	if flow.phase != last_phase or flow.play != last_play:
 		_enter_phase()
@@ -594,9 +594,9 @@ func _draw_marks(ci: Control) -> void:
 		match String(m.k):
 			"ring":
 				var s: Swimmer = m.s
-				PoolArt.draw_ellipse_ring(ci, view.to_screen(s.pos) + Vector2(0, 3), 13, 5, Color(col, pulse), 2)
+				PoolArt.draw_ellipse_ring(ci, view.to_screen(s.pos) + Vector2(0, PoolArt.ps(3)), PoolArt.ps(13), PoolArt.ps(5), Color(col, pulse), 2)
 				if m.has("label"):
-					labels.append([view.to_screen(s.pos) + Vector2(0, -22), String(m.label), col])
+					labels.append([view.to_screen(s.pos) + Vector2(0, PoolArt.ps(-22)), String(m.label), col])
 			"label":
 				var s2: Swimmer = m.s
 				labels.append([view.to_screen(s2.pos) + Vector2(0, -20), String(m.text), col])
@@ -625,11 +625,23 @@ func _draw_marks(ci: Control) -> void:
 				if m.has("label"):
 					labels.append([c + Vector2(0, -12), String(m.label), col])
 			"goal":
-				var zr := _zone_rect(int(m.side))
+				# the whole tap zone, exactly as KeeperDive.zone_at reads it: the goal opening, or
+				# the top left / bottom right of the screen; the label in the corner it's named for
+				var side := int(m.side)
+				var zrs := _zone_rects(side)
 				ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-				ci.draw_rect(zr, Color(col, 0.22 * pulse + 0.1))
-				ci.draw_rect(zr, Color(col, pulse), false, 2.0)
-				labels.append([Vector2(zr.end.x + 26, zr.get_center().y - 4), String(m.get("label", "")), col, true])
+				for zr: Rect2 in zrs:
+					ci.draw_rect(zr, Color(col, 0.16 * pulse + 0.08))
+					ci.draw_rect(zr, Color(col, pulse), false, 2.0)
+				if not zrs.is_empty():
+					var z0: Rect2 = zrs[0]
+					var tw := UI.text_width(String(m.get("label", "")), 8, "caps") + 6
+					var at := Vector2(z0.end.x + tw * 0.5 + 6, z0.get_center().y - 4)   # CENTRE: beside the goal
+					if side == KeeperDive.LEFT:
+						at = Vector2(z0.position.x + tw * 0.5 + 8, z0.position.y + 12)
+					elif side == KeeperDive.RIGHT:
+						at = Vector2(z0.end.x - tw * 0.5 - 8, z0.end.y - 14)
+					labels.append([at, String(m.get("label", "")), col, true])
 				ci.draw_set_transform_matrix(view.cine)
 			"aim":
 				var p0 := view.to_screen(Vector2(Geo.GOAL_X, float(m.y0)), 0.5)
@@ -650,15 +662,18 @@ func _draw_marks(ci: Control) -> void:
 		ci.draw_rect(r, Color(0.02, 0.04, 0.1, 0.8))
 		UI.text(ci, Vector2(r.position.x, r.position.y + 9), txt, 8, l[2], "caps", HORIZONTAL_ALIGNMENT_CENTER, tw)
 
-## A third of your goal's tap area on screen (KeeperDive.zone_for's split), your goal on the left.
-func _zone_rect(side: int) -> Rect2:
-	var z := KeeperDive.ZONE
-	var spans := {KeeperDive.LEFT: [Geo.GOAL_Y - Geo.GOAL_HALF - 0.5, Geo.GOAL_Y - z], KeeperDive.CENTRE: [Geo.GOAL_Y - z, Geo.GOAL_Y + z],
-		KeeperDive.RIGHT: [Geo.GOAL_Y + z, Geo.GOAL_Y + Geo.GOAL_HALF + 0.5]}
-	var sp: Array = spans.get(side, spans[KeeperDive.CENTRE])
-	var a := view.cine * view.to_screen(Vector2(Geo.GOAL_X, float(sp[0])), KeeperDive.BALL_Z)
-	var b := view.cine * view.to_screen(Vector2(Geo.GOAL_X, float(sp[1])), KeeperDive.BALL_Z)
-	return Rect2(minf(a.x, b.x) - 12, minf(a.y, b.y), 24, maxf(4.0, absf(b.y - a.y)))
+## One of your keeper's tap zones on the screen (KeeperDive.zone_rects: what a tap there does),
+## below the lesson's bar (a tap up there never reaches the game), inset a pixel so the outlines
+## of LEFT and RIGHT never touch.
+func _zone_rects(side: int) -> Array:
+	var out: Array = []
+	var size := get_viewport_rect().size
+	var room := Rect2(0.0, _bar_h(), size.x, size.y - _bar_h())
+	for r: Rect2 in KeeperDive.zone_rects(view).get(side, []):
+		var s := Rect2(view.cine * r.position, view.cine.basis_xform(r.size)).abs().intersection(room).grow(-1.0)
+		if s.size.x > 2.0 and s.size.y > 2.0:
+			out.append(s)
+	return out
 
 func _arrow(ci: CanvasItem, a: Vector2, b: Vector2, col: Color) -> void:
 	if a.distance_to(b) < 4.0:

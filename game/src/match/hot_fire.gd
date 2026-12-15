@@ -47,7 +47,7 @@ const FLICKER_FPS := 12.0     # the shot's flames change shape this often: an ar
 ## his waterline), a dotted gold line with RUNS bright runs going round it, and SPARKS tiny
 ## flashes on its edge that come and go (on for SPARK_ON of each SPARK_CYCLE), each with a pixel
 ## jumping out from the ring, like a crackle of electricity.
-const RING_R := Vector2(12, 4)
+const RING_R := Vector2(9, 3)   # (round him at the swimmers' size: PoolArt.draw_ring's)
 const RING_C := Vector2(0, 2)
 const RUN_TIME := 1.4         # s for a bright run to go once round
 const RUN_LEN := 3            # pixels in a run

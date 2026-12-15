@@ -236,8 +236,8 @@ func focus() -> Vector2:
 
 func zoom() -> float:
 	if not active() or stage == Stage.TRANSITION or t < IMPACT_AT * 0.5:
-		return 1.0
-	return BIG_ZOOM if big() else ZOOM
+		return PoolView.PLAY_ZOOM
+	return PoolView.PLAY_ZOOM * (BIG_ZOOM if big() else ZOOM)   # (a push in from the game's own view)
 
 # ------------------------------------------------------------------ the board
 ## For Hud.scoreboard: once SCOREBOARD's on, the scorer's side one up, pulsing.
@@ -254,7 +254,7 @@ func draw_world(ci: CanvasItem, v: PoolView) -> void:
 	if t >= 0.0 and t < SPRAY:
 		var u := t / SPRAY
 		var p := v.to_screen(mouth, 0.2)
-		var away := -1.0 if v.to_screen(mouth).x > v.width * 0.5 else 1.0   # back out of the goal, on screen
+		var away := -1.0 if v.to_screen(mouth).x > v.draw_size().x * 0.5 else 1.0   # back out of the goal, on screen
 		for i in 7:
 			var dx := (6.0 + 9.0 * (i % 4)) * away * (1.0 if i % 2 == 0 else 0.55)
 			var dy := 26.0 + 8.0 * (i % 3)

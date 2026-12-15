@@ -85,34 +85,51 @@ static func under(ci: CanvasItem, at: Vector2, cur: float, pot: float, state: St
 	var very := state == PlayerForm.VERY_HOT
 	var n := frame(t)
 	for i: int in red_places(cur, pot, state):
-		var o := at + Vector2(Deck.star_x(i), 0)
-		var fr := (n + i) % FRAMES   # (neighbours flicker out of step)
-		var top := _top_of(very)
-		# the tongues, rising off the fire's top edge
-		var hs: Array = TONGUES[fr]
-		for c in hs.size():
-			var h := int(hs[c]) if very else mini(int(hs[c]) - 1, TONGUE_HOT)
-			var x := c - 2
-			if h <= 0 or not top.has(x):
-				continue
-			var y0: int = top[x]
-			for k in h:
-				var col := FLAME_R if k == 0 else (FLAME_D if k < h - 1 or h < 3 else FLAME_DARK)
-				ci.draw_rect(Rect2(o.x + x, o.y + y0 - 1 - k, 1, 1), col)
-		if very:
-			for p: Vector2i in _ring(1.5):
-				ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_R if p.y < 6 else FLAME_D)
-		for p: Vector2i in _ring(1):
-			ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_Y)
+		_under_at(ci, at + Vector2(Deck.star_x(i), 0), very, (n + i) % FRAMES)   # (neighbours flicker out of step)
 
 ## After the stars: a hot core glowing inside each red star.
 static func over(ci: CanvasItem, at: Vector2, cur: float, pot: float, state: String) -> void:
 	var very := state == PlayerForm.VERY_HOT
 	for i: int in red_places(cur, pot, state):
-		var o := at + Vector2(Deck.star_x(i), 0)
-		for p: Vector2i in (CORE if very else CORE_HOT):
-			ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_Y if p == Vector2i(4, 4) or not very else FLAME_R)
-		ci.draw_rect(Rect2(o.x + 4, o.y + 4, 1, 1), FLAME_W)
+		_over_at(ci, at + Vector2(Deck.star_x(i), 0), very)
+
+## ONE flaming star on its own, top left at `at` (the star's 9 x 9; the fire rises above it): the
+## same halo, tongues, red star and core a roster card's red star burns with. The Hot Star icon
+## wherever one stands alone (the progression card's back, the unlock's slam): draw it under a
+## whole-number scale (draw_set_transform) for a bigger one, never a new picture. `very`: VERY
+## HOT's bigger fire. `t`: the flicker's clock (-1: the game's own, still with Reduce Motion).
+static func one(ci: CanvasItem, at: Vector2, very: bool = false, t: float = -1.0) -> void:
+	_under_at(ci, at, very, frame(t))
+	Deck.star_place(ci, at, {"gold": 0.0, "form": 1.0, "form_col": PlayerForm.FIRE_RED, "pot": 1.0})
+	_over_at(ci, at, very)
+
+## How far one()'s fire reaches above and beside the star (px, unscaled): {up, side}.
+static func one_reach(very: bool = false) -> Dictionary:
+	return {"up": 2 + (3 if very else TONGUE_HOT), "side": 2 if very else 1}
+
+static func _under_at(ci: CanvasItem, o: Vector2, very: bool, fr: int) -> void:
+	var top := _top_of(very)
+	# the tongues, rising off the fire's top edge
+	var hs: Array = TONGUES[fr]
+	for c in hs.size():
+		var h := int(hs[c]) if very else mini(int(hs[c]) - 1, TONGUE_HOT)
+		var x := c - 2
+		if h <= 0 or not top.has(x):
+			continue
+		var y0: int = top[x]
+		for k in h:
+			var col := FLAME_R if k == 0 else (FLAME_D if k < h - 1 or h < 3 else FLAME_DARK)
+			ci.draw_rect(Rect2(o.x + x, o.y + y0 - 1 - k, 1, 1), col)
+	if very:
+		for p: Vector2i in _ring(1.5):
+			ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_R if p.y < 6 else FLAME_D)
+	for p: Vector2i in _ring(1):
+		ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_Y)
+
+static func _over_at(ci: CanvasItem, o: Vector2, very: bool) -> void:
+	for p: Vector2i in (CORE if very else CORE_HOT):
+		ci.draw_rect(Rect2(o.x + p.x, o.y + p.y, 1, 1), FLAME_Y if p == Vector2i(4, 4) or not very else FLAME_R)
+	ci.draw_rect(Rect2(o.x + 4, o.y + 4, 1, 1), FLAME_W)
 
 ## The pixels round the star (Deck.STAR) out to ring `d`: 1 the halo hugging it (8 neighbours),
 ## 1.5 VERY HOT's orange ring outside that on the top and sides (4 neighbours), 2 one more.

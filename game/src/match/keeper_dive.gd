@@ -1,7 +1,7 @@
 class_name KeeperDive
 extends RefCounted
-## One dive by your keeper: you tap the LEFT, CENTRE or RIGHT of the goal and he explodes that
-## way. Pure logic in pool metres and seconds: KeeperDuel asks it whether the ball is in his hands
+## One dive by your keeper: you tap the goal mouth (CENTRE: the block), the top left of the screen
+## (LEFT) or the bottom right (RIGHT) and he explodes that way (zone_at). Pure logic in pool metres and seconds: KeeperDuel asks it whether the ball is in his hands
 ## as it crosses the line, and PoolArt draws exactly the same body and arm, so a save is never
 ## further than what you can see.
 ##
@@ -59,8 +59,19 @@ const RECOVERY := 0.22
 const ARM_START := 0.3        # the leading arm is already this much of the way out as he rises
 const TRAIL_R := 0.2          # the side he dived away from: only his body, this far
 const CENTRE_REACH := 0.85    # a block covers this much of a dive's arm, either side of him
-const ZONE := Geo.GOAL_HALF / 3.0   # the middle third of the mouth is CENTRE
+const ZONE := Geo.GOAL_HALF / 3.0   # the middle third of the mouth is CENTRE (zone_for: the bots' read)
 const BALL_Z := 0.6           # taps are read at the height shots cross the line
+## YOUR TAP ZONES (zone_at), in the world layer's screen pixels, off the goal as it's drawn, so
+## they're the same on every screen size and zoom. CENTRE is the goal opening between the posts
+## (crossbar to water, as drawn): from behind the line out into the pool CENTRE_DEPTH of the screen's width (never less than
+## CENTRE_MIN_W px), never shorter than CENTRE_MIN_H px (a thumb-sized target however far out the
+## camera is). Everything else is a dive, split level with the middle of the goal: above it (the
+## top left) LEFT, below it (the bottom right) RIGHT. One tap is one zone: they never overlap.
+const CENTRE_DEPTH := 0.16
+const CENTRE_MIN_W := 64.0
+const CENTRE_MIN_H := 40.0
+const BAR_Z := 0.9            # the crossbar's height (PoolArt draws the posts up to it)
+const CENTRE_BACK := 1000.0   # behind the goal line: the box runs off the edge of the screen
 
 var side := CENTRE
 var t := 0.0                  # seconds since the tap
@@ -72,6 +83,7 @@ var window := Attributes.WINDOW_AT_5   # how long he holds full stretch (LEG STR
 var reach_k := 1.0            # the shot's height (KeeperDuel.height_k): a low one is harder to get a hand to
 var hit_y := NAN              # the save: where the ball met his hand...
 var hit_t := -1.0             # ...and how long ago (-1: no save)
+var save_pop := false         # your keeper kept it out (KeeperDuel): SAVE! by him (PoolArt)
 var push := 1.0               # LEG STRENGTH's push (Attributes.leg_reach): a panic's claw back
 var rise := 1.0               # his rise takes this many times EXTEND (the AI keeper in live play: KeeperAI.RISE)
 var anticipated := false      # he set off before he'd seen the ball go (KeeperAI's anticipation)
@@ -151,12 +163,54 @@ static func zone_for(y: float) -> int:
 		return RIGHT
 	return CENTRE
 
-## The zone for a tap at screen height `screen_y`, read across the goal at the height a shot
-## crosses it (where you see the ball).
-static func zone_at_screen(v: PoolView, screen_y: float) -> int:
-	screen_y = v.unzoom(Vector2(v.width * 0.5, screen_y)).y   # (through the 6 on 5 push in, if it's on)
-	var y := (screen_y + BALL_Z * v.sz() - PoolView.HUD_H) / v.sy() + v.cam.y
-	return zone_for(y)
+## The goal opening as a tap target (world layer px: the CENTRE zone), and which way the pool
+## runs from the goal line on screen (+1: the goal's on the left, as when you defend).
+static func centre_box(v: PoolView) -> Rect2:
+	# the opening as it's drawn (PoolArt's goal): the far post's top down to the near post's foot
+	var top := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y - Geo.GOAL_HALF), BAR_Z)
+	var bot := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y + Geo.GOAL_HALF))
+	var inward := _inward(v)
+	var h := maxf(absf(bot.y - top.y), CENTRE_MIN_H)
+	var mid := (top.y + bot.y) * 0.5
+	var depth := maxf(CENTRE_MIN_W, v.draw_size().x * CENTRE_DEPTH)
+	var x0 := top.x - CENTRE_BACK if inward > 0.0 else top.x - depth
+	return Rect2(x0, mid - h * 0.5, depth + CENTRE_BACK, h)
+
+static func _inward(v: PoolView) -> float:
+	var line := v.to_screen(Vector2(Geo.GOAL_X, Geo.GOAL_Y)).x
+	return 1.0 if v.to_screen(Vector2(Geo.GOAL_X - 1.0, Geo.GOAL_Y)).x >= line else -1.0
+
+## Your tap (mouse or finger, actual screen pixels: back through the 6 on 5 push in and the
+## tall-screen zoom) as a dive: inside the goal opening CENTRE (the block), otherwise LEFT above
+## the middle of the goal (the top left of the screen) or RIGHT below it (the bottom right). Read
+## from the player's view of the screen, whichever way the keeper faces.
+static func zone_at(v: PoolView, pos: Vector2) -> int:
+	var p := v.unzoom(pos)
+	var box := centre_box(v)
+	if box.has_point(p):
+		return CENTRE
+	return LEFT if p.y < box.get_center().y else RIGHT
+
+## Each zone's area on the screen (world layer px, clipped to the view): what zone_at reads,
+## as rectangles to light (the lesson's TAP HERE). LEFT and RIGHT: the band past the box's top or
+## bottom edge, and the strip beside the box out to the far side of the screen.
+static func zone_rects(v: PoolView) -> Dictionary:
+	var box := centre_box(v)
+	var ds := v.draw_size()
+	var view := Rect2(0.0, v.pool_top(), ds.x, ds.y - v.pool_top())
+	var mid := box.get_center().y
+	var sx0 := box.end.x if _inward(v) > 0.0 else 0.0
+	var sx1 := ds.x if _inward(v) > 0.0 else box.position.x
+	var out := {
+		CENTRE: [box.intersection(view)],
+		LEFT: [Rect2(0.0, view.position.y, ds.x, box.position.y - view.position.y).intersection(view),
+			Rect2(sx0, box.position.y, sx1 - sx0, mid - box.position.y).intersection(view)],
+		RIGHT: [Rect2(0.0, box.end.y, ds.x, view.end.y - box.end.y).intersection(view),
+			Rect2(sx0, mid, sx1 - sx0, box.end.y - mid).intersection(view)],
+	}
+	for k in out:
+		out[k] = (out[k] as Array).filter(func(r): return (r as Rect2).size.x > 0.5 and (r as Rect2).size.y > 0.5)
+	return out
 
 func advance(dt: float) -> void:
 	t += dt
@@ -431,16 +485,19 @@ func hit(y: float) -> void:
 const TUCK := Vector3(0.3, 0.0, 0.1)
 const RISE_FROM := 0.5
 
-func held(rest: Vector3) -> Vector3:
+## `art`: where it's DRAWN (Play.held_look: his art at the swimmers' size), not the play's.
+func held(rest: Vector3, art: bool = false) -> Vector3:
+	var k := PoolArt.PLAYER_SCALE if art else 1.0
+	var tk := Vector3(TUCK.x * k, TUCK.y, TUCK.z * k)
 	match phase():
 		Phase.FALL:
 			var u := clampf((t - fall_at()) / FALL, 0.0, 1.0)
-			return _hand().lerp(TUCK, u * u * (3.0 - 2.0 * u))
+			return _hand(art).lerp(tk, u * u * (3.0 - 2.0 * u))
 		Phase.RECOVER:
-			return TUCK.lerp(rest, hold_rise())
+			return tk.lerp(rest, hold_rise())
 		Phase.READY:
 			return rest
-	return _hand()
+	return _hand(art)
 
 ## A caught ball coming back up with him: 0 on the water in front of him (TUCK) .. 1 up in his hand
 ## (`rest`), over the last of RECOVER (PoolArt draws the hand under it).
@@ -450,12 +507,16 @@ func hold_rise() -> float:
 	var u := clampf(((t - down_at()) / RECOVERY - RISE_FROM) / (1.0 - RISE_FROM), 0.0, 1.0)
 	return u * u * (3.0 - 2.0 * u)
 
-## His hand as the art draws it, in metres: a lunge's leading hand at the edge of his reach, BALL_Z
+## His hand as the art draws it, in metres. `art`: exactly where it's drawn (its pixels at the
+## swimmers' size, PoolArt.PLAYER_SCALE, in the game view's pixels per metre); else the play's own
+## reckoning of it. His reach and BALL_Z are the play's either way.: a lunge's leading hand at the edge of his reach, BALL_Z
 ## up; a block's two hands over his head (the ball between them); a panic's hand flung back.
-func _hand() -> Vector3:
+func _hand(art: bool = false) -> Vector3:
 	var e := ext()
+	var mx := PoolView.SX * PoolView.PLAY_ZOOM / PoolArt.PLAYER_SCALE if art else PoolView.SX   # (art px per metre)
+	var mz := PoolView.SZ * PoolView.PLAY_ZOOM / PoolArt.PLAYER_SCALE if art else PoolView.SZ
 	if turned() and t >= turn_t:
-		return Vector3(10.0 / PoolView.SX, turn_dir() * reach(), BALL_Z - (2.0 + 2.0 * turn_c) / PoolView.SZ)
+		return Vector3(10.0 / mx, turn_dir() * reach(), BALL_Z - (2.0 + 2.0 * turn_c) / mz)
 	if side == CENTRE:
-		return Vector3(0.0, 0.0, (16.0 + 12.0 * e) / PoolView.SZ)
-	return Vector3((3.0 + (2.0 if side < 0 else 7.0) * e) / PoolView.SX, float(side) * reach(), BALL_Z)
+		return Vector3(0.0, 0.0, (16.0 + 12.0 * e) / mz)
+	return Vector3((3.0 + (2.0 if side < 0 else 7.0) * e) / mx, float(side) * reach(), BALL_Z)

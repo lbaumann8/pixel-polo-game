@@ -328,6 +328,10 @@ func _player_card(p: PoloPlayer, ids: Array) -> Button:
 	card.gui_input.connect(_card_input.bind(pid))
 	fxs[pid] = fx
 	cards[pid] = card
+	if DevArt.is_dev(p):
+		# THE DEV RECRUIT GLITCH: ambient sparks always, a strong pulse every 2-4 s (his own phase)
+		card.name = "Player_%d" % pid   # (named for its glitch; the board renames it by its place)
+		DevGlitch.attach(self, card, {"seed": hash([p.dev_recruit, "roster"]), "pulse": true})
 	return card
 
 ## Scouting: the team, in the two places either side of his keeper (empty in every lineup): left,
@@ -806,27 +810,22 @@ func _paint_card(ci: CanvasItem, mode: String, p: PoloPlayer, fx: StarFx) -> voi
 ## doesn't apply to him left off (cap number, injury, XP bar, form). `current`: the Roster
 ## screen's card, only his current stars (no hollow POTENTIAL, no MAX). `scouting`: another
 ## program's player (Scout Opponent): no XP bar either.
+## `xp` (0..1): the XP strip at this fill instead of his own (the progression card's count-up).
 static func paint_card(ci: CanvasItem, p: PoloPlayer, team: PoloTeam, fx: StarFx, state: String, edge: Color, bench: bool = false,
-		recruit: bool = false, current: bool = false, scouting: bool = false) -> void:
+		recruit: bool = false, current: bool = false, scouting: bool = false, xp: float = -1.0) -> void:
 	var w := CARD.x
 	var h := CARD.y
-	var gk := p.is_keeper() and not bench
-	var top := SUB_TOP if bench else GK_TOP if gk else TOP_BG
-	var info := SUB_INFO if bench else GK_INFO if gk else INFO_BG
+	var panels := card_panels(p, bench, recruit)
+	var top: Color = panels[0]
+	var info: Color = panels[1]
 	var is_dev := DevArt.is_dev(p)   # a DEV RECRUIT: the light-blue card (DevArt), same layout
-	if is_dev:
-		top = DevArt.ICE_DEEP.darkened(0.15) if bench else DevArt.ICE_DEEP
-		info = DevArt.ICE_SHADE if bench else DevArt.ICE
-		if edge == UI.TEXT:
-			edge = DevArt.EDGE
+	if is_dev and edge == UI.TEXT:
+		edge = DevArt.EDGE
 	# hurt: the panels lean a little dark red, the resting border goes red (hover, drag and the
 	# other lit borders still win), a pulsing medical cross under his cap number
 	var hurt := p.is_injured() and not recruit
-	if hurt:
-		top = hurt_tint(top)
-		info = hurt_tint(info)
-		if edge == UI.TEXT or edge == DevArt.EDGE:
-			edge = INJURY_EDGE
+	if hurt and (edge == UI.TEXT or edge == DevArt.EDGE):
+		edge = INJURY_EDGE
 	ci.draw_rect(Rect2(1, 1, w - 2, SPLIT - 1), top)
 	# his headshot (Portrait: front on, in your cap, keepers in red), zoomed in (CARD_ZOOM): his
 	# cap at the panel's top, the last of his shoulders under the divider
@@ -834,11 +833,11 @@ static func paint_card(ci: CanvasItem, p: PoloPlayer, team: PoloTeam, fx: StarFx
 	Deck.text(ci, 5, 7, Deck.pos_tag(p), 8, UI.TEXT)
 	if p.number > 0 and not recruit:
 		Deck.rtext(ci, w - 5, 7, "#%d" % p.number, 8, UI.TEXT)
-	# SUSPENDED (a coaching decision): a red band low on the portrait, with the games left
+	# BENCHED (a coaching decision: PRACTICE DISCIPLINE): a red band low on the portrait
 	if p.is_suspended() and not recruit and not scouting:
 		ci.draw_rect(Rect2(1, SPLIT - 19, w - 2, 18), Color(0.55, 0.04, 0.08, 0.92))
-		Deck.ctext(ci, Rect2(0, SPLIT - 19, w, 9), "SUSPENDED", 8, Color("ff5a5a"))
-		Deck.ctext(ci, Rect2(0, SPLIT - 11, w, 9), "%d GAME%s" % [p.susp, "" if p.susp == 1 else "S"], 8, UI.TEXT)
+		Deck.ctext(ci, Rect2(0, SPLIT - 19, w, 9), "BENCHED", 8, Color("ff5a5a"))
+		Deck.ctext(ci, Rect2(0, SPLIT - 11, w, 9), "OUT NEXT GAME" if p.susp == 1 else "OUT %d GAMES" % p.susp, 8, UI.TEXT)
 	# PROVE ME WRONG: the backup promised the start, gold, until that game is played
 	elif not recruit and not scouting and Game.career != null and CoachEvents.locked(Game.career) == p.id:
 		ci.draw_rect(Rect2(1, SPLIT - 19, w - 2, 18), Color(0.35, 0.27, 0.0, 0.92))
@@ -878,9 +877,24 @@ static func paint_card(ci: CanvasItem, p: PoloPlayer, team: PoloTeam, fx: StarFx
 		if not current and not is_dev:   # (a DEV Recruit's DEV chip has that place)
 			Deck.rtext(ci, w - 6, STAR_Y + 4.0, "MAX", 8, UI.GOLD)
 	else:
-		Deck.xp_bar(ci, Rect2(5, XP_Y, w - 10, 2), xp_fill(p))
+		Deck.xp_bar(ci, Rect2(5, XP_Y, w - 10, 2), xp if xp >= 0.0 else xp_fill(p))
 	# the border last, so no sprite pixel breaks its edge
 	_outline(ci, Rect2(Vector2.ZERO, CARD), 1.0, edge)
+
+## A card's two panels, [portrait panel, info panel]: navy, the keeper's red, a sub's muted navy,
+## a DEV RECRUIT's light blue; leaned a little dark red when he's hurt. (The progression card's
+## back is the same card's other side: it uses these too.)
+static func card_panels(p: PoloPlayer, bench: bool = false, recruit: bool = false) -> Array:
+	var gk := p.is_keeper() and not bench
+	var top := SUB_TOP if bench else GK_TOP if gk else TOP_BG
+	var info := SUB_INFO if bench else GK_INFO if gk else INFO_BG
+	if DevArt.is_dev(p):
+		top = DevArt.ICE_DEEP.darkened(0.15) if bench else DevArt.ICE_DEEP
+		info = DevArt.ICE_SHADE if bench else DevArt.ICE
+	if p.is_injured() and not recruit:
+		top = hurt_tint(top)
+		info = hurt_tint(info)
+	return [top, info]
 
 ## Tokens already earned keep the card full; otherwise use the existing XP threshold.
 static func xp_fill(p: PoloPlayer) -> float:

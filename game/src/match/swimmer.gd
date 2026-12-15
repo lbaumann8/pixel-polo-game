@@ -6,6 +6,7 @@ extends RefCounted
 enum Side { US, THEM }
 
 const SNAP_TIME := 0.18     # the throwing arm's follow-through after a release
+const CATCH_GIVE := 0.2     # art only: a pass caught, his hands give with it and he dips a pixel
 
 var side: int = Side.US
 var player: PoloPlayer
@@ -37,6 +38,8 @@ var cside_t := 0.0          # ...how long the ball's been on the other side
 var cswitch := 0.0          # ...seconds left of going round behind him to the new side
 var react := 0.0            # the breakout (Play._start_breakout): seconds before he turns and goes
 var snap := 0.0             # seconds left on the throwing arm's follow-through
+var caught := 0.0           # art only: seconds left on the catch's give (CATCH_GIVE; PoolArt.draw_body)
+var reach := 0.0            # art only: a pass coming in to him, his hand going up to meet it (0..1, Play.REACH_TIME)
 var pose: KeeperDive = null # a keeper's dive or block, for the art (KeeperDive; the body is at pos)
 var grip := 0.0             # the 2 m battle (PlayAI._center_battle), for the art: 0 free .. 1 locked up
 var hook := false           # ...the centre with inside water, his arm hooked back round his man
@@ -93,6 +96,8 @@ func step(dt: float) -> void:
 		arm = move_toward(arm, 0.0, dt * 2.5)
 	dive = move_toward(dive, 0.0, dt * (0.6 if keeper else 3.0))
 	snap = maxf(0.0, snap - dt)
+	caught = maxf(0.0, caught - dt)
+	reach = move_toward(reach, 0.0, dt * 6.0)   # (Play keeps it up while the pass is coming)
 
 func speed() -> float:
 	return vel.length()

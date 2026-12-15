@@ -51,12 +51,12 @@ func new_play(kind: int = Play.Kind.HALF_COURT, seed_v: int = 7) -> Play:
 	aim.cancel()
 	play = Play.new(us, them, kind, rng)
 	play.bar_fx = true
-	play.bar_mode = BarHit.override
+	play.bar_mode = BarHit.override if callouts() else BarHit.Override.NEVER   # (no BAR-DOWN! without its word)
 	end_t = -1.0
 	view.width = maxf(stage_cv.size.x, 120.0)
 	view.height = maxf(stage_cv.size.y, 80.0)
-	view.zoom_to = 1.0
-	view.zoom = 1.0
+	view.zoom_to = PoolView.PLAY_ZOOM
+	view.zoom = PoolView.PLAY_ZOOM
 	view.snap_to(view.attack_frame(play))
 	return play
 
@@ -158,8 +158,8 @@ func _end_show() -> void:
 	bar_show.clear()
 	if goal_show.active():
 		goal_show.clear()
-	view.zoom_to = 1.0
-	view.zoom = 1.0
+	view.zoom_to = PoolView.PLAY_ZOOM
+	view.zoom = PoolView.PLAY_ZOOM
 
 # ------------------------------------------------------------------ touches (aims only)
 ## As in a match: a touch that comes down on the shooting stick is a shot's; anywhere else, a tap
@@ -231,9 +231,9 @@ func _trim(s: Swimmer) -> Color:
 
 func _draw_stage(ci: Control) -> void:
 	var size := ci.size
-	PoolArt.draw_pool(ci, view, t, size, lab_excite(), null, lab_crowd(), _net(), lab_style())
+	PoolArt.draw_pool(ci, view, t, size, lab_excite(), null, lab_crowd(), _net(), lab_style(), lab_arena())
 	goal_fx.draw_world(ci, view)
-	if play != null:
+	if play != null and show_players():
 		var bodies: Array[Swimmer] = play.bodies().duplicate()
 		bodies.sort_custom(func(a: Swimmer, b: Swimmer): return a.pos.y < b.pos.y)
 		var calm := fire_still()
@@ -255,11 +255,13 @@ func _draw_stage(ci: Control) -> void:
 			stick.draw(ci, aim.stick and aim.index != -99)
 	goal_fx.draw(ci, size, view)
 	banner.draw(ci, size)
-	bar_show.draw(ci, size, view)
-	goal_show.draw(ci, size)
+	if callouts():
+		bar_show.draw(ci, size, view)
+		goal_show.draw(ci, size)
 	# the status line, along the bottom (clear of the pool's top edge, where the wings play)
-	ci.draw_rect(Rect2(0, size.y - 12, size.x, 12), Color(UI.INK, 0.75))
-	UI.text(ci, Vector2(4, size.y - 3), status, 8, UI.TEXT, "body")
+	if show_status():
+		ci.draw_rect(Rect2(0, size.y - 12, size.x, 12), Color(UI.INK, 0.75))
+		UI.text(ci, Vector2(4, size.y - 3), status, 8, UI.TEXT, "body")
 
 ## A goal's just gone in (VISUAL UPGRADE TESTING's broadcast graphics).
 func lab_goal(_who: PoloPlayer) -> void:
@@ -271,6 +273,10 @@ func lab_goal_level() -> int:
 	return VisualUpgrades.CLASSIC
 
 func lab_style() -> Dictionary:
+	return {}
+
+## VISUAL UPGRADE TESTING's POOL ARENA level (ArenaArt.style); {} the pool as ever.
+func lab_arena() -> Dictionary:
 	return {}
 
 func lab_crowd() -> float:
@@ -286,6 +292,22 @@ func focus() -> Vector2:
 ## The fire drawn as Reduce Motion draws it (HOT STAR TESTING's MOTION: CALM).
 func fire_still() -> bool:
 	return HotFire.calm()
+
+## The goal's words over the pool: GoalShow's GOAL! strip (the scorer, his goals today) and
+## BarHit's BAR-DOWN!. Only the drawing: GoalShow still runs (its camera, its clock, which GoalFx
+## times every celebration by). False: the store's Goal Celebrations previews (upgrade_detail.gd),
+## where they'd cover the very effects being shown; true everywhere else, as in a match.
+func callouts() -> bool:
+	return true
+
+## The players, the ball and everything of theirs on the stage (false: the venue alone, as the
+## shop's POOL ARENA page shows it). Only the drawing: the possession is still set up and run.
+func show_players() -> bool:
+	return true
+
+## The status line along the stage's bottom (false: the stage left clear, as the shop's POOL ARENA).
+func show_status() -> bool:
+	return true
 
 ## Anything of the lab's own over the pool.
 func lab_draw(_ci: Control) -> void:

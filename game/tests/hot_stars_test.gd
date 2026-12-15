@@ -130,7 +130,7 @@ func _attributes() -> void:
 	# #/10 stay his permanent attribute, checked by --test bar_fx.)
 	for path in ["res://src/ui/screens/player.gd", "res://src/ui/screens/roster.gd", "res://src/ui/deck.gd", "res://src/ui/screens/recruiting.gd"]:
 		var s := FileAccess.get_file_as_string(path)
-		var bonus_ok := not s.contains("hot_bonus") or path.get_file() == "player.gd"
+		var bonus_ok: bool = not s.contains("hot_bonus") or path.get_file() == "player.gd"
 		r.check(bonus_ok and not s.contains("Attributes.effective") and not s.contains("play_value") and not s.contains("HotFire"),
 			"A19/F18: %s shows permanent attributes only (the bonus only as the bar's fire)" % path.get_file())
 
@@ -224,7 +224,7 @@ func _fire() -> void:
 	view.height = 270.0
 	var s := Swimmer.new(_field({"sho": 8.0}, 0), Swimmer.Side.US)
 	s.pos = Vector2(Geo.GOAL_X - 7.0, Geo.GOAL_Y)
-	view.zoom_to = 1.0
+	view.zoom_to = PoolView.PLAY_ZOOM
 	view.snap_to(s.pos)
 	var man := func(lv: int, t: float, still := false) -> Array:
 		s.player.heat = lv

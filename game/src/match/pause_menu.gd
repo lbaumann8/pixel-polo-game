@@ -9,7 +9,8 @@ extends RefCounted
 ## Same shape as Game.dialog for everything that reaches into it: the layer's children are
 ## [backdrop, centre, ...], the centre holds the panel ("Popup"), and every button's text is its
 ## label (MatchScreen._add_challenges, the sim/pause tests).
-##   info: {us, them, score: [a, b], q, clock, shoot: bool, so: [a, b]}
+##   info: {us, them, score: [a, b], q, clock, shoot: bool, so: [a, b], no_clock: bool}
+##         (no_clock: SIM PAUSED's board, crests and score only, the score centred in the well)
 ##   buttons: [[label, Callable, style], ...] as Game.dialog's.
 
 const W := 236.0
@@ -214,12 +215,15 @@ static func _board(ci: Control, info: Dictionary) -> void:
 		var lx := floorf(sx + (side_w - lbox.x) / 2.0 + (1.5 if side == 0 else -1.5))
 		TeamLogo.draw_in(ci, Rect2(Vector2(lx, 3), lbox), tm)
 		UI.text(ci, Vector2(sx + 2, h - 6), Scoreboard.abbr(tm), 8, UI.TEXT, "caps", HORIZONTAL_ALIGNMENT_CENTER, side_w - 4)
-	# the score: the leader's number in gold
+	# the score: the leader's number in gold (SIM PAUSED's board has no clock pill under it: the
+	# score sits in the middle of the well instead)
+	var shoot := bool(info.get("shoot", false))
+	var clockless := bool(info.get("no_clock", false)) and not shoot
 	var a := int(sc[0])
 	var b := int(sc[1])
 	var cx := w / 2.0
 	var size := 20
-	var base := 23.0
+	var base := floorf(h / 2.0) + 8.0 if clockless else 23.0
 	var lead_a := UI.GOLD if a > b else UI.TEXT
 	var lead_b := UI.GOLD if b > a else UI.TEXT
 	var na := str(a)
@@ -229,9 +233,12 @@ static func _board(ci: Control, info: Dictionary) -> void:
 	_num(ci, Vector2(cx + 11.0, base), nb, size, lead_b)
 	ci.draw_rect(Rect2(cx - 3, base - 8, 6, 2), INK)
 	ci.draw_rect(Rect2(cx - 3, base - 9, 6, 2), UI.DIM)
-	# the quarter and the clock (or the shootout's tally) in a pill
+	# the quarter and the clock (or the shootout's tally) in a pill; none on SIM PAUSED's board
+	# (a shootout's tally stays: it's the score that decides it)
+	if clockless:
+		return
 	var line := ""
-	if bool(info.get("shoot", false)):
+	if shoot:
 		var so: Array = info.get("so", [0, 0])
 		line = "PENS %d-%d" % [int(so[0]), int(so[1])]
 	else:

@@ -1,7 +1,7 @@
 extends Node
 ## Global state: settings, the match being set up, screen navigation, dialogs.
 
-const SETTINGS_PATH := "user://settings.cfg"
+const SETTINGS_FILE := "settings.cfg"   # (in data_dir: settings_path())
 const SLOTS := 5
 const SLOT_PATH := "career_slot%d.json"
 const BACKUP_PATH := "career_slot%d_backup.json"   # the original of a save converted on load or realigned
@@ -23,9 +23,11 @@ var settings := {
 	"dyn_hist": [],            # ...and the recent games it's judged on
 	"career_tour": "",         # the first career's guided tour (CareerTour): "", "pending" or "seen"; global, never in a save
 	"career_tour_uid": "",     # ...the career it's pending for
-	"injury_tour": false,      # the first tap on INJURY ACTIVE: ADJUST PRACTICE? has offered LEARN WP's TRAINING walkthrough (LearnWP.offer_training_tour); global
+	"injury_tour": false,
+	"hot_tutorial_seen": false, # the first-HOT-star tutorial (HotTutorial) has played on this account (done, skipped or CONTINUE): once, for good, every save      # the first tap on INJURY ACTIVE: ADJUST PRACTICE? has offered LEARN WP's TRAINING walkthrough (LearnWP.offer_training_tour); global
 	"hub_hint_uid": "",        # the one dynasty that gets the home screen's CLICK HERE TO VIEW YOUR DYNASTY HUB! hint (the first-ever one); "-": none left
 	"reduce_motion": false,
+	"arena_reveal": true,      # PREGAME REVEAL (the Pool Arena page): home games open on the whole arena (PregameIntro.arena_reveal)
 	"no_reminders": false,      # DISABLE COACHING REMINDERS: no injury / new recruits / Dynasty Hub callouts on the home screen
 	"quarter_min": 2,          # QUARTER LENGTH for Quick Match (a career keeps its own: Career.quarter_min)    # no fades, pops or count-ups in the menus (see Juice)
 	"dev_mode": false,         # Developer Mode: the form lab and the roster's DEV panel (StarFx)
@@ -41,6 +43,50 @@ var setup: Career = null       # the dynasty setup on the PICK YOUR SCHOOL scree
 var setup_seed := 0
 var slot := 0          # the career slot (1-5) Game.career lives in; 0 = none yet
 var save_dir := "user://"   # where the career files live (the slot tests use a folder of their own)
+
+## THE TEST SANDBOX: a run started with --test (the test runner, its PNG harnesses) keeps every file
+## it reads or writes in a folder of its own in the system's temp folder, never the player's save
+## folder (user://: career slots, slots.cfg, settings.cfg, store.cfg, the profile, backups). Decided
+## in _init, before any autoload reads a file, and then enforced: write_allowed refuses any write
+## into the real save folder for the rest of the run (blocked_writes lists them; the runner fails
+## the run if there are any). The game itself, launched without --test, is untouched by all this.
+var data_dir := "user://"      # settings.cfg and store.cfg live here (save_dir starts here too)
+var test_sandboxed := false
+var blocked_writes: Array = []
+var real_user_dir := ""        # the player's save folder, absolute (set in a test run)
+
+func _init() -> void:
+	if "--test" in OS.get_cmdline_user_args():
+		_enter_test_sandbox()
+
+func _enter_test_sandbox() -> void:
+	real_user_dir = ProjectSettings.globalize_path("user://").simplify_path()
+	var tmp := OS.get_environment("TMPDIR")
+	if tmp == "":
+		tmp = "/tmp"
+	var root := tmp.path_join("retro_polo_tests").path_join("run_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]).simplify_path()
+	if root.begins_with(real_user_dir):
+		push_error("TEST SANDBOX: the temp folder is inside the save folder; tests can't run safely.")
+		OS.crash("test sandbox unsafe")
+	DirAccess.make_dir_recursive_absolute(root)
+	data_dir = root + "/"
+	save_dir = data_dir
+	test_sandboxed = true
+
+## May `path` be written (created, replaced, renamed onto, deleted)? Always, except in a --test run
+## whose path is inside the player's real save folder: refused, logged and counted.
+func write_allowed(path: String) -> bool:
+	if not test_sandboxed:
+		return true
+	var abs := ProjectSettings.globalize_path(path).simplify_path()
+	if abs == real_user_dir or abs.begins_with(real_user_dir + "/"):
+		blocked_writes.append(abs)
+		push_error("TEST SANDBOX: refused to write %s (the player's own save folder)" % abs)
+		return false
+	return true
+
+func settings_path() -> String:
+	return data_dir + SETTINGS_FILE
 var main: Node = null
 var screen_root: Control = null
 var overlay: CanvasLayer = null
@@ -375,7 +421,7 @@ func vibrate(ms: int) -> void:
 # ------------------------------------------------------------------ persistence
 func load_settings() -> void:
 	var cf := ConfigFile.new()
-	if SafeFile.load_config(cf, SETTINGS_PATH) == OK:
+	if SafeFile.load_config(cf, settings_path()) == OK:
 		for k in settings.keys():
 			settings[k] = cf.get_value("s", k, settings[k])
 		# from before the first career tour: a player who already has a career has had their first
@@ -384,6 +430,10 @@ func load_settings() -> void:
 		# from before the hint went global: a player who already has a career has had their first
 		if not cf.has_section_key("s", "hub_hint_uid") and _any_career_file():
 			settings.hub_hint_uid = "-"
+	# from before the HOT star tutorial went account-wide: any save that has had it carries it over
+	if not _has_setting(cf, "hot_tutorial_seen"):
+		settings.hot_tutorial_seen = bool(settings.hot_tutorial_seen) or any_save_saw_hot_tutorial()
+		_write_settings()   # (once: the answer is kept, so the saves are never read for it again)
 	if not DevGate.allowed():
 		settings.dev_mode = false   # (release build: Developer Mode can't be switched on from a settings file)
 	if float(settings.dyn_ai) < 0.0:
@@ -394,12 +444,34 @@ func load_settings() -> void:
 func save_settings() -> void:
 	if sandbox:
 		return   # (end_sandbox puts the settings back as they were)
+	_write_settings()
+	Sfx.set_sfx_on(settings.sfx)
+	Sfx.set_music_on(settings.music)
+
+func _write_settings() -> void:
+	if sandbox:
+		return
 	var cf := ConfigFile.new()
 	for k in settings.keys():
 		cf.set_value("s", k, settings[k])
-	SafeFile.save_config(cf, SETTINGS_PATH)
-	Sfx.set_sfx_on(settings.sfx)
-	Sfx.set_music_on(settings.music)
+	SafeFile.save_config(cf, settings_path())
+
+func _has_setting(cf: ConfigFile, k: String) -> bool:
+	return cf.has_section_key("s", k)
+
+## Has any career save on disk (a slot, or the old single save) played the HOT star tutorial (from
+## when it was once per save)? Read straight from the files: nothing is loaded or changed.
+func any_save_saw_hot_tutorial() -> bool:
+	var paths: Array = [save_dir + LEGACY_SAVE_PATH]
+	for n in range(1, SLOTS + 1):
+		paths.append(slot_path(n))
+	for path in paths:
+		if not FileAccess.file_exists(path):
+			continue
+		var d = JSON.parse_string(SafeFile.read_text(path))
+		if d is Dictionary and bool(d.get("hot_tutorial_seen", false)):
+			return true
+	return false
 
 ## Is there any career save on disk (a slot, or the old single save)? Read straight from the
 ## folder: no migration, no loading.
@@ -434,7 +506,7 @@ func reset_everything() -> Array:
 			# the old single save, settings and the store's record; Godot's logs and caches stay)
 			var base := f.trim_suffix(SafeFile.TMP).trim_suffix(SafeFile.PREV)
 			if base.ends_with(".json") or base in [SLOTS_CFG, "settings.cfg", "store.cfg"]:
-				if dir.remove(f) == OK:
+				if write_allowed(save_dir + f) and dir.remove(f) == OK:
 					gone.append(f)
 	settings = _default_settings.duplicate(true)
 	settings.dyn_ai = Difficulty.DYN_START
@@ -520,7 +592,7 @@ func save_career() -> void:
 	if career.realigned and FileAccess.file_exists(path):
 		# an old save just moved onto the current conferences: keep its last old file beside it
 		var backup := _free_path(save_dir + BACKUP_PATH % slot)
-		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(backup)) != OK:
+		if not write_allowed(backup) or DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(backup)) != OK:
 			push_error("Can't back up the career save before the realignment; keeping the old file.")
 			return
 	career.realigned = false
@@ -571,7 +643,7 @@ func load_career(n: int = -1) -> bool:
 		# an older save, now converted (18-man programs and the recruiting year, the locked
 		# OFF/DEF ratings and the poll): keep the original untouched beside it, then save
 		var backup := _free_path(save_dir + BACKUP_PATH % n)
-		var bf := FileAccess.open(backup, FileAccess.WRITE)
+		var bf := FileAccess.open(backup, FileAccess.WRITE) if write_allowed(backup) else null
 		if bf == null:
 			push_error("Can't back up the career save before converting it: %s" % error_string(FileAccess.get_open_error()))
 			return true   # play on with the converted roster in memory, but leave the old file alone
@@ -682,6 +754,8 @@ func _migrate_legacy_save() -> void:
 	if text == "":
 		return
 	var tmp := slot_path(n) + ".tmp"
+	if not write_allowed(tmp) or not write_allowed(legacy):
+		return
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Can't move the old career save into slot %d: %s" % [n, error_string(FileAccess.get_open_error())])
@@ -738,7 +812,7 @@ func prepare_setup() -> void:
 func clear_setup() -> void:
 	setup = null
 	setup_seed = 0
-	if not test_mode and FileAccess.file_exists(save_dir + SETUP_PATH):
+	if not test_mode and FileAccess.file_exists(save_dir + SETUP_PATH) and write_allowed(save_dir + SETUP_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir + SETUP_PATH))
 
 func _read_setup_seed() -> int:
@@ -748,7 +822,7 @@ func _read_setup_seed() -> int:
 	return int(d.seed) if d is Dictionary and d.has("seed") else -1
 
 func _write_setup_seed(seed_value: int) -> void:
-	if test_mode:
+	if test_mode or not write_allowed(save_dir + SETUP_PATH):
 		return
 	var f := FileAccess.open(save_dir + SETUP_PATH, FileAccess.WRITE)
 	if f != null:
@@ -779,7 +853,8 @@ func load_progress() -> void:
 			return
 		# unreadable: keep it beside the new one, never over it
 		push_error("The progression profile is damaged; starting a new one from the saved careers.")
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(_free_path(path.replace(".json", "_damaged.json"))))
+		if write_allowed(path):
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(_free_path(path.replace(".json", "_damaged.json"))))
 	progress = Progression.fresh()
 	var last := last_slot()
 	for n in range(1, SLOTS + 1):

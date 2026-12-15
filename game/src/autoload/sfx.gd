@@ -36,6 +36,10 @@ const SFX_NAMES := [
 	"clang", "bang",
 	# SCOUT OPPONENT's garage door (ScoutReveal), timed to its motion
 	"garage_drop", "garage_slam", "garage_open", "garage_stop",
+	# the match clocks' final seconds (ClockCountdown)
+	"count_beep", "shot_buzzer", "quarter_buzzer",
+	# a pass in the air (MatchScreen: soft, longer passes a touch louder)
+	"swish",
 ]
 ## Track name -> file name (without .wav).
 const MUSIC_FILES := {
@@ -49,7 +53,7 @@ const MUSIC_FILES := {
 const LOOPED_TRACKS := ["menu", "race", "dream"]
 const CROWD_FILE := "crowd"
 ## Repetitive sounds that get a random +-PITCH_JITTER pitch variation on every play.
-const JITTER_SOUNDS := ["stroke", "splash", "click", "breath", "turn"]
+const JITTER_SOUNDS := ["stroke", "splash", "click", "breath", "turn", "swish"]
 const PITCH_JITTER := 0.03
 ## The same sound started again within this many ms is dropped (stops +6 dB stacking
 ## when several swimmers trigger it on the same frame).

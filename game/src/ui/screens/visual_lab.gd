@@ -3,9 +3,13 @@ extends "res://src/ui/screens/play_lab.gd"
 ## on demand, whatever you own, through the match's own code: a real possession (play_lab) scored,
 ## then the goal show and GoalFx at the level picked; or the stands (CrowdArt) at each Crowd
 ## Atmosphere level, for any of the 30 home schools.
-##   CATEGORY         the five; a category whose effects aren't built yet says so
+##   CATEGORY         the six; a category whose effects aren't built yet says so
 ## SCOREBOARD: the board at the level picked over the stage (a late, close game), the goal going
 ## up on it.
+## POOL ARENA: your home pool at the level picked (ArenaArt, the match's own drawing), seen in FULL
+## ARENA (the pregame reveal's wide shot: the whole building) or GAME VIEW (the game's own camera on
+## your attack); PREVIEW plays the pregame reveal itself, the one wide shot pushing in onto the game
+## view (ArenaArt.reveal_view, PregameIntro's timings). Levels count from 0, as Goal Celebrations'.
 ##   LEVEL 1 .. 4     the level to preview
 ##   PREVIEW SELECTED plays it    COMPARE LEVELS every level in turn, the same goal
 ##   GOAL: PLAIN / BAR-DOWN       the goal shown
@@ -38,6 +42,9 @@ var cat_btn: Button
 var goal_btn: Button
 var motion_btn: Button
 var board_st := MatchState.new()   # the SCOREBOARD preview's game: Q4, 1:12, 7-6 (nothing counted)
+var reveal_t := -1.0          # POOL ARENA: s into the reveal (-1: standing on arena_view)
+var arena_view := "full"      # POOL ARENA: "full" (FULL ARENA, the wide shot) or "game" (GAME VIEW)
+var arena_titles: Array = []  # POOL ARENA: your program's real title banners (ArenaArt.titles_for)
 
 func lab_title() -> String:
 	return "VISUAL UPGRADE TESTING"
@@ -102,6 +109,10 @@ func _btn(text: String, cb: Callable, w: int, n: String, style := "normal") -> B
 func cat_id() -> String:
 	return String(VisualUpgrades.CATS[cat_i].id)
 
+## Its levels count from 0 (LEVEL 0 the free one): Goal Celebrations, Pool Arena.
+func from_zero() -> bool:
+	return cat_id() == "goal" or cat_id() == "arena"
+
 func built() -> bool:
 	return lv <= int(VisualUpgrades.BUILT.get(cat_id(), 1))
 
@@ -117,9 +128,9 @@ func _labels() -> void:
 		var b: Button = find_child("Level%d" % (n + 1), true, false)
 		if b != null:
 			b.visible = n < top
-			b.text = "LEVEL %d" % (n if cat_id() == "goal" else n + 1)   # (Goal Celebrations count from 0)
+			b.text = "LEVEL %d" % (n if from_zero() else n + 1)   # (Goal Celebrations, Pool Arena count from 0)
 			UI.style_button(b, "primary" if n + 1 == lv else "normal")
-	status = "%s LEVEL %d: %s" % [cat_btn.text, lv - 1 if cat_id() == "goal" else lv, String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])]
+	status = "%s LEVEL %d: %s" % [cat_btn.text, lv - 1 if from_zero() else lv, String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])]
 	if cat_id() == "pregame":   # (its levels go by their names alone)
 		status = String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])
 
@@ -154,7 +165,7 @@ func _score_goal() -> void:
 		play.holder.target = d.from
 	paused = false
 	goal_run = true
-	status = "LEVEL %d: %s" % [lv - 1 if cat_id() == "goal" else lv, String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])]   # (Goal Celebrations count from 0)
+	status = "LEVEL %d: %s" % [lv - 1 if from_zero() else lv, String(VisualUpgrades.CATS[cat_i].tiers[lv - 1][0])]   # (Goal Celebrations count from 0)
 	if d.is_empty():
 		play.dev_goal(Geo.GOAL_Y - 0.6, 0.55)
 	else:
@@ -176,9 +187,21 @@ func preview() -> bool:
 			_score_goal()
 		"crowd":
 			_show_stands()
+		"arena":
+			_show_arena(true)
 		"pregame":
 			_play_cine(lv)
 	return true
+
+## POOL ARENA at level `lv` (its LEVEL lv - 1): the possession set up and still, the camera on
+## arena_view, or (`reveal`) the reveal from the wide shot. Nothing's played, counted or saved.
+func _show_arena(reveal: bool) -> void:
+	new_play()
+	_hold_ball()
+	paused = true
+	reveal_t = 0.0 if reveal else -1.0
+	_arena_cam()
+	status = "ARENA LEVEL %d: %s" % [lv - 1, String(VisualUpgrades.cat("arena").tiers[lv - 1][0])]
 
 ## An entrance at level `l`: the match's own object, on the stage.
 func _play_cine(l: int) -> void:
@@ -198,7 +221,7 @@ func _play_cine(l: int) -> void:
 
 ## The stage's camera zoom that shows as much pool as a match's 480-wide screen does.
 func stage_zoom() -> float:
-	return clampf(maxf(stage_cv.size.x, 120.0) / 480.0, 0.4, 1.0)
+	return clampf(maxf(stage_cv.size.x, 120.0) / 480.0 * PoolView.PLAY_ZOOM, 0.4, PoolView.PLAY_ZOOM)
 
 ## Your dynasty's team at home and its rival (VisualUpgrades.preview_rival_id), as copies: their
 ## real names, colours, logos and players, nothing a preview does reaching the save. Read fresh
@@ -212,6 +235,7 @@ func use_career_teams() -> void:
 		return
 	us = mine
 	them = rival
+	arena_titles = ArenaArt.titles_for(c, c.school)
 
 ## The next school's real colours and logo on the stage (of all 30), going on from the one shown.
 func next_school() -> String:
@@ -223,6 +247,7 @@ func next_school() -> String:
 	school_i = (school_i + 1) % schools.size()
 	us = schools[school_i]
 	them = schools[(school_i + 7) % schools.size()]
+	arena_titles = []   # (another school: no records here to hang)
 	settled()
 	status = Colleges.display_name(us.name).to_upper()
 	return us.id
@@ -245,6 +270,10 @@ func compare() -> bool:
 			lv = 1
 			crowd_t = 2.0
 			_show_stands()
+		"arena":
+			lv = 1
+			crowd_t = 2.0
+			_show_arena(false)
 	return true
 
 ## TEST SKIP: an entrance (Pregame Presentation) cut short, back to the lab. False if there's
@@ -266,6 +295,8 @@ func reset_preview() -> void:
 	cheer = 0.0
 	cine = null
 	bc = null
+	reveal_t = -1.0
+	arena_view = "full"
 	game_i = 0
 	lv = 1
 	calm = false
@@ -274,7 +305,14 @@ func reset_preview() -> void:
 	settled()
 
 func lab_goal_level() -> int:
-	return lv - 1 if cat_id() == "goal" else VisualUpgrades.CLASSIC   # (Goal Celebrations: LEVEL 0-3 on buttons 1-4)
+	return lv - 1 if cat_id() == "goal" else VisualUpgrades.CLASSIC
+
+## POOL ARENA's level on the stage (lv - 1: LEVEL 0-3 on buttons 1-4), your program as the home team
+## with its real title banners; every other category's stage is the plain pool, as in a match.
+func lab_arena() -> Dictionary:
+	if cat_id() != "arena":
+		return {}
+	return ArenaArt.style(lv - 1, us, arena_titles, calm or HotFire.calm())   # (Goal Celebrations: LEVEL 0-3 on buttons 1-4)
 
 func lab_style() -> Dictionary:
 	if cat_id() != "crowd":
@@ -301,14 +339,26 @@ func _process(dt: float) -> void:
 	if crowd_t >= 0.0:
 		crowd_t -= dt
 		if crowd_t < 0.0:
-			if lv < VisualUpgrades.top("crowd"):
+			if lv < VisualUpgrades.top(cat_id()):
 				lv += 1
 				crowd_t = 2.0
-				_show_stands()
+				if cat_id() == "arena":
+					_show_arena(false)
+				else:
+					_show_stands()
 	if cat_id() == "crowd" and play != null:
 		view.width = maxf(stage_cv.size.x, 120.0)
 		view.height = maxf(stage_cv.size.y, 80.0)
 		view.snap_to(focus())
+	if cat_id() == "arena" and play != null:
+		if reveal_t >= 0.0:
+			reveal_t += dt
+			if reveal_t >= REVEAL_TIME:
+				reveal_t = -1.0
+				arena_view = "game"   # (it ends where a game starts)
+				status = "DONE  (PREVIEW TO SEE IT AGAIN)"
+				arena_reveal_done()
+		_arena_cam()
 	if cat_id() == "pregame":   # (the pool behind the entrance: a game's stretch of it, players game-sized)
 		view.zoom_to = stage_zoom()
 		view.zoom = view.zoom_to
@@ -325,6 +375,32 @@ func _process(dt: float) -> void:
 		stage_cv.queue_redraw()
 		return
 	super(dt)
+
+## POOL ARENA: a PREVIEW's reveal has landed on the game view (the shop's page relabels its button).
+func arena_reveal_done() -> void:
+	pass
+
+## POOL ARENA's camera: FULL ARENA, the pregame reveal's wide shot (the same at every level, so
+## levels compare); GAME VIEW, the game's own camera on the attack; during PREVIEW the reveal between
+## them, on the entrance's own timings (PregameIntro.ARENA_HOLD on the wide shot, ARENA_ZOOM in).
+const REVEAL_TIME := PregameIntro.ARENA_HOLD + PregameIntro.ARENA_ZOOM + 0.8
+func _arena_cam() -> void:
+	view.width = maxf(stage_cv.size.x, 120.0)
+	view.height = maxf(stage_cv.size.y, 80.0)
+	view.mirror = false
+	view.zoom = PoolView.PLAY_ZOOM
+	view.zoom_to = PoolView.PLAY_ZOOM
+	view.snap_to(arena_game_focus())   # (the game view: where the reveal lands)
+	var game_cam := view.cam
+	var k := 1.0 if arena_view == "game" else 0.0
+	if reveal_t >= 0.0:
+		k = clampf((reveal_t - PregameIntro.ARENA_HOLD) / PregameIntro.ARENA_ZOOM, 0.0, 1.0)
+		k = PregameIntro._ease(k) if k < 1.0 else 1.0
+	ArenaArt.reveal_view(view, k, game_cam, PoolView.PLAY_ZOOM)
+
+## Where POOL ARENA's GAME VIEW looks: the attack, as a match's camera would.
+func arena_game_focus() -> Vector2:
+	return view.attack_frame(play)
 
 func _draw_stage(ci: Control) -> void:
 	if cine != null:

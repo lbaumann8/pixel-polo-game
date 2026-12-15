@@ -1,6 +1,6 @@
 extends RefCounted
-## THE FIRST HOT STAR TUTORIAL (HotTutorial): queued by the first of yours to heat up, once a
-## dynasty save (saved flag), shown only at home and never over a dialog or the career tour; the
+## THE FIRST HOT STAR TUTORIAL (HotTutorial): queued by the first of yours to heat up, once per
+## ACCOUNT (Game.settings.hot_tutorial_seen: every save, season and restart), shown only at home and never over a dialog or the career tour; the
 ## whole walk (announcement, the real ROSTER button, his card, the bonuses, the HOT limit, GOT IT!);
 ## SKIP; an older save; the real bonus numbers; nothing of Heating Up changed.
 ##   godot --headless --path game -- --test hot_tutorial
@@ -17,8 +17,10 @@ func run(runner) -> void:
 	var kept_career = Game.career
 	Game.settings.career_tour = CareerTour.SEEN
 	HotTutorial.force_in_tests = true
+	_fresh()
 	_queue_rules()
 	_save_rules()
+	_account_rules()
 	await _start_rules()
 	await _walkthrough(null)
 	await _skip()
@@ -39,14 +41,20 @@ func run_png(runner, dir: String) -> void:
 	Game.settings.career_tour = CareerTour.SEEN
 	HotTutorial.force_in_tests = true
 	DirAccess.make_dir_recursive_absolute(dir)
+	_fresh()
 	await _walkthrough(dir)
 	# a keeper and a VERY HOT player too (their own attributes and words)
+	_fresh()
 	await _walkthrough(dir, true)
 	HotTutorial.force_in_tests = false
 	_end()
 	Game.settings = kept
 
 # ------------------------------------------------------------------ helpers
+## A new account: it has never had the tutorial.
+func _fresh() -> void:
+	Game.settings.hot_tutorial_seen = false
+
 func _career(seed_value: int) -> Career:
 	var c := Career.new_setup(seed_value).begin("CULA", "Sam", "Rivera")
 	c.queue.clear()
@@ -142,7 +150,37 @@ func _save_rules() -> void:
 	d.erase("hot_tutorial_pid")
 	var old := Career.from_dict(JSON.parse_string(JSON.stringify(d)))
 	r.check(not old.hot_tutorial_seen and old.hot_tutorial_pid == -1, "S2: an older save hasn't seen it")
-	r.check(not Game.settings.has("hot_tutorial_seen"), "S3: it's per dynasty, never a global setting")
+	r.check(Game.settings.has("hot_tutorial_seen") and Game.settings.has("hot_tutorial_seen") == Game._default_settings.has("hot_tutorial_seen"), "S3: it's an account setting (settings.cfg), with a default")
+	r.check(not bool(Game._default_settings.hot_tutorial_seen), "S4: a new account hasn't seen it")
+
+## Once per account: carried over from an older save that had it, kept through a restart.
+func _account_rules() -> void:
+	_fresh()
+	var old := _career(67)
+	old.hot_tutorial_seen = true   # (an older save, from when it was once per dynasty, that had it)
+	r.check(HotTutorial.account_seen(old) and bool(Game.settings.hot_tutorial_seen), "A1: an older save that had it: the account has had it")
+	_fresh()
+	var practice := _career(68)
+	practice.sandbox = true
+	practice.hot_tutorial_seen = true
+	r.check(HotTutorial.account_seen(practice) and not bool(Game.settings.hot_tutorial_seen), "A2: a LEARN WP practice career never shows it, and never marks the account")
+	# the slot files of an older install: any save that had it carries it over when settings load
+	var path := Game.slot_path(Game.SLOTS)
+	var had := FileAccess.file_exists(path)
+	if not had:
+		var d: Dictionary = old.to_dict()
+		SafeFile.write_text(path, JSON.stringify(d))
+		r.check(Game.any_save_saw_hot_tutorial(), "A3: a save on disk that had it is found")
+		SafeFile.remove_all(path)
+		r.check(not Game.any_save_saw_hot_tutorial(), "A4: ...and none: not")
+	# a restart: the flag is read back from the account's settings file
+	Game.settings.hot_tutorial_seen = true
+	Game.save_settings()
+	Game.settings.hot_tutorial_seen = false
+	Game.load_settings()
+	r.check(bool(Game.settings.hot_tutorial_seen), "A5: kept through a restart (read back from settings.cfg)")
+	_fresh()
+	Game.save_settings()
 
 func _start_rules() -> void:
 	var c := _career(64)
@@ -157,12 +195,13 @@ func _start_rules() -> void:
 	c.hot_tutorial_seen = true
 	await _home(c)
 	r.check(_tut() == null, "T3: seen: never again in that dynasty")
-	# another dynasty is its own
+	# another dynasty on the same account: never again either
 	var c2 := _career(65)
 	_heat(c2)
 	await _home(c2)
-	r.check(_tut() != null, "T4: another dynasty save gets its own")
+	r.check(_tut() == null, "T4: another save on the same account: never again")
 	_end()
+	_fresh()
 	# the career tour first
 	var c3 := _career(66)
 	_heat(c3)
@@ -177,6 +216,7 @@ func _start_rules() -> void:
 
 # ------------------------------------------------------------------ the whole walk
 func _walkthrough(dir, keeper := false) -> void:
+	_fresh()
 	var c := _career(71 if not keeper else 72)
 	var p := _heat(c, keeper, keeper)
 	c.hot_tutorial_pid = p.id
@@ -196,8 +236,16 @@ func _walkthrough(dir, keeper := false) -> void:
 	var full := ("%s %s" % [p.first, p.last]).strip_edges().to_upper()
 	r.check(text != null and text.text.begins_with(full + " has earned"), "W4: with his name (%s)" % (text.text if text else "-"))
 	r.check(_btn("HotStar") != null and _btn("TutContinue") != null and _btn("TutSkip") != null, "W5: the big star, CONTINUE and SKIP")
+	var star := _btn("HotStar") as Control
+	var cx := star.size.x * 0.5
+	r.check(star != null and absf(floorf((star.size.x - 9.0 * HotTutorial.STAR_SCALE) * 0.5) + 4.5 * HotTutorial.STAR_SCALE - cx) <= 1.0, "W5b: the star is centred")
+	var layer0 := t.center_layer
+	await _frames(6)
+	r.check(t.center_layer == layer0 and t.center_layer.visible, "W5c: a steady announcement: never built again, never hidden, while it's up")
+	r.check(not bool(Game.settings.hot_tutorial_seen), "W5d: not seen before CONTINUE or SKIP")
 	await _shot(dir, pre + "1_intro")
 	_press(_btn("TutContinue"))
+	r.check(bool(Game.settings.hot_tutorial_seen) and c.hot_tutorial_seen, "W5e: CONTINUE marks it seen for the account")
 	await _frames(HotTutorial.SETTLE_FRAMES + 2)
 	# the ROSTER button
 	r.check(t.step_id() == "nav" and Game.current_name == "hub", "W6: CONTINUE: still home, ROSTER next")
@@ -261,15 +309,29 @@ func _walkthrough(dir, keeper := false) -> void:
 	await _frames(4)
 	r.check(t.step_id() == "final" and _btn("TutGotIt") != null, "W27: KEEP THE FIRE GOING! with GOT IT!")
 	await _shot(dir, pre + "6_final")
-	r.check(not c.hot_tutorial_seen, "W28: not marked seen until it's done")
+	r.check(bool(Game.settings.hot_tutorial_seen), "W28: already seen for the account (from CONTINUE): leaving now never brings it back")
 	_press(_btn("TutGotIt"))
 	await _frames(3)
 	r.check(_tut() == null and Game.current_name == "roster", "W29: GOT IT!: closed, the Roster as it was")
-	r.check(c.hot_tutorial_seen, "W30: seen for good in this dynasty")
+	r.check(c.hot_tutorial_seen and bool(Game.settings.hot_tutorial_seen), "W30: seen for good on this account")
 	r.check(JSON.stringify(c.team().to_dict()) == before, "W31: nobody's heat, form, stars or lineup changed")
 	Game.goto("hub", {}, false)
 	await _frames(4)
 	r.check(_tut() == null, "W32: never again")
+	# a second HOT star (another player), a new season, another save: never again on this account
+	var q: PoloPlayer = c.team().starters()[4]
+	q.form = [1, 1, 1]
+	q.heat = 1
+	HotTutorial.note_graded(c, [{"p": q, "before": PlayerForm.NORMAL, "pm": 1.0, "raw": 1.0}])
+	await _home(c)
+	r.check(_tut() == null, "W33: a second player's HOT star: no tutorial")
+	c.year += 1
+	await _home(c)
+	r.check(_tut() == null, "W34: a new season: no tutorial")
+	var other := _career(73)
+	_heat(other)
+	await _home(other)
+	r.check(_tut() == null, "W35: a different save on the same account: no tutorial")
 
 func _shot(dir, nm: String) -> void:
 	if dir == null:
@@ -279,16 +341,18 @@ func _shot(dir, nm: String) -> void:
 
 # ------------------------------------------------------------------ SKIP, dialogs, leaving
 func _skip() -> void:
+	_fresh()
 	var c := _career(81)
 	_heat(c)
 	await _home(c)
 	await _frames(HotTutorial.SETTLE_FRAMES + 2)
 	_press(_btn("TutSkip"))
 	await _frames(3)
-	r.check(_tut() == null and c.hot_tutorial_seen, "K1: SKIP: it ends, seen for that dynasty")
+	r.check(_tut() == null and c.hot_tutorial_seen and bool(Game.settings.hot_tutorial_seen), "K1: SKIP: it ends, seen for the account")
 	await _home(c)
 	r.check(_tut() == null, "K2: skipped: never again")
 	# skip from the Roster part too
+	_fresh()
 	var c2 := _career(82)
 	_heat(c2)
 	await _home(c2)
@@ -303,6 +367,7 @@ func _skip() -> void:
 	r.check(_tut() == null and c2.hot_tutorial_seen, "K3: SKIP on the Roster too")
 
 func _waits_for_dialog() -> void:
+	_fresh()
 	var c := _career(91)
 	_heat(c)
 	await _home(c)
@@ -317,6 +382,17 @@ func _waits_for_dialog() -> void:
 		layer.queue_free()
 	await _frames(HotTutorial.SETTLE_FRAMES + 4)
 	r.check(t != null and t.center_layer != null and t.center_layer.visible and t.step_id() == "intro", "D2: the dialogs closed: the announcement shows")
+	var built := t.center_layer
+	var layer2 := Game.dialog("TIP", "One more.", [["OK", Callable(), "primary"]])
+	await _frames(HotTutorial.SETTLE_FRAMES + 2)
+	r.check(not built.visible, "D2b: another dialog: hidden")
+	for ch in Game.overlay.get_children():
+		if ch != t and ch is Control and (ch as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			ch.queue_free()
+	if is_instance_valid(layer2):
+		layer2.queue_free()
+	await _frames(HotTutorial.SETTLE_FRAMES + 4)
+	r.check(t.center_layer == built and built.visible, "D2c: back as it was: not built again (its star and sound don't restart)")
 	# the home screen's queue (a weekly award still to click through): it waits for all of it
 	c.queue.append({"type": "info", "title": "AWARD", "text": "Still to see."})
 	await _frames(HotTutorial.SETTLE_FRAMES + 4)
@@ -332,13 +408,14 @@ func _waits_for_dialog() -> void:
 	r.check(t.center_layer != null and t.center_layer.visible, "D5: everything clicked through: it shows")
 
 func _ends_quietly() -> void:
+	_fresh()
 	var c := _career(95)
 	_heat(c)
 	await _home(c)
 	r.check(_tut() != null, "E1: up")
 	Game.goto("title", {}, false)
 	await _frames(3)
-	r.check(_tut() == null and not c.hot_tutorial_seen, "E2: left for the title screen: it stops, not marked seen")
+	r.check(_tut() == null and not c.hot_tutorial_seen and not bool(Game.settings.hot_tutorial_seen), "E2: left for the title screen before CONTINUE: it stops, not marked seen")
 	await _home(c)
 	r.check(_tut() != null, "E3: ...and comes back at home")
 	_end()

@@ -11,7 +11,7 @@ const SPRINT_SEND_MS := 100
 const SMOOTH := 14.0                 # how fast watched bodies catch up with the latest frame
 
 var g: MpMatch
-var view := PoolView.new()
+var view := PoolView.new_scaled()   # (THE ONE CAMERA: the whole world layer zooms as one)
 var aim := AimGuide.new()
 var stick := ShotStick.new()   # the shooting stick on the left: the only way you shoot (AimGuide.stick_at)
 var calls := CallStrip.new()   # DRIVE▾, your play call
@@ -464,7 +464,7 @@ func _press(pos: Vector2, index: int) -> void:
 		MpMatch.Phase.ATTACK:
 			if duel != null and not duel.done():
 				if duel.can_dive():
-					duel.dive(KeeperDive.zone_at_screen(view, pos.y))
+					duel.dive(KeeperDive.zone_at(view, pos))
 					Sfx.play("splash", 1.3, -6.0)
 			elif play != null and not aim.active and not play.over:
 				# only a touch that comes down on the stick can shoot (match_screen's _press)
@@ -548,7 +548,8 @@ func _draw_all(ci: Control) -> void:
 	var net := {}
 	if play != null and play.ball.in_net():   # your goal: the net gives (the other phone's shots don't carry it)
 		net = {"x": play.ball.net_line, "y": play.ball.pos.y, "t": play.ball.net_t}
-	PoolArt.draw_pool(ci, view, t, size, excite, null, 1.0, net)
+	ci.draw_set_transform_matrix(view.cine)   # (the camera's zoom: one transform over the world layer)
+	PoolArt.draw_pool(ci, view, t, view.draw_size(), excite, null, 1.0, net)
 	var bodies: Array[Swimmer] = []
 	var p: Play = null
 	if g.phase == MpMatch.Phase.SPRINT and sprint:
@@ -592,6 +593,7 @@ func _draw_all(ci: Control) -> void:
 		if p.holder != null and p.holder.side == Swimmer.Side.US and not p.over:
 			PoolArt.draw_holder_marker(ci, view, p.holder, t)
 		aim.draw(ci, view, p, t)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)   # (the HUD straight on the screen)
 	_draw_hud(ci, size, p)
 
 func _team_of(s: Swimmer) -> int:
@@ -711,7 +713,7 @@ func _tick_duel(dt: float) -> void:
 		shadow.keeper.pose = duel.anim if duel.anim != null and not duel.anim.done() else null
 		if duel.outcome == "save":
 			shadow.ball.secure_t += dt
-			shadow.ball.put(Play.held_at(shadow.keeper))   # in his hands, wherever his dive takes them
+			shadow.ball.put(Play.held_at(shadow.keeper), Play.held_look(shadow.keeper))   # in his hands, wherever his dive takes them
 		if duel_clear >= 0.0:
 			duel_clear -= dt
 			if duel_clear < 0.0:

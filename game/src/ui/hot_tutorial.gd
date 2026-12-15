@@ -1,12 +1,20 @@
 class_name HotTutorial
 extends Control
-## THE FIRST HOT STAR TUTORIAL: the first time one of your players earns a HOT star in a dynasty,
-## a short celebration that walks you to the Roster, highlights him and explains what Heating Up
-## does (the real numbers: PlayerForm, Attributes.hot_bonus, PoloTeam.team_overall). Once per
-## dynasty save, for good. It lives on Game.overlay like CareerTour, and reads and changes nothing
-## of the Heating Up system: no grade, heat, run or bonus is touched.
+## THE FIRST HOT STAR TUTORIAL: the first time one of your players earns a HOT star on this
+## account, a short celebration that walks you to the Roster, highlights him and explains what
+## Heating Up does (the real numbers: PlayerForm, Attributes.hot_bonus, PoloTeam.team_overall).
+## ONCE PER ACCOUNT, for good: Game.settings.hot_tutorial_seen (settings.cfg, like the first
+## career's tour), never again in any save, season, team or restart. A save from when it was once
+## per dynasty (Career.hot_tutorial_seen) that had it carries it over (Game.load_settings, and
+## account_seen when such a save is opened). It lives on Game.overlay like CareerTour, and reads
+## and changes nothing of the Heating Up system: no grade, heat, run or bonus is touched.
 ##
-## WHEN IT PLAYS (Career.hot_tutorial_seen / hot_tutorial_pid, saved with the dynasty):
+## THE STAR: the game's own burning Hot Star (HotBadge.one: the same halo, tongues, red star and
+## core a roster card's red star burns with), scaled up whole pixels, centred; its flicker the
+## roster's clock, so it never restarts. Hidden for a moment (a dialog, a screen change), the
+## step is kept as built, not made again.
+##
+## WHEN IT PLAYS (Career.hot_tutorial_pid: who it's about, saved with the dynasty):
 ##   - Career._grade calls note_graded after every game your seven play (played or simulated): the
 ##     first of yours whose heat rose from NORMAL is queued (hot_tutorial_pid; several in one game:
 ##     the best game of them, the order PlayerForm.limit_hot gives spots in).
@@ -15,14 +23,17 @@ extends Control
 ##     dialog is up (postgame results, cards, tips) and shows once they're all closed.
 ##   - An older save, or one whose queued player cooled off before you got home: whoever of yours is
 ##     HOT right now (the hottest, then the best last game). Nobody HOT: it waits for the next one.
-##   - GOT IT! or SKIP TUTORIAL marks it seen for that dynasty (saved). Leaving it some other way (a
-##     match, the title screen) doesn't: it comes back the next time you're home.
+##   - CONTINUE, SKIP TUTORIAL or GOT IT! marks it seen for the account (saved at once). Leaving the
+##     announcement some other way (a match, the title screen) before either doesn't: it comes
+##     back the next time you're home.
 ##
 ## THE STEPS: an announcement on the home screen (CONTINUE); the ROSTER button highlighted, the real
 ## button the only thing that takes a tap; then on the Roster, his card lit in a fire-red frame with
 ## an arrow, his burning red stars outlined, the rest dimmed: what HOT means (NEXT), HEATING UP
 ## BONUSES (his own attributes at HOT and VERY HOT), the HOT_SLOTS limit, and KEEP THE FIRE GOING!
 ## (GOT IT!). REDUCE MOTION: nothing bobs, pulses or flickers.
+const STAR_SCALE := 5        # the announcement's star: HotBadge.one at whole-pixel scale
+const SMALL_SCALE := 3       # the last word's two
 
 const NODE_NAME := "HotTutorial"
 const DIM := Color(0.0, 0.02, 0.1, 0.5)   # "slightly darken"
@@ -76,6 +87,7 @@ var box: PanelContainer
 var center_layer: Control
 var star_art: Control
 var _place_key := ""
+var _built_on: Object = null   # the screen the shown step was built on
 
 # ------------------------------------------------------------------ when it plays
 static func auto_allowed() -> bool:
@@ -84,7 +96,7 @@ static func auto_allowed() -> bool:
 ## After a game of yours is graded (Career._grade): queue the first of your seven to heat up.
 ## Nothing about the grading changes; this only reads the rows.
 static func note_graded(c: Career, rows: Array) -> void:
-	if c == null or c.hot_tutorial_seen:
+	if c == null or account_seen(c):
 		return
 	if c.hot_tutorial_pid >= 0:
 		var q := c.team().find_id(c.hot_tutorial_pid)
@@ -126,7 +138,7 @@ static func maybe_start() -> HotTutorial:
 	if cur != null:
 		return cur
 	var c := Game.career
-	if c.hot_tutorial_seen or CareerTour.current() != null:
+	if account_seen(c) or CareerTour.current() != null:
 		return null
 	var p := pick_player(c)
 	if p == null:
@@ -153,8 +165,23 @@ static func current() -> HotTutorial:
 	var n := Game.overlay.get_node_or_null(NODE_NAME)
 	return n as HotTutorial if n != null and not n.is_queued_for_deletion() else null
 
-## Done (GOT IT!) or skipped: seen for good in this dynasty.
+## Has this account had it? (Game.settings.hot_tutorial_seen.) A real save from when it was once
+## per dynasty that had it (`c`) carries it over to the account, for good. A LEARN WP practice
+## career (sandbox) has it marked so it never plays there, and never marks the account.
+static func account_seen(c: Career = null) -> bool:
+	if bool(Game.settings.get("hot_tutorial_seen", false)):
+		return true
+	if c != null and c.hot_tutorial_seen:
+		if not c.sandbox:
+			Game.settings.hot_tutorial_seen = true
+			Game.save_settings()
+		return true   # (a practice career never shows it, and never marks the account)
+	return false
+
+## CONTINUE, GOT IT! or skipped: seen for good on this account (and in this dynasty, as before).
 static func mark_seen(c: Career) -> void:
+	Game.settings.hot_tutorial_seen = true
+	Game.save_settings()
 	if c == null:
 		return
 	c.hot_tutorial_seen = true
@@ -216,8 +243,10 @@ func _process(dt: float) -> void:
 	clear_frames += 1
 	if clear_frames < SETTLE_FRAMES:
 		return
-	if step != shown_step:
+	if step != shown_step or _built_on != Game.current_screen:
 		_build()
+	elif is_instance_valid(center_layer) and not center_layer.visible:
+		center_layer.visible = true   # (back after a moment hidden: as it was, not built again)
 	_quiet_hub_hint()
 	if Juice.enabled() and is_instance_valid(star_art):
 		star_art.queue_redraw()
@@ -260,7 +289,6 @@ func _hide_all() -> void:
 	for n in [box, center_layer]:
 		if is_instance_valid(n):
 			(n as Control).visible = false
-	shown_step = -1
 
 # ------------------------------------------------------------------ steps
 func _go(i: int) -> void:
@@ -271,6 +299,11 @@ func _go(i: int) -> void:
 func _next() -> void:
 	Sfx.play("click")
 	_go(step + 1)
+
+## CONTINUE on the announcement: it counts as seen from here (the walk to the Roster goes on).
+func _continue() -> void:
+	mark_seen(Game.career)
+	_next()
 
 func _back() -> void:
 	Sfx.play("back")
@@ -301,6 +334,7 @@ func _build() -> void:
 	star_art = null
 	_hide_all()
 	shown_step = step
+	_built_on = Game.current_screen
 	_place_key = ""
 	match step_id():
 		"intro":
@@ -371,7 +405,8 @@ func _build_intro() -> void:
 	var parts := _centered(270.0)
 	var v: VBoxContainer = parts[0]
 	var inner: float = parts[1]
-	star_art = UI.canvas(int(inner), 62, _draw_big_star)
+	star_art = UI.canvas(int(inner), _star_h(STAR_SCALE, true), _draw_big_star)
+	star_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	star_art.name = "HotStar"
 	v.add_child(star_art)
 	var head := _title("YOUR PLAYER IS HEATING UP!", 20, FLAME, inner)
@@ -387,7 +422,7 @@ func _build_intro() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	row.add_child(_skip_button())
-	var go := UI.button("CONTINUE", _next, "primary", 96, 22)
+	var go := UI.button("CONTINUE", _continue, "primary", 96, 22)
 	go.name = "TutContinue"
 	row.add_child(go)
 	Sfx.play("levelup")
@@ -397,7 +432,9 @@ func _build_final() -> void:
 	var parts := _centered(250.0)
 	var v: VBoxContainer = parts[0]
 	var inner: float = parts[1]
-	star_art = UI.canvas(int(inner), 40, _draw_small_stars)
+	star_art = UI.canvas(int(inner), _star_h(SMALL_SCALE, true), _draw_small_stars)
+	star_art.name = "HotStars"
+	star_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	v.add_child(star_art)
 	var head := _title("KEEP THE FIRE GOING!", 20, FLAME, inner)
 	head.name = "TutTitle"
@@ -506,7 +543,12 @@ func _bonus_rows(v: VBoxContainer, p: PoloPlayer, inner: float) -> void:
 	for n: int in [1, 2]:
 		var hdr := UI.hbox(3)
 		v.add_child(hdr)
-		hdr.add_child(UI.canvas(10 * n - 1, 9, func(ci: CanvasItem): _red_stars(ci, Vector2.ZERO, n, 1.0)))
+		var reach := HotBadge.one_reach(n == 2)
+		var icon := UI.canvas(int(Deck.STAR_STEP * (n - 1) + 9 + 2 * int(reach.side)), 9 + int(reach.up), func(ci: CanvasItem):
+			for k in n:
+				HotBadge.one(ci, Vector2(int(reach.side) + k * Deck.STAR_STEP, int(reach.up)), n == 2))
+		icon.name = "TutBonusStar%d" % n
+		hdr.add_child(icon)
 		var nm := UI.label("%s - %d RED STAR%s" % ["HOT" if n == 1 else "VERY HOT", n, "" if n == 1 else "S"], 8, FLAME, "caps")
 		hdr.add_child(nm)
 		var txt := "+%.1f to all four attributes (+%s effective star)%s" % [bonus_per_attr(n), _num(bonus_stars(n)),
@@ -751,85 +793,31 @@ func _arrow(at: Vector2, dir: String, col: Color) -> void:
 					p = Vector2(yy, xx)
 			deco.draw_rect(Rect2(at + p * ARROW_PX, Vector2(ARROW_PX, ARROW_PX)), col if ch == "#" else UI.INK)
 
-## Red stars at `scale` px a pixel, `n` of them side by side (Deck.STAR's shape, the game's one star).
-static func _red_stars(ci: CanvasItem, at: Vector2, n: int, scale: float) -> void:
-	for i in n:
-		_star(ci, at + Vector2(i * Deck.STAR_STEP * scale, 0), scale, FIRE, FLAME)
+## How tall a canvas holds the game's Hot Star (HotBadge.one) at `scale`, its fire included.
+static func _star_h(scale: int, very: bool) -> int:
+	return (9 + int(HotBadge.one_reach(very).up) + 2) * scale
 
-static func _star(ci: CanvasItem, at: Vector2, s: float, fill: Color, lit: Color) -> void:
-	var shape: Array = Deck.STAR
-	var inner: Array = Deck.STAR_INNER
-	for y in shape.size():
-		var row: String = shape[y]
-		for x in row.length():
-			if row[x] != "#":
-				continue
-			var is_in := String(inner[y])[x] == "#"
-			var col := (lit if y <= 3 and x <= 4 else fill) if is_in else DEEP
-			ci.draw_rect(Rect2(at + Vector2(x, y) * s, Vector2(s, s)), col)
+## The game's own Hot Star (HotBadge.one: what a roster card's red star burns with), at whole-pixel
+## `scale`, the star's top left at `at` (its fire rises above). The flicker runs on the roster's
+## clock (Reduce Motion: still), so a redraw never restarts it.
+static func _hot_star(ci: CanvasItem, at: Vector2, scale: int, very: bool) -> void:
+	ci.draw_set_transform(at.floor(), 0.0, Vector2.ONE * scale)
+	HotBadge.one(ci, Vector2.ZERO, very)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-## The announcement's star: a big red HOT star in a warm glow, flames either side, embers rising.
+## The announcement's star: the Hot Star, big and centred (VERY HOT's bigger fire when he is).
 func _draw_big_star(ci: Control) -> void:
-	var w := ci.size.x
-	var s := 5.0
-	var sw := 9.0 * s
-	var moving := Juice.enabled()
-	var bob := roundf(sin(t * 3.0) * 1.5) if moving else 0.0
-	var at := Vector2(floorf((w - sw) * 0.5), 6.0 + bob)
-	# the glow: the star's shape again, a pixel-step bigger each ring, fading out
-	for ring: int in [3, 2, 1]:
-		var a := (0.12 + 0.06 * (3 - ring)) * _pulse(4.0)
-		var gs := s + ring * 0.6
-		var off := (Vector2(9.0 * gs, 9.0 * gs) - Vector2(sw, sw)) * 0.5
-		_glow(ci, at - off, gs, Color(EMBER, a))
-	_star(ci, at, s, FIRE, FLAME)
-	# flames either side (HotBadge's VERY HOT flame, two frames)
-	var fr := HotBadge.frame()
-	var flame: Array = HotBadge.FLAME_VERY[fr % 2]
-	for side: int in [-1, 1]:
-		var fx := at.x + (sw * 0.5) + side * (sw * 0.5 + 16.0) - 9.0
-		_flame(ci, Vector2(floorf(fx), at.y + 14.0 - bob), flame, 3.0)
-	# embers drifting up (still with REDUCE MOTION: a few fixed sparks)
-	for i in 7:
-		var k := float(i) / 7.0
-		var x := at.x - 30.0 + fmod(k * 137.0, sw + 60.0)
-		var life := fmod(t * 0.6 + k, 1.0) if moving else k
-		var y := 58.0 - life * 56.0
-		var col := Color(EMBER if i % 2 == 0 else UI.GOLD, 1.0 - life * 0.8)
-		ci.draw_rect(Rect2(floorf(x), floorf(y), 2, 2), col)
+	var p := player()
+	var very := p != null and heat_of(p) >= 2
+	var up := int(HotBadge.one_reach(true).up)   # (room for VERY HOT's fire either way: the star never moves)
+	var at := Vector2(floorf((ci.size.x - 9.0 * STAR_SCALE) * 0.5), float(up * STAR_SCALE))
+	_hot_star(ci, at, STAR_SCALE, very)
 
-func _glow(ci: CanvasItem, at: Vector2, s: float, col: Color) -> void:
-	var shape: Array = Deck.STAR
-	for y in shape.size():
-		var row: String = shape[y]
-		for x in row.length():
-			if row[x] == "#":
-				ci.draw_rect(Rect2((at + Vector2(x, y) * s).floor(), Vector2(ceilf(s), ceilf(s))), col)
-
-func _flame(ci: CanvasItem, at: Vector2, rows: Array, s: float) -> void:
-	for y in rows.size():
-		var row: String = rows[y]
-		for x in row.length():
-			var col: Color
-			match row[x]:
-				"r":
-					col = FIRE
-				"y":
-					col = HotBadge.FLAME_Y
-				"w":
-					col = HotBadge.FLAME_W
-				_:
-					continue
-			ci.draw_rect(Rect2(at + Vector2(x, y) * s, Vector2(s, s)), col)
-
-## The last word's two red stars (VERY HOT to aim for), a small flame between.
+## The last word's two Hot Stars (VERY HOT to aim for), side by side, centred.
 func _draw_small_stars(ci: Control) -> void:
-	var s := 3.0
-	var w := ci.size.x
-	var total := 9.0 * s * 2.0 + 10.0
-	var bob := roundf(sin(t * 3.0)) if Juice.enabled() else 0.0
-	var at := Vector2(floorf((w - total) * 0.5), 6.0 + bob)
-	_glow(ci, at - Vector2(2, 2), s + 0.45, Color(EMBER, 0.25 * _pulse(4.0)))
-	_glow(ci, at + Vector2(9.0 * s + 10.0, 0) - Vector2(2, 2), s + 0.45, Color(EMBER, 0.25 * _pulse(4.0)))
-	_star(ci, at, s, FIRE, FLAME)
-	_star(ci, at + Vector2(9.0 * s + 10.0, 0), s, FIRE, FLAME)
+	var gap := 12.0
+	var sw := 9.0 * SMALL_SCALE
+	var up := int(HotBadge.one_reach(true).up)
+	var x := floorf((ci.size.x - (sw * 2.0 + gap)) * 0.5)
+	for k in 2:
+		_hot_star(ci, Vector2(x + k * (sw + gap), float(up * SMALL_SCALE)), SMALL_SCALE, true)

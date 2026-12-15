@@ -28,6 +28,12 @@ extends RefCounted
 ## The corridor runs first, so `t` is the whole entrance's clock and _s() the doors-and-pool clock
 ## the constants below are written in (the same as `t` at Level 1). The clock holds through all
 ## of this (the match waits as it always does) and every level skips at a tap.
+## THE ARENA REVEAL (home games, PREGAME REVEAL on (the Pool Arena page: Game.settings.arena_reveal), never with Reduce Motion): the
+## reveal starts from the whole arena (ArenaArt's wide shot: the building past the pool, the roof,
+## the stands, the floor logo) and takes longer over it: through the doors, ARENA_HOLD s on the wide
+## shot, ARENA_ZOOM s pushing in onto the game's own camera (exactly: reveal_view's end), then the
+## matchup settles it; every cue after the doors runs arena_extra() s later. Your arena level's own
+## building does the rest (the same sequence at every level). Skipped like everything else here.
 ## Reduce Motion (calm): the doors, then open, then the pool already at the game's camera and the
 ## matchup: no corridor, no swing, no walk, no pan (2.6 s).
 ## The pool, players, logos and caps are the game's own (PoolArt, Sprint's line-up, TeamLogo);
@@ -62,6 +68,8 @@ const SPILL := Color(0.55, 0.85, 1.0, 0.12)
 const HALL_TIME := 1.4             # Level 2: the corridor walk before the doors' timeline
 const HALL_FROM := 0.3             # how small the far end (the doors) starts, its scale
 const HALL_ARRIVE := 0.45          # (the doors' clock) when the walk reaches them, before they open
+const ARENA_HOLD := 1.0           # the arena reveal: s on the wide shot once we're through the doors
+const ARENA_ZOOM := 2.0           # ...s pushing in onto the game's camera
 const BLOOM := 0.32                # the bright pool's flash as we come through (alpha at its peak)
 
 ## The walls and the doors, by level. Level 1's are the constants above.
@@ -92,11 +100,13 @@ var hold := -1.0                   # Developer Mode: freeze at this time (-1: pl
 var end_view: PoolView             # the game's own opening camera (the reveal ends on it)
 var paint_body: Callable           # (ci, view, swimmer): the match's own caps on the line-up
 var style := {}                    # the stands (CrowdArt.style)
+var arena := {}                    # the home pool's POOL ARENA (ArenaArt.style; {}: as ever)
+var arena_reveal := false          # THE ARENA REVEAL: the reveal from the whole arena (home games)
 var level := 1                     # the worn Pregame Presentation level
 var _us: PoloTeam
 var _them: PoloTeam
 var _fx := ShowFx.new()   # (the arena lights: ShowFx)
-var _rv := PoolView.new()          # the reveal's camera
+var _rv := PoolView.new_scaled()          # the reveal's camera
 var _line: Sprint                  # both sevens on their lines (Sprint's line-up, never stepped)
 var _cues := {}
 
@@ -140,7 +150,13 @@ func _look() -> Dictionary:
 	return LOOK_GAMEDAY if level <= 1 else LOOK_DARK
 
 func length() -> float:
-	return CALM_TOTAL if calm else lead() + TOTAL
+	return CALM_TOTAL if calm else lead() + TOTAL + arena_extra()
+
+## THE ARENA REVEAL's extra time: from the doors, a hold on the whole arena and a longer push in.
+func arena_extra() -> float:
+	if not arena_reveal or calm:
+		return 0.0
+	return (DOLLY_END + ARENA_HOLD + ARENA_ZOOM) - REVEAL_END
 
 ## One frame: the clock, the sounds at their cues, done at the end.
 func step(dt: float) -> void:
@@ -181,7 +197,7 @@ func _sounds() -> void:
 	if _cue("pool", (1.0 if calm else DOLLY_END - 0.3) + l):
 		Sfx.play("splash", 0.8, -12.0)
 		Sfx.crowd(0.35)
-	if _cue("vs", (1.1 if calm else MATCHUP_AT) + l):
+	if _cue("vs", (1.1 if calm else MATCHUP_AT + arena_extra()) + l):
 		Sfx.play("card", 1.0, -6.0)
 
 # ------------------------------------------------------------------ where we are
@@ -227,12 +243,14 @@ func bloom() -> float:
 func reveal() -> float:
 	if calm:
 		return 1.0
+	if arena_extra() > 0.0:
+		return clampf((_s() - (DOLLY_END + ARENA_HOLD)) / ARENA_ZOOM, 0.0, 1.0)   # (reveal_view eases it)
 	return _ease((_s() - (DOLLY_END - 0.4)) / (REVEAL_END - DOLLY_END + 0.4))
 
 ## The matchup panel: 0 hidden .. 1 in place.
 func matchup() -> float:
-	var at := 1.1 if calm else MATCHUP_AT
-	var out := TOTAL - 0.3
+	var at := 1.1 if calm else MATCHUP_AT + arena_extra()
+	var out := TOTAL + arena_extra() - 0.3
 	var tl := _s()
 	if tl < at:
 		return 0.0
@@ -255,7 +273,7 @@ func stage() -> String:
 		return "OPENING"
 	if not through():
 		return "DOORWAY"
-	if s < MATCHUP_AT:
+	if s < MATCHUP_AT + arena_extra():
 		return "REVEAL"
 	return "MATCHUP"
 
@@ -284,16 +302,23 @@ func _pool(ci: CanvasItem, size: Vector2) -> void:
 	_rv.width = size.x / bz
 	_rv.height = PoolView.HUD_H + (size.y - PoolView.HUD_H) / bz
 	_rv.mirror = false
-	ci.draw_set_transform_matrix(_rv.base_xform())
+	_rv.push = _rv.base_xform()
 	var wide := _rv.width / ((Geo.LENGTH + PoolView.WIDE_MARGIN * 2.0) * PoolView.SX)
 	var k := reveal()
-	var end_zoom := end_view.zoom if end_view != null else 1.0
-	_rv.zoom = lerpf(wide, end_zoom, k)
-	_rv.zoom_to = _rv.zoom
-	var from := _rv._want(Vector2(Geo.HALF, Geo.GOAL_Y))
+	var end_zoom := end_view.zoom if end_view != null else PoolView.PLAY_ZOOM
 	var to := end_view.cam if end_view != null else _rv._want(_line.focus())
-	_rv.cam = from.lerp(to, k)
-	PoolArt.draw_pool(ci, _rv, t, Vector2(_rv.width, _rv.height), 0.2 if level < 2 else 0.8, pool, crowd, {}, style)
+	if arena_extra() > 0.0:
+		# (an even push in on the whole arena, the middle gliding down to the game's: ArenaArt)
+		ArenaArt.reveal_view(_rv, _ease(k) if k < 1.0 else 1.0, to, end_zoom)
+	else:
+		_rv.zoom = lerpf(wide, end_zoom, k)
+		_rv.zoom_to = _rv.zoom
+		var from := _rv._want(Vector2(Geo.HALF, Geo.GOAL_Y))
+		_rv.cam = from.lerp(to, k)
+	# (THE ONE CAMERA: the whole venue, the line-up and the ball drawn at the game's own scale, the
+	# reveal's zoom one transform over all of it, so nothing slides as it pushes in)
+	ci.draw_set_transform_matrix(_rv.cine)
+	PoolArt.draw_pool(ci, _rv, t, _rv.draw_size(), 0.2 if level < 2 else 0.8, pool, crowd, {}, style, arena)
 	var bodies: Array[Swimmer] = _line.bodies().duplicate()
 	bodies.sort_custom(func(a: Swimmer, b: Swimmer): return a.pos.y < b.pos.y)
 	for s in bodies:

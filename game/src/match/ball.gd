@@ -30,7 +30,20 @@ const SECURE_TIME := 0.16
 var secure_from := Vector3.ZERO
 var secure_t := INF
 
+## A pass's first RELEASE_BLEND seconds: drawn sweeping up from where it sat in his hands to its
+## flight (which starts overhead), so the release never pops a ball off the water in one frame.
+## Drawing only: the flight, its timing and every pick-off are the flight's own.
+const RELEASE_BLEND := 0.07
+var release_from := Vector3.ZERO
+var release_blend := false   # (only a pass this ball was launched on: a mirrored ball, MpMatchScreen's shadow, never blends)
+## Held: from where it is to where it's drawn in his hands (Play.held_look: the swimmers' size,
+## PoolArt.PLAYER_SCALE). Drawing only: the play's ball is where it is.
+var look_off := Vector3.ZERO
+
 func launch(p_from: Vector2, p_to: Vector2, duration: float, arc: float, s: int) -> void:
+	release_blend = state == State.HELD and s == State.PASS
+	release_from = Vector3(pos.x, pos.y, z) + (look_off if state == State.HELD else Vector3.ZERO)
+	look_off = Vector3.ZERO
 	state = s
 	from = p_from
 	to = p_to
@@ -53,12 +66,18 @@ func secure() -> void:
 	secure_t = 0.0
 
 ## In someone's hands at `at` (x, y, height): there, or on its way there just after a catch.
-func put(at: Vector3) -> void:
+## `art`: where it's drawn in them (Play.held_look), if not quite there; eased in alike.
+func put(at: Vector3, art: Vector3 = Vector3.INF) -> void:
+	if art == Vector3.INF:
+		art = at
 	if secure_t < SECURE_TIME:
 		var u := secure_t / SECURE_TIME
-		at = secure_from.lerp(at, u * u * (3.0 - 2.0 * u))
+		var e := u * u * (3.0 - 2.0 * u)
+		at = secure_from.lerp(at, e)
+		art = secure_from.lerp(art, e)
 	pos = Vector2(at.x, at.y)
 	z = at.z
+	look_off = art - at
 
 func in_flight() -> bool:
 	return state == State.PASS or state == State.SHOT
@@ -69,7 +88,13 @@ func bar_on() -> bool:
 ## Where the ball is drawn (x, y, z): where it is, except a shot going in off the frame, bent the
 ## last few cm onto it (BarHit.bend) as it reaches the line.
 func look() -> Vector3:
-	var at := Vector3(pos.x, pos.y, z)
+	# (held, or dead in someone's hands after a save or a turnover: drawn in his hands at the
+	# swimmers' size. A dead ball nobody holds came out of a flight, whose launch zeroed look_off.)
+	var held := state == State.HELD or state == State.DEAD
+	var at := Vector3(pos.x, pos.y, z) + (look_off if held else Vector3.ZERO)
+	if release_blend and state == State.PASS and t * dur < RELEASE_BLEND:
+		var k := t * dur / RELEASE_BLEND
+		return release_from.lerp(at, k * (2.0 - k))   # (ease out: quick off the hand)
 	if state == State.SHOT and bar_on():
 		var k := BarHit.bend(self)
 		var n: Vector2 = bar.nudge

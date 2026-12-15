@@ -46,3 +46,16 @@ export_credentials.cfg
 /game/break_*.png.import
 /game/goal_*.png
 /game/goal_*.png.import
+# stray iOS export at the repo root (tools/build_ios.sh writes to build/ios/)
+/IOS/
+/RetroPolo/
+/RetroPolo.xcodeproj/
+/RetroPolo.pck
+/PrivacyInfo.xcprivacy
+/*.xcframework/
+# editor / OS clutter
+.vscode/
+.idea/
+*.swp
+*.log
+*.tmp

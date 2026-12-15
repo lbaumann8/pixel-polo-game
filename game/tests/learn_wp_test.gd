@@ -711,8 +711,10 @@ func run_png(runner, dir: String) -> void:
 	scr.aim.cancel()
 	Game.goto("lesson", {"id": "keeper"}, false)
 	await _frames(2)
-	Game.current_screen._start_step(3)
-	await _snap(dir, "3f_keeper_guided", 60)
+	# the goalie's three tap zones lit one by one (BLOCK, JUMP LEFT, JUMP RIGHT), then the practice
+	for k in [[3, "3f_keeper_guided"], [4, "3f2_keeper_left"], [5, "3f3_keeper_right"], [6, "3f4_keeper_practice"]]:
+		Game.current_screen._start_step(int(k[0]))
+		await _snap(dir, String(k[1]), 60)
 	LearnWP.start("ui_roster")
 	await _snap(dir, "4_tour_roster", 20)
 	LearnTour.current()._next()

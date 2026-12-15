@@ -158,7 +158,7 @@ func _fill(v: VBoxContainer) -> void:
 	_players(v, "INCOMING FRESHMEN", "Freshmen", fresh, "fresh", "NO INCOMING FRESHMEN")
 	var cuts: Array = r.get("cuts", [])
 	_players(v, "ROSTER CUTS", "Cuts", cuts, "cut", "NO ROSTER CUTS")
-	var away: Array = r.get("elsewhere", [])
+	var away: Array = cuts_order(cuts, r.get("elsewhere", []))
 	if not away.is_empty():
 		_players(v, "SIGNED ELSEWHERE", "Elsewhere", away, "away", "")
 	_development(v)
@@ -371,6 +371,35 @@ func _tile(long: String, short: String, rt: Dictionary, key: String, stars: bool
 	return t
 
 # ------------------------------------------------------------------ the player sections
+## SIGNED ELSEWHERE in the ROSTER CUTS order (they signed in whatever order the other programs
+## picked them up): each player where he stands among the cuts, anyone not among them after, as
+## they came. Only the display order; the entries themselves are untouched.
+static func cuts_order(cuts: Array, away: Array) -> Array:
+	var key := func(e: Dictionary) -> String:
+		var id := int(e.get("id", 0))
+		return ("#%d" % id) if id != 0 else "%s %s" % [String(e.get("first", "")), String(e.get("last", ""))]
+	var rank := {}
+	for i in cuts.size():
+		var k: String = key.call(cuts[i])
+		if not rank.has(k):
+			rank[k] = i
+	var known := []
+	var rest := []
+	for e in away:
+		var k: String = key.call(e)
+		if rank.has(k):
+			known.append(e)
+		else:
+			rest.append(e)
+	# (insertion sort: stable, and these lists hold a handful)
+	var out := []
+	for e in known:
+		var i := out.size()
+		while i > 0 and int(rank[key.call(out[i - 1])]) > int(rank[key.call(e)]):
+			i -= 1
+		out.insert(i, e)
+	return out + rest
+
 func _players(v: VBoxContainer, title: String, name: String, list: Array, kind: String, none: String) -> void:
 	var col := {"grad": GRAD_EDGE, "fresh": UI.GOLD, "cut": CUT_EDGE, "away": CUT_EDGE}[kind] as Color
 	var inner := _panel(v, title, name, col, list.size(), UI.GOLD if kind == "fresh" and not list.is_empty() else UI.BORDER)

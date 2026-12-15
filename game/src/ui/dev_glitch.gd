@@ -1,7 +1,7 @@
 class_name DevGlitch
 extends Control
 ## THE DEV RECRUIT GLITCH: a DEV Recruit's light-blue card (DevArt), digitally unstable. Attached
-## (attach) to his Recruiting Market card and to the big card on his profile, keyed on
+## (attach) to his Recruiting Market card, his Roster card (the `pulse` schedule) and the big card on his profile, keyed on
 ## PoloPlayer.dev_recruit (DevArt.is_dev) by the screens, never on his name.
 ##
 ## It is its own node on the SCREEN (not inside the card, nor inside the page's ScrollContainer), so
@@ -32,7 +32,13 @@ const SLOT := 0.3         # the burst schedule's slot (s)
 const BURST_HZ := 20.0
 const AMBIENT_HZ := 6.0
 const MAX_BANDS := 8
-const META := "dev_glitch"   # on a glitching card: its neighbours leave it half the gap
+const META := "dev_glitch"
+## The `pulse` schedule (the Roster's cards): one strong burst in every PULSE_WINDOW, starting
+## somewhere in its first PULSE_JITTER, so consecutive bursts land 2-4 s apart; each PULSE_DUR
+## long. Every card's windows start at its own seeded phase, so two DEV cards don't burst together.
+const PULSE_WINDOW := 3.0
+const PULSE_JITTER := 1.0
+const PULSE_DUR := Vector2(0.1, 0.2)   # on a glitching card: its neighbours leave it half the gap
 
 const SHADER := """
 shader_type canvas_item;
@@ -68,6 +74,7 @@ var target: Control
 var body_of := Callable()     # (target) -> Rect2 in the target's own coordinates; default its rect
 var strength := 1.0           # 1: the market card; more: the profile's big card
 var seed_value := 0
+var pulse := false            # the roster card's schedule: one strong burst every 2-4 s (_pulse_at)
 var body := Rect2()           # the card's body, in this node's coordinates
 var room := Vector4.ZERO      # l, t, r, b: how far past the body it may draw
 var _shift: ColorRect
@@ -82,6 +89,7 @@ static func attach(screen: Control, target: Control, opts: Dictionary = {}) -> D
 	g.target = target
 	g.strength = float(opts.get("strength", 1.0))
 	g.seed_value = int(opts.get("seed", 0))
+	g.pulse = bool(opts.get("pulse", false))
 	g.body_of = opts.get("body", Callable())
 	target.set_meta(META, true)
 	target.set_meta("glitch", g)
@@ -212,6 +220,8 @@ func _room(b: Rect2) -> Vector4:
 # ------------------------------------------------------------------ the schedule
 ## The burst at time `t`, or {} between bursts: {k (its slot), strong}.
 func _burst_at(t: float) -> Dictionary:
+	if pulse:
+		return _pulse_at(t)
 	var k := int(floorf(t / SLOT))
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([seed_value, k, "slot"])
@@ -224,6 +234,20 @@ func _burst_at(t: float) -> Dictionary:
 	if t < start or t >= start + dur:
 		return {}
 	return {"k": k, "strong": strong}
+
+## The `pulse` schedule's burst at `t`, or {}: always a strong one.
+func _pulse_at(t: float) -> Dictionary:
+	var ph := RandomNumberGenerator.new()
+	ph.seed = hash([seed_value, "phase"])
+	var tt := t + ph.randf() * PULSE_WINDOW
+	var k := int(floorf(tt / PULSE_WINDOW))
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([seed_value, k, "pulse"])
+	var start := float(k) * PULSE_WINDOW + r.randf() * PULSE_JITTER
+	var dur := r.randf_range(PULSE_DUR.x, PULSE_DUR.y)
+	if tt < start or tt >= start + dur:
+		return {}
+	return {"k": k, "strong": true}
 
 func _rng(frame: int, what: String) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()

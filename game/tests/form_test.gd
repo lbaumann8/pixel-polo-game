@@ -115,11 +115,16 @@ func _rolling() -> void:
 		PlayerForm.push_grade(q, g)
 		steps.append(q.heat)
 	r.check(steps == [1, 0, 0], "even BAD games take it a level at a time: VERY HOT to HOT, then NORMAL (%s)" % [steps])
-	# heating: a level at a time too
+	# heating: at once, as far as the progress reaches (PlayerForm.settle_heat: 100% is the star, and a
+	# run already past both marks is both stars; cooling stays a level a game)
 	var h := _player(3.0)
 	h.form = [1, 1, 1, 1]
 	PlayerForm.push_grade(h, PlayerForm.GOOD)
-	r.check(h.heat == 1, "a NORMAL player on a five-game run goes to HOT first, not straight to VERY HOT")
+	r.check(h.heat == 2, "a NORMAL player whose run reaches both marks gets both Hot Stars at once (%d)" % h.heat)
+	var h1 := _player(3.0)
+	h1.form = [1, 1]
+	PlayerForm.push_grade(h1, PlayerForm.GOOD)
+	r.check(h1.heat == 1, "...a run reaching the first mark only: the first, at once")
 	# a BAD game cancels a GOOD one
 	var m := _player(3.0)
 	for g in [1, -1, 1, 1, 0]:

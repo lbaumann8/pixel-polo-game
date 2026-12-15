@@ -37,9 +37,10 @@ func run(runner) -> void:
 	var src := FileAccess.get_file_as_string("res://src/ui/screens/roster.gd")
 	r.check(src.contains("paint_card(ci, p, team(), fx, shown_form(p), edge, bench, false, true, scout_team != null)"), "the Roster screen's cards: current stars only (the scouted team's too)")
 	var rec := FileAccess.get_file_as_string("res://src/ui/screens/recruiting.gd")
-	var hot := FileAccess.get_file_as_string("res://src/ui/hot_reveal.gd")
-	r.check(rec.contains("paint_card(ci, p, c.team(), fx, PlayerForm.NORMAL, edge, false, true)\n") and hot.contains("paint_card(ci, p, team, fx, state, YELLOW)\n"),
-		"Recruiting and the HOT reveal keep their stars as they were")
+	var hot := FileAccess.get_file_as_string("res://src/ui/progress_card.gd")
+	r.check(rec.contains("paint_card(ci, p, c.team(), fx, PlayerForm.NORMAL, edge, false, true)\n"), "Recruiting keeps its stars as they were")
+	r.check(hot.contains("Roster.paint_card(self, p, team, fx, state, edge, false, false, true, false, _xp_fill_now())"),
+		"the progression / Hot Star unlock card shows the Roster screen's card (current stars)")
 	r.check(Deck.star_fills(3.0, 5.0).size() == 5 and Deck.star_count(3.5, 4.5) == 5, "the shared star rule (other screens) unchanged: 3 / 5 is five places")
 	# a starter, the keeper and a sub fully developed: no MAX anywhere on the board
 	var seven := team.starters()

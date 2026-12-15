@@ -9,7 +9,7 @@ extends BaseScreen
 ##                                      labelled mock one): nothing is applied, saved or used up
 ##                      TRIGGER EVENT   a real event in your save (after a warning): answered on
 ##                                      the real screen, applied by apply(), settled by your next
-##                                      game like any other; NORMAL or SPECIAL (3X) for the four
+##                                      game like any other; NORMAL or SPECIAL for the four
 ##                                      that have one; IGNORE REQUIREMENTS skips the last game's
 ##                                      conditions, never the safety rules (a real player on your
 ##                                      roster, free, a legal lineup, a next game, the credits)
@@ -31,8 +31,9 @@ const RED := Color("ff5a5a")
 const TABS := [["EVENTS", "EVENTS"], ["ACTIVE", "ACTIVE CHALLENGES"], ["ANIM", "CHALLENGE ANIMATIONS"], ["HISTORY", "HISTORY"], ["GENERATION", "GENERATION"]]
 ## CHALLENGE ANIMATIONS: the events whose risky choice sets a statistical objective (THE BIG
 ## RIVALRY only in its special version), [id, special only].
-const ANIM_EVENTS := [["star_in_making", false], ["keeper_confidence", false], ["rough_night", false],
-	["defensive_masterclass", false], ["big_rivalry", true], ["learning_experience", false], ["cost_of_victory", false]]
+## The development events (the only ones that set a player's own stat target since the overhaul).
+const ANIM_EVENTS := [["star_in_making", false], ["captains_speech", false], ["keeper_confidence", false],
+	["defensive_masterclass", false], ["learning_experience", false]]
 const INPUT_NAMES := {"g": "GOALS", "a": "ASSISTS", "sv": "SAVES", "st": "STEALS", "bl": "BLOCKS"}
 const CLS := ["", "FR", "SO", "JR", "SR"]
 
@@ -98,7 +99,7 @@ static func mock_career() -> Career:
 	return _mock
 
 static func needs_player(id: String) -> bool:
-	return id != "recruiting_ripple"
+	return String(CoachEvents.scenario(id).get("cat", "")) != "program"
 
 ## Who can safely carry event `id` now: on your roster, not suspended, nothing else riding on him,
 ## and the event's role (a keeper; a legal substitute; the team leader; a field starter whose
@@ -107,7 +108,7 @@ static func candidates(c: Career, id: String) -> Array:
 	if c == null or not needs_player(id):
 		return []
 	var t := c.team()
-	if id in ["captains_speech", "big_rivalry"]:
+	if id == "captains_speech":
 		var lead := CoachEvents.leader(c)
 		return [lead] if lead != null and CoachEvents._free(c, lead.id) else []
 	var seven := t.starters()
@@ -121,6 +122,8 @@ static func candidates(c: Career, id: String) -> Array:
 				ok = p.is_keeper()
 			"practice_discipline":
 				ok = p in seven and not p.is_keeper() and CoachEvents.suspension_ok(t, p) != null
+			"protect_your_star", "rough_night":
+				ok = p in seven
 			"prove_me_wrong":
 				ok = not p in seven and not p.is_injured() and not CoachEvents.promotion(t, p).is_empty()
 		if ok:
@@ -159,6 +162,7 @@ static func build_event(c: Career, id: String, pid: int, sp: bool, ignore: bool)
 				return {"error": "PICK AN ELIGIBLE PLAYER"}
 		ctx = _dev_ctx(c, id, p, rv)
 	ctx["id"] = id
+	ctx["v"] = CoachEvents.VERSION
 	ctx["story"] = 0
 	ctx["special"] = sp and CoachEvents.SPECIAL.has(id)
 	ctx["dev"] = true
@@ -185,18 +189,23 @@ static func _dev_ctx(c: Career, id: String, p: PoloPlayer, rv: Dictionary) -> Di
 	if p != null:
 		ctx["pid"] = p.id
 	match id:
-		"rough_night":
-			vars["rough"] = "(Developer test: no rough game required.)"
 		"defensive_masterclass":
 			vars["opp_goals"] = "them (developer test)"
 		"recruiting_ripple":
 			vars["feat"] = "(Developer test: no streak or big win required.)"
-		"big_rivalry":
+		"big_rivalry", "trap_game", "lockdown":
 			var ng := c.next_game()
 			var opp := String(ng.get("opp", ""))
 			vars["opp"] = Colleges.display_name((c.teams[opp] as PoloTeam).name).to_upper() if c.teams.has(opp) else "YOUR NEXT OPPONENT"
 			vars["why"] = "(Developer test: no rivalry required.)"
+			vars["ga"] = "(dev test)"
+			vars["last_opp"] = "them"
 			ctx["opp"] = opp
+		"protect_your_star", "rough_night":
+			vars["rough"] = "(Developer test: no BAD grade required; only a real one puts anything at risk.)"
+			ctx["grade"] = {"pid": p.id, "gr": int(p.form.back()) if not p.form.is_empty() else 0, "heat0": p.heat, "heat1": p.heat, "form": p.form.duplicate()}
+		"practice_discipline":
+			vars["excl"] = "(dev test)"
 		"learning_experience":
 			var bad := p.form.filter(func(x): return int(x) == PlayerForm.BAD).size()
 			vars["form"] = "%d BAD game%s in his last %d games" % [bad, "" if bad == 1 else "s", p.form.size()]
@@ -314,7 +323,7 @@ static func simulate(c: Career, eid: int, success: bool) -> Dictionary:
 	var played: Array = t.starters().duplicate()
 	if k in ["chal", "result", "learn"] and him != null and not him in played and not him.is_suspended():
 		played.append(him)
-	if k == "susp":
+	if k == "susp" and not e.has("pp"):
 		var rep := t.find_id(int(e.get("rep", -1)))
 		played = played.filter(func(q: PoloPlayer): return success or rep == null or q != rep)
 		if success and rep != null and not rep in played:
@@ -356,11 +365,9 @@ static func simulate(c: Career, eid: int, success: bool) -> Dictionary:
 ## every challenge but THE CAPTAIN'S SPEECH, RECRUITING RIPPLE, PRACTICE DISCIPLINE, PROVE ME
 ## WRONG and THE BIG RIVALRY's win-only version.
 static func stat_challenge(id: String, sp: bool) -> bool:
-	if id == "big_rivalry":
-		return sp
-	return id in ["star_in_making", "keeper_confidence", "rough_night", "defensive_masterclass", "learning_experience", "cost_of_victory"]
+	return id in ["star_in_making", "captains_speech", "keeper_confidence", "defensive_masterclass", "learning_experience"]
 
-## PREVIEW SUCCESS / FAILURE / 3X SUCCESS: the risky choice made and settled on a throwaway copy
+## PREVIEW SUCCESS / FAILURE / SPECIAL SUCCESS: the risky choice made and settled on a throwaway copy
 ## of your career (or the mock one), from labelled test inputs (simulate): the very result the
 ## popup would get. {res, career} or {error}. Nothing in the save changes.
 static func preview_result(id: String, pid: int, success: bool, sp: bool) -> Dictionary:
@@ -368,7 +375,7 @@ static func preview_result(id: String, pid: int, success: bool, sp: bool) -> Dic
 	if st.has("error"):
 		return st
 	var n := int(st.ch.n)
-	return preview_custom(id, pid, sp, case_vals(String(st.ch.stat), n, success or id == "big_rivalry"), case_won(id, success), -1)
+	return preview_custom(id, pid, sp, case_vals(String(st.ch.stat), n, success), case_won(id, success), -1)
 
 ## A copy of your career (or the mock one) with nothing riding on anyone, event `id` made for
 ## `pid` (or the first who can take it), and its objective: {c2, ev, ch, mock} or {error}.
@@ -393,7 +400,10 @@ static func anim_setup(id: String, pid: int, sp: bool) -> Dictionary:
 	var ev := build_event(c2, id, use, sp, true)
 	if ev.has("error"):
 		return ev
-	return {"c2": c2, "ev": ev, "ch": CoachEvents.challenge(c2, ev), "mock": mock, "pid": use}
+	var ch := CoachEvents.challenge(c2, ev)
+	if ch.is_empty():
+		return {"error": "NO FAIR TARGET FOR HIM NEXT GAME"}
+	return {"c2": c2, "ev": ev, "ch": ch, "mock": mock, "pid": use}
 
 ## A passing (or failing: one short) line for an objective: combined ones split between the two.
 static func case_vals(stat: String, n: int, ok: bool) -> Dictionary:
@@ -403,12 +413,9 @@ static func case_vals(stat: String, n: int, ok: bool) -> Dictionary:
 		"stbl": return {"st": ceili(v / 2.0), "bl": v / 2}
 	return {stat: v}
 
-## The game's result for a passing (failing) case: THE LEARNING EXPERIENCE is lost either way, a
-## LEGENDARY LEADER's failure is a loss; anything else, a win.
+## The game's result for a passing (failing) case: a LEGENDARY LEADER's failure is a loss;
+## anything else, a win.
 static func case_won(id: String, ok: bool) -> bool:
-	match id:
-		"learning_experience": return false
-		"big_rivalry": return ok
 	return true
 
 ## PREVIEW RESULT: the risky choice made on a throwaway copy and settled by CoachEvents.award_game
@@ -462,6 +469,9 @@ func _show_preview(pr: Dictionary) -> void:
 
 ## A pending consequence's reward and its penalty, in words, from what's saved with it.
 static func reward_of(e: Dictionary) -> String:
+	if e.has("pp"):
+		var hot := int(e.rpct) if e.has("rpct") else CoachEvents._pp(float(e.get("rhot", 0.0)))
+		return CoachEvents.reward_short(int(e.get("rxp", 0)), hot, int(e.pp))
 	match String(e.get("k", "")):
 		"team": return "+%d XP EACH TO ALL WHO PLAY" % int(e.get("xp", 0))
 		"invest": return "+%d{coin}" % int(e.get("coins", 0))
@@ -475,6 +485,8 @@ static func reward_of(e: Dictionary) -> String:
 	return "-"
 
 static func penalty_of(e: Dictionary) -> String:
+	if e.has("pp"):
+		return "NONE (NO BONUS)"
 	match String(e.get("k", "")):
 		"invest": return "THE %d{coin} ARE GONE" % CoachEvents.COINS.ripple_cost
 		"pmw": return "TEAM %s GAME XP, HIS XP BAR RESET" % CoachEvents.mx(CoachEvents.PMW_LOSS)
@@ -513,7 +525,7 @@ func _events_tab() -> void:
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nl)
 		if CoachEvents.SPECIAL.has(id):
-			h.add_child(UI.label("3X", 8, UI.GOLD, "caps"))
+			h.add_child(UI.label("SPECIAL", 8, UI.GOLD, "caps"))
 		var b := row_button(h, func():
 			sel = id
 			if not CoachEvents.SPECIAL.has(id):
@@ -567,7 +579,7 @@ func _details(v: VBoxContainer, dc: Career) -> void:
 		ex["special"] = true
 		var sv := UI.vbox(0)
 		sv.name = "SpecialVersion"
-		sv.add_child(_cap("SPECIAL CHOICE B - %s  (%s GAME XP)" % [String(CoachEvents.SPECIAL[sel]), CoachEvents.mx(CoachEvents.MULT_3X)], 8, UI.GOLD, "caps"))
+		sv.add_child(_cap("SPECIAL CHOICE B - %s  (+%d{coin})" % [String(CoachEvents.SPECIAL[sel]), CoachEvents.polo(ex, 1, c2)], 8, UI.GOLD, "caps"))
 		for s in CoachEvents.stakes(c2, ex, 1):
 			sv.add_child(_stake(s))
 		sv.add_child(_cap("SPECIAL APPEARANCE PROBABILITY: %d%% WHEN THIS EVENT IS DRAWN" % roundi(CoachEvents.SPECIAL_CHANCE * 100.0), 8, UI.ACCENT, "caps"))
@@ -584,7 +596,7 @@ func _details(v: VBoxContainer, dc: Career) -> void:
 			no.name = "ResultFail"
 			rr.add_child(no)
 		if has_sp:
-			var lg := UI.button("3X SUCCESS", func(): _preview_result(true, true), "primary", 64, 16)
+			var lg := UI.button("SPECIAL SUCCESS", func(): _preview_result(true, true), "primary", 64, 16)
 			lg.name = "ResultLegend"
 			rr.add_child(lg)
 		v.add_child(rr)
@@ -638,7 +650,7 @@ func _controls() -> Control:
 			_refresh(), "tab" if special else "tab_on", 70, 16)
 		n.name = "VariantNormal"
 		r1.add_child(n)
-		var s := UI.button("SPECIAL - 3X", func():
+		var s := UI.button("SPECIAL", func():
 			special = true
 			_refresh(), "tab_on" if special else "tab", 70, 16)
 		s.name = "VariantSpecial"
@@ -717,7 +729,7 @@ func _confirm_trigger() -> void:
 		Sfx.play("error")
 		return
 	var head := String(CoachEvents.scenario(sel).headline)
-	Game.dialog("TRIGGER A REAL EVENT?", "%s%s will open as a real coaching event in your save. Your answer is applied for real: XP, Polo Points, HOT/COLD progress, suspensions, lineup changes and next-game challenges.\n\nUse PREVIEW EVENT to look without changing anything." % [head, " (SPECIAL 3X)" if special and CoachEvents.SPECIAL.has(sel) else ""], [
+	Game.dialog("TRIGGER A REAL EVENT?", "%s%s will open as a real coaching event in your save. Your answer is applied for real: Polo Points, benching, lineup changes and next-game challenges.\n\nUse PREVIEW EVENT to look without changing anything." % [head, " (SPECIAL)" if special and CoachEvents.SPECIAL.has(sel) else ""], [
 		["TRIGGER", func(): trigger(car, sel, pick_pid, special, ignore_reqs), "danger"],
 		["CANCEL", Callable(), "ghost"]])
 
@@ -742,7 +754,7 @@ func _active_tab() -> void:
 		var b := UI.vbox(0)
 		var h := UI.hbox(4)
 		h.add_child(UI.label(String(e.title), 8, UI.GOLD, "caps"))
-		h.add_child(UI.label("SPECIAL - 3X" if bool(e.get("special", false)) else "NORMAL", 8, UI.GOLD if bool(e.get("special", false)) else UI.DIM, "caps"))
+		h.add_child(UI.label("SPECIAL" if bool(e.get("special", false)) else "NORMAL", 8, UI.GOLD if bool(e.get("special", false)) else UI.DIM, "caps"))
 		if bool(e.get("dev", false)):
 			h.add_child(UI.label("DEV-TRIGGERED", 8, RED, "caps"))
 		b.add_child(h)
@@ -764,7 +776,7 @@ func _active_tab() -> void:
 		v.add_child(p)
 	for p: PoloPlayer in car.team().roster:
 		if p.is_suspended():
-			v.add_child(UI.label("%s SUSPENDED: %d GAME%s" % [player_text(p), p.susp, "" if p.susp == 1 else "S"], 8, RED, "caps"))
+			v.add_child(UI.label("%s BENCHED: %d GAME%s" % [player_text(p), p.susp, "" if p.susp == 1 else "S"], 8, RED, "caps"))
 
 ## _cap with its Polo Points drawn as the coin ("+50{coin}"): a wrapped coin line when it has one.
 func _capc(t: String, size: int = 8, col: Color = UI.TEXT, _font: String = "caps", w: int = 100) -> Control:
@@ -805,7 +817,7 @@ func _anim_tab() -> void:
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nl)
 		if CoachEvents.SPECIAL.has(id):
-			h.add_child(UI.label("3X", 8, UI.GOLD, "caps"))
+			h.add_child(UI.label("SPECIAL", 8, UI.GOLD, "caps"))
 		var b := row_button(h, func():
 			anim_sel = id
 			anim_sp = only_sp or (anim_sp and CoachEvents.SPECIAL.has(id))
@@ -822,8 +834,6 @@ func _anim_tab() -> void:
 	var ds := UI.scroll(UI.margin(det, 0, 0, 4, 0))
 	ds.size_flags_stretch_ratio = 63
 	split.add_child(ds)
-	if anim_sel == "big_rivalry":
-		anim_sp = true
 	var st := anim_setup(anim_sel, anim_pid, anim_sp)
 	det.add_child(UI.label(String(CoachEvents.scenario(anim_sel).headline), 16, UI.GOLD, "big"))
 	if st.has("error"):
@@ -858,9 +868,9 @@ func _anim_tab() -> void:
 	var vr := UI.hbox(3)
 	vr.add_child(_capw("VARIANT", UI.DIM))
 	if anim_sel == "big_rivalry":
-		vr.add_child(UI.label("SPECIAL - 3X ONLY (THE NORMAL ONE IS WIN-ONLY)", 8, UI.GOLD, "caps"))
+		vr.add_child(UI.label("SPECIAL ONLY (THE NORMAL ONE IS WIN-ONLY)", 8, UI.GOLD, "caps"))
 	elif CoachEvents.SPECIAL.has(anim_sel):
-		for o in [[false, "NORMAL - 2X", "AnimNormal"], [true, "SPECIAL - 3X", "AnimSpecial"]]:
+		for o in [[false, "NORMAL", "AnimNormal"], [true, "SPECIAL", "AnimSpecial"]]:
 			var b := UI.button(String(o[1]), func():
 				anim_sp = o[0]
 				anim_target = -1
@@ -901,8 +911,8 @@ func _anim_tab() -> void:
 			_refresh(), "tab_on" if anim_won == o[0] else "tab", 44, 16)
 		b.name = String(o[2])
 		rr.add_child(b)
-	if anim_sel in ["big_rivalry", "learning_experience"]:
-		rr.add_child(_cap("(PART OF THE CHALLENGE)" if anim_sel == "big_rivalry" else "(IT COUNTS ONLY ON A LOSS)", 8, UI.ACCENT))
+	if anim_sel == "big_rivalry":
+		rr.add_child(_cap("(PART OF THE CHALLENGE)", 8, UI.ACCENT))
 	det.add_child(rr)
 	# what's at stake, as the event says it (stakes())
 	var ev: Dictionary = st.ev
@@ -968,7 +978,7 @@ func _anim_button(nm: String) -> void:
 				Game.toast(String(st.error), RED)
 				return
 			var n := anim_target if anim_target > 0 else int(st.ch.n)
-			anim_vals = case_vals(String(st.ch.stat), n, ok or anim_sel == "big_rivalry")
+			anim_vals = case_vals(String(st.ch.stat), n, ok)
 			anim_won = case_won(anim_sel, ok)
 			_refresh()
 			_show_preview(preview_custom(anim_sel, anim_pid, anim_sp, anim_vals, anim_won, anim_target))

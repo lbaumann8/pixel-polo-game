@@ -194,6 +194,21 @@ static func award_xp(p: PoloPlayer, amount: int) -> int:
 	reconcile(p)
 	return earned
 
+## The XP award_xp can still use for him: up to the token that covers his last box left under his
+## ceilings (past it, development stops and the rest is dropped). 0 once he's fully developed (or
+## holds tokens for every box). Changes nothing award_xp wouldn't (ensure / reconcile).
+static func xp_room(p: PoloPlayer) -> int:
+	ensure(p)
+	reconcile(p)
+	var left := boxes_left(p) - p.tokens
+	if left <= 0 or is_maxed(p):
+		return 0
+	var n := level_index(p)
+	var room := xp_required(n) - p.xp
+	for i in range(1, left):
+		room += xp_required(n + i)
+	return maxi(0, room)
+
 ## 0..1 of the way to his next token (the profile's bar).
 static func progress(p: PoloPlayer) -> float:
 	return clampf(float(p.xp) / float(xp_needed(p)), 0.0, 1.0)

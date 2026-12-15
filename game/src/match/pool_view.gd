@@ -15,15 +15,51 @@ var shake := 0.0
 ## Defending: the pool is drawn the other way round, so they attack left, towards your goal,
 ## while the play itself still runs attacking x = 30 (see MatchFlow's defence).
 var mirror := false
-## 1 is the normal close view. The sprint pulls back to show the whole pool (wide()); the
-## camera eases back to 1 with follow() once play starts.
-var zoom := 1.0
-var zoom_to := 1.0
+## PLAY_ZOOM is the normal close view. Each quarter's sprint opens on the whole venue and pushes
+## back in to it by the whistle (MatchScreen's sprint wide look, through ArenaArt.reveal_view).
+var zoom := PLAY_ZOOM
+var zoom_to := PLAY_ZOOM
 
-## The 6 on 5 push in (ManUpCam): the transform the whole world layer is drawn through, on top of
-## everything here (to_screen is the world layer's own coordinates). Taps come back through it
-## (to_world, unzoom). The identity the rest of the time.
-var cine := Transform2D.IDENTITY
+## THE ARENA VIEW: the game's own camera, pulled back from the original 1.0 so a match shows about
+## 50% more world (1 / PLAY_ZOOM^2): the whole pool across, the stands and deck round it. It is
+## allowed a little further past the pool's sides (FAR_REACH, NEAR_REACH) to bring more of the
+## arena into the picture. The swimmers are drawn smaller to match (PoolArt.PLAYER_SCALE).
+const PLAY_ZOOM := 0.82
+const FAR_REACH := 4.6     # m past the far side (y 0) the camera may look: the stands and, with play
+                           # up by the far wall, the arena over them (its boards, banners and lights)
+const NEAR_REACH := 2.2    # m past the near side (y WIDTH): the near deck
+const END_REACH := 2.3     # m past each goal line
+
+## `cine`: the transform the whole world layer is drawn through (to_screen is the world layer's own
+## coordinates); taps come back through it (to_world, unzoom). It is the screen's own push in
+## (`push`: the tall-screen zoom, the 6 on 5's ManUpCam, a penalty's PenaltyFx) over the camera's
+## zoom (zoom_xform), always the camera's zoom of this very moment, so it can never lag a frame.
+var push := Transform2D.IDENTITY
+var cine: Transform2D:
+	get:
+		return push * zoom_xform()
+	set(value):
+		push = value * zoom_xform().affine_inverse()
+
+## THE ONE CAMERA (`scaled`, every gameplay screen): the whole world layer (the pool, the deck, the
+## stands and the venue over them, the swimmers, the ball, the effects) is drawn at ONE fixed scale,
+## PLAY_ZOOM's, and the camera's zoom is a single transform over all of it (zoom_xform, under the
+## screen's push in in `cine`). Nothing in the arena is sized or scrolled on its own,
+## so zooming in or out (the pregame reveal, the sprint's wide look, a goal's push in) can never
+## slide one part of the venue against another: they all scale together about the same point.
+## At the normal play zoom the transform is the identity, every pixel crisp.
+## Off (`scaled` false: the menus' little pool views), the zoom scales the distances only, as it
+## always did.
+var scaled := false
+## The swimmers' size in this view (PoolArt.PLAYER_SCALE; 1, the original design, for the big
+## player portraits: PlayerArt).
+var body_scale := PoolArt.PLAYER_SCALE
+
+## A gameplay screen's camera (THE ONE CAMERA).
+static func new_scaled() -> PoolView:
+	var v := PoolView.new()
+	v.scaled = true
+	return v
 
 const WIDE_MARGIN := 2.0   # m of deck shown past each goal line in the wide view
 
@@ -31,7 +67,7 @@ const WIDE_MARGIN := 2.0   # m of deck shown past each goal line in the wide vie
 ## show a third more pool than a phone, all of it smaller. The world layer is drawn `base` times
 ## bigger instead, so it shows the same AREA of pool as a 16:9 phone (a little less along it, a
 ## little more across) at a closer, bigger look; the HUD, stick and buttons are drawn as ever.
-## It's the first part of `cine` (taps come back through it); `width`/`height` are the camera's
+## It's the first part of `cine`'s push (taps come back through it); `width`/`height` are the camera's
 ## screen in the world layer's own pixels (fit()).
 var base := 1.0
 const ZOOM_CAP := 1.2
@@ -56,21 +92,41 @@ func base_xform() -> Transform2D:
 func _mx(x: float) -> float:
 	return Geo.LENGTH - x if mirror else x
 
+## The world layer's own drawing scale (THE ONE CAMERA): PLAY_ZOOM's when `scaled`, else the zoom.
+func draw_zoom() -> float:
+	return PLAY_ZOOM if scaled else zoom
+
+## How much the camera's transform scales the world layer: 1 at the play zoom (always 1 unscaled).
+func draw_k() -> float:
+	return zoom / PLAY_ZOOM if scaled else 1.0
+
+## The camera's zoom over the world layer: scaled about the screen's top-left corner (to_screen
+## puts the scoreboard strip's line where it has to be, so the pool's top stays under it).
+func zoom_xform() -> Transform2D:
+	var k := draw_k()
+	return Transform2D(0.0, Vector2(k, k), 0.0, Vector2.ZERO)
+
+## The screen in the world layer's own pixels (what the arena has to fill): bigger than the screen
+## when the camera's pulled back, smaller when it's pushed in.
+func draw_size() -> Vector2:
+	return Vector2(width, height) / draw_k()
+
 func sx() -> float:
-	return SX * zoom
+	return SX * draw_zoom()
 
 func sy() -> float:
-	return SY * zoom
+	return SY * draw_zoom()
 
 func sz() -> float:
-	return SZ * zoom
+	return SZ * draw_zoom()
 
+## Metres of pool on screen, along and across (the camera's real zoom, whatever it's drawn at).
 func visible_size() -> Vector2:
-	return Vector2(width / sx(), (height - HUD_H) / sy())
+	return Vector2(width / (SX * zoom), (height - HUD_H) / (SY * zoom))
 
 ## The whole pool, end to end (the sprint). Snaps there; wide(false) eases back in.
 func wide(on: bool) -> void:
-	zoom_to = width / ((Geo.LENGTH + WIDE_MARGIN * 2.0) * SX) if on else 1.0
+	zoom_to = width / ((Geo.LENGTH + WIDE_MARGIN * 2.0) * SX) if on else PLAY_ZOOM
 	if on:
 		zoom = zoom_to
 
@@ -79,8 +135,8 @@ func wide(on: bool) -> void:
 func _want(focus: Vector2) -> Vector2:
 	var vis := visible_size()
 	return Vector2(
-		_clamp_or_centre(_mx(focus.x) - vis.x * 0.5, -2.3, Geo.LENGTH + 2.3 - vis.x),
-		_clamp_or_centre(focus.y - vis.y * 0.5, -2.6, Geo.WIDTH + 1.6 - vis.y))
+		_clamp_or_centre(_mx(focus.x) - vis.x * 0.5, -END_REACH, Geo.LENGTH + END_REACH - vis.x),
+		_clamp_or_centre(focus.y - vis.y * 0.5, -FAR_REACH, Geo.WIDTH + NEAR_REACH - vis.y))
 
 static func _clamp_or_centre(v: float, lo: float, hi: float) -> float:
 	return clampf(v, lo, hi) if lo <= hi else (lo + hi) * 0.5
@@ -115,7 +171,7 @@ func attack_frame(p: Play) -> Vector2:
 		if not a.out:
 			lo = minf(lo, a.pos.y)
 			hi = maxf(hi, a.pos.y)
-	var half := visible_size().y * 0.5 / (cine.get_scale().y / base) - FRAME_MARGIN   # (pushed in: less fits; the tall-screen zoom is in visible_size already)
+	var half := visible_size().y * 0.5 / (cine.get_scale().y / (base * draw_k())) - FRAME_MARGIN   # (pushed in: less fits; the tall-screen zoom and the camera's are in visible_size already)
 	if hi - lo <= half * 2.0:
 		f.y = (lo + hi) * 0.5
 	return Vector2(f.x, clampf(f.y, b.y - half, b.y + half))
@@ -124,7 +180,12 @@ func to_screen(p: Vector2, z: float = 0.0) -> Vector2:
 	var jitter := Vector2.ZERO
 	if shake > 0.0 and not Game.reduce_motion():   # Reduce Motion: no screen jolts
 		jitter = Vector2(sin(shake * 37.0), cos(shake * 23.0)) * shake * 1.5
-	return Vector2(roundf((_mx(p.x) - cam.x) * sx()), roundf(HUD_H + (p.y - cam.y) * sy() - z * sz())) + jitter.round()
+	return Vector2(roundf((_mx(p.x) - cam.x) * sx()), roundf(pool_top() + (p.y - cam.y) * sy() - z * sz())) + jitter.round()
+
+## The top of the pool's part of the screen in the world layer's pixels: HUD_H on screen once the
+## camera's transform (zoom_xform) has scaled it.
+func pool_top() -> float:
+	return HUD_H / draw_k()
 
 ## A point on the actual screen (a tap) back into the world layer's coordinates.
 func unzoom(s: Vector2) -> Vector2:
@@ -132,4 +193,4 @@ func unzoom(s: Vector2) -> Vector2:
 
 func to_world(s: Vector2) -> Vector2:
 	s = unzoom(s)
-	return Vector2(_mx(s.x / sx() + cam.x), (s.y - HUD_H) / sy() + cam.y)
+	return Vector2(_mx(s.x / sx() + cam.x), (s.y - pool_top()) / sy() + cam.y)

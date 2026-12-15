@@ -306,7 +306,7 @@ func _mascot_save() -> void:
 ## 10: a save slot written before the update shows the new name on the careers screen, from a
 ## summary cached before the update too, and loads.
 func _old_slot() -> void:
-	var dir := "user://test_names/"
+	var dir := Game.data_dir + "test_names/"
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))

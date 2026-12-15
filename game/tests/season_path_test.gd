@@ -24,7 +24,7 @@ func run(runner) -> void:
 	var g: Dictionary = c.my_game()
 	var opp: String = g.a if g.h == c.school else g.h
 	r.check(next.size() == 1 and next[0].opp == c.teams[opp] and next[0].head == "GAME 1", "T2: the next game is the one node in yellow, against %s" % opp)
-	r.check(_progress(scr) == "01 / %d" % Schedule.team_games(c.schedule, c.school).size(), "T9: 01 / N beside the heading, N from the schedule (%s)" % _progress(scr))
+	r.check(_progress(scr) == "WEEK 1/%d" % Schedule.team_games(c.schedule, c.school).size(), "T9: WEEK 1/N beside the heading, N from the schedule (%s)" % _progress(scr))
 	r.check(JSON.stringify(c.schedule) == sched, "the schedule untouched by drawing it")
 	# T3: a game played
 	_play_week(c)
@@ -34,7 +34,7 @@ func run(runner) -> void:
 	var g1: Dictionary = Schedule.team_games(c.schedule, c.school)[0][1]
 	var won := Schedule.winner(g1) == c.school
 	r.check(done.state == ("win" if won else "loss") and done.big == ("W " if won else "L ") + Schedule.score_text(g1, g1.h == c.school), "T3: game 1 shows its result: %s" % done.big)
-	r.check(weeks.filter(func(d): return d.state == "next").size() <= 1 and _progress(scr).begins_with("%02d / " % mini(Schedule.games_played(c.schedule, c.school) + 1, Schedule.team_games(c.schedule, c.school).size())), "T3/T17: NEXT moved on, the count with it (%s)" % _progress(scr))
+	r.check(weeks.filter(func(d): return d.state == "next").size() <= 1 and _progress(scr).begins_with("WEEK %d/" % mini(Schedule.games_played(c.schedule, c.school) + 1, Schedule.team_games(c.schedule, c.school).size())), "T3/T17: NEXT moved on, the count with it (%s)" % _progress(scr))
 	# T4: the whole season, every game once, in order
 	var seen: Array = []
 	var order_ok := true

@@ -11,7 +11,7 @@ extends BaseScreen
 ##   the wallet          (a paid lesson) your POLO POINTS wallet in the top-right corner, showing
 ##                       the balance before the reward; one coin per point flies in an arc from the
 ##                       +2 into it, each landing ticks the number up by one (bounce, flash, sparks),
-##                       then a "+2" floats up off it. Reduced motion / tests: the final balance at once.
+##                       then a gold glow. Reduced motion / tests: the final balance at once.
 ##   the last tutorial   then the team unlock show (LearnProgress.show_glory: Tier 2's schools open)
 ##
 ## DEV preview (Developer Tools' PREVIEW TUTORIAL REWARD): params {"preview": true, "wallet_from": n}
@@ -35,9 +35,9 @@ var motion := true          # (Juice.enabled; the PNG harness forces it on)
 var landed := 0
 var wallet_hit := -10.0      # t of the last landing (the bounce and flash)
 var coin_src := Vector2.ZERO # where the flying coins leave from (the +2's coin, set when drawn)
-const FLY_START := 0.9       # the first coin leaves
-const FLY_GAP := 0.22        # between coins
-const FLY_TIME := 0.55       # one coin's flight
+const FLY_START := PointsReward.FLY_START   # the first coin leaves (the flight is PointsReward's, shared by every reward)
+const FLY_GAP := PointsReward.FLY_GAP       # between coins
+const FLY_TIME := PointsReward.FLY_TIME     # one coin's flight
 
 func setup(params: Dictionary) -> void:
 	id = String(params.get("id", ""))
@@ -189,10 +189,7 @@ func _draw_art(ci: Control) -> void:
 		ci.draw_rect(Rect2((s.p as Vector2).round(), Vector2(2, 2)), Color(s.c, a))
 
 func _pop(k: float) -> float:
-	if not Juice.enabled():
-		return 1.0
-	var u := clampf(k, 0.0, 1.0)
-	return 1.0 + 0.25 * sin(u * PI) * (1.0 - u) if u < 1.0 else 1.0
+	return PointsReward.pop(k)
 
 func _draw_done(ci: Control, r: Rect2) -> void:
 	var l := LearnWP.lesson(id)
@@ -263,47 +260,19 @@ func _draw_wallet(ci: Control, vs: Vector2) -> void:
 		wr.position.y = roundf(wr.position.y - (1.0 - u) * (1.0 - u) * 30.0)
 	# the bounce of the last landing
 	var hit := clampf(1.0 - (t - wallet_hit) / 0.3, 0.0, 1.0) if motion else 0.0
-	var sc := 1.0 + 0.18 * hit * hit
-	var grown := Rect2(wr.get_center() - wr.size * sc * 0.5, wr.size * sc)
-	grown = Rect2(grown.position.round(), grown.size.round())
 	var done := landed >= paid
-	var border := UI.GOLD if done or hit > 0.0 else Color(UI.GOLD, 0.55)
 	# a gold glow once every coin is in
+	var glow := 0.0
 	if done and motion:
-		var g := clampf(1.0 - (t - _land_t(paid - 1)) / 1.2, 0.0, 1.0)
-		if g > 0.0:
-			ci.draw_rect(grown.grow(3), Color(UI.GOLD, 0.25 * g))
-	Deck.frame(ci, grown, Deck.NAVY, border, true, UI.BEVEL_RAISED)
-	if hit > 0.0:
-		ci.draw_rect(grown.grow(-1), Color(1, 1, 1, 0.35 * hit))
-	var col := UI.GOLD if hit > 0.0 else UI.TEXT
-	CreditCoin.draw_amount(ci, grown.end.x - 4, grown.get_center().y, str(wallet_from + landed), 8, col, "caps", 16, 2)
+		glow = clampf(1.0 - (t - _land_t(paid - 1)) / 1.2, 0.0, 1.0)
+	PointsReward.draw_wallet(ci, wr, wallet_from + landed, hit, done, glow)
 	# the coins in flight: an arc up and over from the +2 into the wallet, shrinking as they go
 	if motion:
 		var dst := Vector2(wr.end.x - 9.0, wr.get_center().y)   # (the wallet's coin)
 		for i in range(landed, paid):
 			var u := (t - FLY_START - i * FLY_GAP) / FLY_TIME
-			if u < 0.0 or u >= 1.0:
-				continue
-			var e := u * u * (3.0 - 2.0 * u)   # (smoothstep: eases out of the +2 and into the wallet)
-			var ctrl := Vector2(lerpf(coin_src.x, dst.x, 0.85), coin_src.y - 24.0)   # (out to the right, then up in)
-			for k in 5:   # (a short trail behind it)
-				var tp := _arc(coin_src, ctrl, dst, maxf(0.0, e - 0.06 * (k + 1)))
-				ci.draw_rect(Rect2(tp.round() - Vector2.ONE, Vector2(2, 2)), Color(UI.GOLD, 0.7 - 0.12 * k))
-			var p := _arc(coin_src, ctrl, dst, e)
-			var s := lerpf(2.0, 1.0, e)
-			ci.draw_set_transform((p - Vector2(8, 8) * s).round(), 0.0, Vector2(s, s))
-			CreditCoin.draw(ci, Vector2.ZERO, 16)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# then "+2" floats up beside the wallet and fades
-	var after := t - _land_t(paid - 1) if motion else 0.0
-	if done and after < 1.4:
-		var a := clampf(1.4 - after, 0.0, 1.0) if motion else 1.0
-		var fy := wr.position.y + 15.0 - (after * 6.0 if motion else 0.0)
-		UI.text(ci, Vector2(wr.position.x - 40.0, roundf(fy)), "+%d" % paid, 8, Color(UI.GOOD, a), "caps", HORIZONTAL_ALIGNMENT_RIGHT, 36.0)
-
-static func _arc(a: Vector2, c: Vector2, b: Vector2, u: float) -> Vector2:
-	return a.lerp(c, u).lerp(c.lerp(b, u), u)
+			if u >= 0.0 and u < 1.0:
+				PointsReward.draw_flight(ci, coin_src, dst, u)
 
 static func _tick(ci: CanvasItem, at: Vector2, col: Color, px: int) -> void:
 	var pts := [[6, 1], [5, 2], [4, 3], [3, 4], [2, 5], [1, 4], [0, 3], [6, 0], [5, 1], [4, 2], [3, 3], [2, 4], [1, 3]]

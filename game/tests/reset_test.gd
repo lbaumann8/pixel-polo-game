@@ -4,7 +4,7 @@ extends RefCounted
 ##   godot --headless --path game -- --test reset
 
 var r   # the test runner
-const DIR := "user://reset_test/"
+static var DIR: String = Game.data_dir + "reset_test/"
 
 func run(runner) -> void:
 	r = runner

@@ -14,6 +14,7 @@ const FACES := ["clean", "clean", "clean", "stubble", "beard", "mustache", "goat
 static func draw(ci: CanvasItem, bottom: Vector2, p: PoloPlayer, cap: Color, trim: Color, design: String = "",
 		scale: float = 3.0, arm := 0.0, anim := 0.0, blink := false) -> void:
 	var view := PoolView.new()
+	view.body_scale = 1.0   # (the portrait: his original pixels, which his looks are drawn over)
 	var sw := Swimmer.new(p, Swimmer.Side.US, p.is_keeper())
 	sw.facing = 1.0
 	sw.arm = arm

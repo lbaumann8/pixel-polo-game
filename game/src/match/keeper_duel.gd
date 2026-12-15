@@ -1,7 +1,8 @@
 class_name KeeperDuel
 extends RefCounted
 ## Their shot at your goal, and you in goal: the shooter winds up, the ball flies (in slow
-## motion), and you tap the LEFT, CENTRE or RIGHT of the goal. Your keeper dives that way
+## motion), and you tap: the goal opening to block the middle (CENTRE), the top left to jump LEFT,
+## the bottom right to jump RIGHT (KeeperDive.zone_at). Your keeper dives that way
 ## (KeeperDive: a beat to react, the rise, his window at full stretch, then he falls back into the
 ## water); if the ball crosses the line inside the reach of the body and arm you can see, it's
 ## saved. So the timing counts as much as the side: dive too early and he's back in the water
@@ -159,7 +160,8 @@ func _shoot() -> void:
 	var speed := lerpf(10.0, 15.0, shooter_pace) * (1.1 if penalty else 1.0)
 	flight = from.distance_to(Vector2(goal_x, cross_y)) / speed
 
-## You tap the goal at pool height `y` (KeeperDive.zone_for: the thirds of the mouth).
+## A tap at pool height `y` (KeeperDive.zone_for: the thirds of the mouth): the bots and sims. Your
+## own taps are read off the screen (KeeperDive.zone_at) and come in through dive().
 func tap(y: float) -> void:
 	dive(KeeperDive.zone_for(y))
 
@@ -228,6 +230,7 @@ func _resolve() -> void:
 		return
 	outcome = "parry" if at > 0.8 else "save"
 	anim.hit(cross_y)
+	anim.save_pop = true
 
 ## A ball inside his reach `at` of the way out to his fingertips: BLOCKING decides whether it
 ## stays out (Attributes.hold_chance). If not, it's through his hands: a goal.
@@ -272,6 +275,7 @@ func _body_block() -> void:
 		return
 	outcome = "save"
 	anim.hit(cross_y)
+	anim.save_pop = true
 
 func done() -> bool:
 	return state == State.DONE

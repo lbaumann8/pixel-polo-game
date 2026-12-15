@@ -739,7 +739,81 @@ func _screens() -> void:
 	for _i in 2:
 		await tree.process_frame
 	r.check(String(Game.current_screen.pick) == "", "INSPECT: from Settings, the overview")
+	await _roster_glitch(tree)
 	Game.settings.dev_mode = false
+
+## THE ROSTER's DEV cards glitch, on their own pulse; the other cards never; it goes with the screen.
+func _roster_glitch(tree: SceneTree) -> void:
+	var c := _career(4470)
+	DevRecruits.force_spawn(c, "blake")
+	DevRecruits.force_spawn(c, "logan")
+	c.credits = 500
+	Wallet.grant_yellow(c, 1000, "test")
+	for key in ["blake", "logan"]:
+		var rec: Dictionary = _devs(c.market, key)[0]
+		Recruiting.sign(c, rec)
+		Offseason.join(c, c.team(), rec.p)
+	c.incoming.clear()
+	c.team().lineup = []
+	Game.goto("roster")
+	for _i in 3:
+		await tree.process_frame
+	var scr = Game.current_screen
+	var gs: Array = scr.find_children("DevGlitch*", "", true, false)
+	var devs: Array = c.team().roster.filter(func(p: PoloPlayer): return p.dev_recruit != "")
+	var dev_ids: Array = devs.map(func(p): return p.id)
+	var on: Array = (scr.cards as Dictionary).keys().filter(func(pid): return (scr.cards[pid] as Control).has_meta("glitch"))
+	on.sort()
+	dev_ids.sort()
+	r.check(devs.size() == 2 and gs.size() == 2 and on == dev_ids and gs.all(func(g): return g.pulse and g.get_parent() == scr),
+		"ROSTER GLITCH: both DEV cards glitch (pulse), no other card (%d glitches, %s of %s)" % [gs.size(), str(on), str(dev_ids)])
+	# the pulse: strong, 0.1-0.2 s, 2-4 s apart; the two cards on their own phase
+	var starts := [[], []]
+	var lens := []
+	for i in 2:
+		var g: DevGlitch = gs[i]
+		var t := 100.0
+		var was := not g._burst_at(t).is_empty()   # (one under way at the start: not counted)
+		var t0 := 0.0
+		while t < 160.0:
+			var b: Dictionary = g._burst_at(t)
+			var now := not b.is_empty()
+			if now and not bool(b.strong):   # (never a weak one)
+				lens.append(-1.0)
+			if now and not was:
+				starts[i].append(t)
+				t0 = t
+			elif was and not now:
+				lens.append(t - t0)
+			was = now
+			t += 0.005
+	var gaps := []
+	for i in 2:
+		for k in range(1, starts[i].size()):
+			gaps.append(starts[i][k] - starts[i][k - 1])
+	r.check(not lens.is_empty() and lens.all(func(x): return x >= 0.095 and x <= 0.21), "ROSTER GLITCH: every pulse strong, 0.1-0.2 s (%.3f-%.3f)" % [lens.min(), lens.max()])
+	r.check(gaps.size() >= 28 and gaps.all(func(x): return x >= 1.89 and x <= 4.01), "ROSTER GLITCH: a pulse every 2-4 s (%.2f-%.2f)" % [gaps.min(), gaps.max()])
+	var together := 0
+	for a in starts[0]:
+		for b in starts[1]:
+			if absf(a - b) < 0.2:
+				together += 1
+	r.check(together < starts[0].size() / 3, "ROSTER GLITCH: the two DEV cards don't pulse together (%d of %d)" % [together, starts[0].size()])
+	# readable: between pulses nothing shifts across the card
+	DevGlitch.live = true
+	var quiet := 0.0
+	while not gs[0]._burst_at(quiet).is_empty():
+		quiet += 0.05
+	DevGlitch.clock = quiet
+	gs[0]._process(0.0)
+	r.check(not gs[0]._shift.visible, "ROSTER GLITCH: between pulses, no band shifted over his face and name")
+	DevGlitch.live = false
+	DevGlitch.clock = -1.0
+	Game.goto("hub")
+	for _i in 2:
+		await tree.process_frame
+	r.check(gs.all(func(g): return not is_instance_valid(g)), "ROSTER GLITCH: gone with the roster screen")
+	Game.career = null
 
 static func DevRoster_id() -> int:
 	return load("res://src/ui/screens/dev_roster.gd").DEV_ID

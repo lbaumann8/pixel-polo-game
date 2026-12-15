@@ -222,8 +222,8 @@ func _load() -> void:
 	paused = false
 	view.width = maxf(stage_cv.size.x, 120.0)
 	view.height = maxf(stage_cv.size.y, 80.0)
-	view.zoom_to = 1.0
-	view.zoom = 1.0
+	view.zoom_to = PoolView.PLAY_ZOOM
+	view.zoom = PoolView.PLAY_ZOOM
 	view.snap_to(view.attack_frame(play))
 	if not bool(b.ok):
 		last_result = "COULDN'T SET IT UP ON THIS SEED: TRY NEW SEED"

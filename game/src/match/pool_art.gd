@@ -16,47 +16,48 @@ const CROWD := ["ffcf3f", "ff6fae", "39c2ff", "f2f2e9", "5fd35f", "ff8a3d", "b38
 ## stands are.
 ## `net`: a ball in a net, {x: that goal's line, y: where it hit, t: Ball.net_t}, and the net
 ## gives where it's hit.
+## `arena` (ArenaArt.style: the home pool's POOL ARENA level); {} is the pool as it always was.
 static func draw_pool(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite: float,
-		pool: PoolDef = null, crowd: float = 1.0, net: Dictionary = {}, style: Dictionary = {}) -> void:
+		pool: PoolDef = null, crowd: float = 1.0, net: Dictionary = {}, style: Dictionary = {}, arena: Dictionary = {}) -> void:
 	if pool == null:
 		pool = Pools.get_def()
 	ci.draw_rect(Rect2(Vector2.ZERO, size), pool.deck)
 	_deck_tiles(ci, v, size, pool)
-	_stands(ci, v, t, size, excite, pool, crowd, style)
-	var a := v.to_screen(Vector2(-1.5, 0.0))
-	var b := v.to_screen(Vector2(Geo.LENGTH + 1.5, Geo.WIDTH))
-	var wr := Rect2(a, b - a).abs()
+	ArenaArt.draw_deck(ci, v, t, size, arena, pool)
+	_stands(ci, v, t, size, excite, pool, crowd, style, arena)
+	var wr := water_rect(v)
 	ci.draw_rect(Rect2(wr.position - Vector2(3, 3), wr.size + Vector2(6, 6)), pool.deck_dark)
-	ci.draw_rect(wr, pool.water)
-	# the deep middle of the pool: one flat band of the secondary blue
-	ci.draw_rect(Rect2(wr.position + Vector2(0, wr.size.y * 0.3), Vector2(wr.size.x, wr.size.y * 0.4)), pool.water_deep)
-	for yy in [2.5, 7.5, 12.5, 17.5]:
-		var l0 := v.to_screen(Vector2(-0.5, yy))
-		var l1 := v.to_screen(Vector2(Geo.LENGTH + 0.5, yy))
-		ci.draw_rect(Rect2(minf(l0.x, l1.x), l0.y, absf(l1.x - l0.x), 3), pool.tile_line)
-	for i in 110:
-		var wx := fposmod(i * 7.31 + t * (0.25 + (i % 5) * 0.05), 33.0) - 1.5
-		var wy := fposmod(i * 3.77 + sin(t * 0.7 + i) * 0.3, Geo.WIDTH)
-		var sp := v.to_screen(Vector2(wx, wy))
-		if sp.x < -4 or sp.x > size.x or sp.y < 0 or sp.y > size.y:
-			continue
-		ci.draw_rect(Rect2(sp.x, sp.y, 2 + i % 3, 1), pool.water_shine)
-	# the distance lines, faint now: the side ropes carry the colours (still drawn, for reading the
-	# 2, 5 and 6 m out in the middle of the pool)
+	# the water (WaterArt): the original blue with its darker shading bands, then the floor art (the
+	# coping, Level 3's logo), then the drifting highlights.
+	var lv := int(arena.get("lv", -1))
+	var calm := bool(arena.get("calm", false))
+	WaterArt.draw_floor(ci, v, wr, pool, lv)
+	ArenaArt.draw_water(ci, v, t, size, arena, wr, pool)
+	WaterArt.draw_surface(ci, v, t, size, wr, pool, lv, calm)
+	# THE MARKINGS: the faint dashed 2, 5 and 6 m lines (red, yellow, green) and the half-way line.
+	# No floating ropes anywhere: the pool's walls are its boundary.
 	for m in [[2.0, UI.LANE_RED], [5.0, UI.LANE_YELLOW], [6.0, LANE_GREEN]]:
 		_dash_line(ci, v, m[0], Color(m[1], DASH_ALPHA))
 		_dash_line(ci, v, Geo.LENGTH - m[0], Color(m[1], DASH_ALPHA))
 	_dash_line(ci, v, Geo.HALF, Color(UI.LANE_WHITE, 0.5))
-	for ry in [ROPE_IN, Geo.WIDTH - ROPE_IN]:
-		_rope(ci, v, t, size, pool, ry, -ROPE_END, Geo.LENGTH + ROPE_END)
-	_goal_rope(ci, v, t, size, pool, 0.0)
-	_goal_rope(ci, v, t, size, pool, Geo.GOAL_X)
 	var give := Ball.net_bulge(float(net.get("t", -1.0)))
 	var hit_y := float(net.get("y", Geo.GOAL_Y))
 	var fx := net_fx(net, t)
 	var nx := float(net.get("x", -1.0))
 	draw_goal(ci, v, 0.0, -1.0, give if nx == 0.0 else 0.0, hit_y, fx if nx == 0.0 else {})
 	draw_goal(ci, v, Geo.GOAL_X, 1.0, give if nx == Geo.GOAL_X else 0.0, hit_y, fx if nx == Geo.GOAL_X else {})
+
+## THE POOL'S ENDS: the water stops END_WATER behind each goal line, just behind the goal's cage
+## (BACK_ROPE deep), so each goal sits against its end wall, centred on it, not out in the water.
+## Art only: the goal line (Geo.GOAL_X), the goal mouth, the keeper and the scoring are where they
+## always were; only the wall's come in to meet the goal.
+const END_WATER := 0.8
+
+## The water's rect in the world layer's pixels (the pool, wall to wall).
+static func water_rect(v: PoolView) -> Rect2:
+	var a := v.to_screen(Vector2(-END_WATER, 0.0))
+	var b := v.to_screen(Vector2(Geo.LENGTH + END_WATER, Geo.WIDTH))
+	return Rect2(a, b - a).abs()
 
 const NET_SHIVER := 0.35   # s the net shivers after a ball comes in off the frame (BarHit)...
 const SHIVER_PX := 1.5     # ...this many px at first
@@ -91,16 +92,26 @@ static func _deck_tiles(ci: CanvasItem, v: PoolView, size: Vector2, pool: PoolDe
 ## Empty seats show when the crowd is thin.
 ## `style` (CrowdArt.style: the Crowd Atmosphere level, which seats are taken and whose fans they
 ## are); {} is the plain crowd, as full as `crowd`.
-static func _stands(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite: float, pool: PoolDef, crowd: float, style: Dictionary = {}) -> void:
+## `arena` (ArenaArt.style): the venue round the fans (the background above, the bleachers' structure
+## behind them, the rail in front), never the fans themselves.
+static func _stands(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite: float, pool: PoolDef, crowd: float, style: Dictionary = {}, arena: Dictionary = {}) -> void:
 	var bottom := v.to_screen(Vector2(0, -1.0)).y
 	if bottom <= 0.0:
 		return
-	var rows := pool.rows
+	var rows := ArenaArt.rows(arena, pool.rows)   # (each arena's own size of stands: its capacity)
 	var top := bottom - 2.0 - rows * 8.0
+	# (locked to the pool: the stands are part of the arena, no parallax; in whole pixels, so every
+	# seat moves with the pool's own pixels)
+	var scroll := stand_scroll(v)
 	ci.draw_rect(Rect2(0, 0, size.x, maxf(0.0, top)), pool.roof)
-	ci.draw_rect(Rect2(0, maxf(0.0, top), size.x, bottom - maxf(0.0, top)), pool.stands)
+	ArenaArt.draw_roof(ci, v, t, size, arena, top, scroll)
+	# the bleachers under the fans: the plain stands, or the arena's own (ArenaArt.draw_bleachers:
+	# their structure only; who sits where is the crowd's alone, the same seats at every level)
 	var seat := pool.stands.lightened(0.12)
-	var scroll := v.cam.x * v.sx() * 0.6
+	if arena.is_empty():
+		ci.draw_rect(Rect2(0, maxf(0.0, top), size.x, bottom - maxf(0.0, top)), pool.stands)
+	else:
+		seat = ArenaArt.draw_bleachers(ci, v, t, size, arena, top, bottom, scroll, rows)
 	for row in rows:
 		var y := top + row * 8.0
 		if y < -8.0:
@@ -110,10 +121,15 @@ static func _stands(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite
 		var x := -fposmod(scroll, 7.0) - 7.0 + (row % 2) * 3.0
 		var i := first
 		while x < size.x:
+			if not ArenaArt.seat(arena, i):   # (no seat here: Level 0's gaps between its bleachers)
+				x += 7.0
+				i += 1
+				continue
 			var seed := absi(i * 7 + row * 13 + (i * i) % 11)
 			var taken := (float((seed * 37 + i * 11) % 100) / 100.0 < crowd) if style.is_empty() else CrowdArt.seated(style, i, row)
 			if not taken:
-				ci.draw_rect(Rect2(x - 1, y + 4, 5, 3), seat)
+				if seat.a > 0.0 and not ArenaArt.aisle(arena, i):   # (an empty seat; none on a stairway)
+					ci.draw_rect(Rect2(x - 1, y + 4, 5, 3), seat)
 				x += 7.0
 				i += 1
 				continue
@@ -126,6 +142,7 @@ static func _stands(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite
 			else:
 				col = CrowdArt.fan_colour(style, col, seed, i, row, back, v)
 				jump = CrowdArt.fan_jump(style, t, i, v, row, seed, excite)
+				jump = minf(jump, ArenaArt.idle(arena, t, i, row))   # (the bigger venues' restless crowd)
 				if jump < -1.0 and CrowdArt.arms(style):
 					ci.draw_rect(Rect2(x - 1, y - 2 + jump, 1, 3), skin)   # (arms up)
 					ci.draw_rect(Rect2(x + 3, y - 2 + jump, 1, 3), skin)
@@ -133,10 +150,19 @@ static func _stands(ci: CanvasItem, v: PoolView, t: float, size: Vector2, excite
 			ci.draw_rect(Rect2(x - 1, y + 3 + jump, 5, 4), col)
 			x += 7.0
 			i += 1
-	ci.draw_rect(Rect2(0, bottom, size.x, 1), pool.stands_rail)
-	ci.draw_rect(Rect2(0, bottom + 1, size.x, 2), pool.stands_edge)
+	if arena.is_empty():
+		ci.draw_rect(Rect2(0, bottom, size.x, 1), pool.stands_rail)
+		ci.draw_rect(Rect2(0, bottom + 1, size.x, 2), pool.stands_edge)
+	else:
+		ArenaArt.draw_stand_front(ci, size, arena, bottom)
+	ArenaArt.draw_over_stands(ci, size, arena, top, bottom, scroll, t)
 	if not style.is_empty():
 		CrowdArt.draw_extras(ci, v, t, size, style, top, bottom, scroll)
+
+## How far along the stands (and everything over them) have scrolled, px: exactly as far as the
+## pool, so the venue never slides against it (THE ONE CAMERA: PoolView).
+static func stand_scroll(v: PoolView) -> float:
+	return roundf(v.cam.x * v.sx())
 
 static func _dash_line(ci: CanvasItem, v: PoolView, x: float, col: Color) -> void:
 	var yy := 0.4
@@ -146,140 +172,12 @@ static func _dash_line(ci: CanvasItem, v: PoolView, x: float, col: Color) -> voi
 		ci.draw_rect(Rect2(p.x, p.y, 1, h), col)
 		yy += 1.0
 
-# ------------------------------------------------------------------ side ropes
-## The floating boundary ropes. Down both long sides, end wall to end wall: red to 2 m out from
-## each goal, yellow to 6 m, green between the 6 m lines, white behind the goal lines. Across each
-## end, all white: one rope down the goal line and one along the back of the goal cage, each from
-## the side rope to the goal and on from the goal to the other side rope. Between them the goal
-## itself joins them up: the cage (draw_goal) reaches right back to the rear rope, its rear frame in
-## the rope's place, and nothing crosses the goal mouth.
-## Art only: nothing in the play reads them (no collisions, the pool's the same size).
-const DASH_ALPHA := 0.35       # the coloured distance lines, under the ropes
-const ROPE_IN := 0.4           # m in from the side wall: a strip of water (4 px) between them
-const ROPE_PITCH := 0.2        # m from one float to the next along the pool (6 px: 5 + a gap)
-const GOAL_ROPE_PITCH := 0.4   # m from one float to the next across it (6 px: 4 + a gap)
-const ROPE_END := 1.4          # m the side ropes run on past the goal line: to 3 px off the end wall
-const BACK_ROPE := 0.7         # m behind the goal line, the rope along the back of the cage
-## Where the ropes stop at the goal, this far out from each post: above it just clear of the top of
-## the cage (0.9 m tall, seen 1.08 m up the screen: 0.9 * SZ / SY); below it, just under the cage's
-## floating base.
-const ROPE_ABOVE := 0.9 * PoolView.SZ / PoolView.SY + 0.2
-const ROPE_BELOW := 0.33
-const REENTRY := 2.0           # m of red floats at the bottom of both end ropes: the re-entry corner
-const CORNER_IN_Y := 0.2       # m a rope's floats stop short of its end float at the goal
-const ROPE_CABLE := Color("0b2a52", 0.85)
-const ROPE_SHADOW := Color("03306f", 0.45)
-const ROPE_BOB := 1.6          # the swell running down the rope (rad/s)...
-const ROPE_BOB_K := 0.55       # ...and its phase from one float to the next
-
-static func rope_colour(x: float) -> Color:
-	if x < 0.0 or x > Geo.LENGTH:
-		return UI.LANE_WHITE
-	var d := minf(x, Geo.LENGTH - x)
-	if d < 2.0:
-		return UI.LANE_RED
-	if d < Geo.GOAL_X - Geo.SIX_M:
-		return UI.LANE_YELLOW
-	return LANE_GREEN
-
-static func _rope_h(v: PoolView) -> int:
-	return maxi(2, roundi(v.sy() * 0.2))           # 3 px thick in the normal view
-
-## A rope along the pool at y, from x0 to x1 (either way round), its floats spread evenly between
-## `inset` in from each end; `white`: all white floats, else coloured by distance from the goals.
-static func _rope(ci: CanvasItem, v: PoolView, t: float, size: Vector2, pool: PoolDef, y: float,
-		x0: float, x1: float, white: bool = false, inset: float = 0.0) -> void:
-	if x1 < x0:
-		var sw := x0
-		x0 = x1
-		x1 = sw
-	var cy := v.to_screen(Vector2(0.0, y)).y
-	var h := _rope_h(v)
-	var top0 := cy - floorf(h * 0.5)
-	if top0 > size.y + 2.0 or top0 + h < -2.0:
-		return
-	var e0 := v.to_screen(Vector2(x0, y)).x
-	var e1 := v.to_screen(Vector2(x1, y)).x
-	ci.draw_rect(Rect2(minf(e0, e1), cy, absf(e1 - e0), 1), ROPE_CABLE)
-	var span := x1 - x0 - inset * 2.0
-	var n := maxi(1, int(span / ROPE_PITCH + 0.01))
-	var pitch := span / n
-	for k in n:
-		var xa := x0 + inset + k * pitch
-		var sa := v.to_screen(Vector2(xa, y)).x
-		var sb := v.to_screen(Vector2(xa + pitch, y)).x
-		var px := minf(sa, sb)
-		var w := int(absf(sb - sa)) - 1                 # a pixel of cable between floats
-		if px + w < 0.0 or px > size.x or w < 1:
-			continue
-		var col := UI.LANE_WHITE if white else rope_colour(xa + pitch * 0.5)
-		_float(ci, pool, t, k + roundi(x0 * 5.0), px, top0, w, h, col)
-
-## A white rope across the pool at x, from y0 to y1, its floats spread evenly between `in0` below
-## y0 and `in1` above y1; red past `red_from`.
-static func _vrope(ci: CanvasItem, v: PoolView, t: float, size: Vector2, pool: PoolDef, x: float,
-		y0: float, y1: float, in0: float, in1: float, red_from: float = INF) -> void:
-	var cx := v.to_screen(Vector2(x, 0.0)).x
-	if cx < -4.0 or cx > size.x + 4.0:
-		return
-	var w := _rope_h(v)                             # 3 px wide, as thin as the side ropes
-	var px := cx - floorf(w * 0.5)
-	var c0 := v.to_screen(Vector2(x, y0)).y
-	var c1 := v.to_screen(Vector2(x, y1)).y
-	ci.draw_rect(Rect2(cx, c0, 1, c1 - c0), ROPE_CABLE)
-	var span := y1 - y0 - in0 - in1
-	var n := maxi(1, int(span / GOAL_ROPE_PITCH))
-	var pitch := span / n
-	for i in n:
-		var ya := y0 + in0 + i * pitch
-		var sa := v.to_screen(Vector2(x, ya)).y
-		var sb := v.to_screen(Vector2(x, ya + pitch)).y
-		var h := int(sb - sa) - 1
-		if sb < -4.0 or sa > size.y + 4.0 or h < 1:
-			continue
-		var col := UI.LANE_RED if ya + pitch * 0.5 > red_from else UI.LANE_WHITE
-		_float(ci, pool, t, i * 3 + int(y0 * 7.0), px, sa, w, mini(h, w + 1), col)
-
-## The white ropes at the goal on the line x = gx: down the goal line and down the back of the cage,
-## each stopping at the goal (an end float on each) and going on below it.
-static func rope_top() -> float:
-	return Geo.GOAL_Y - Geo.GOAL_HALF - ROPE_ABOVE
-
-static func rope_bottom() -> float:
-	return Geo.GOAL_Y + Geo.GOAL_HALF + ROPE_BELOW
-
-static func _goal_rope(ci: CanvasItem, v: PoolView, t: float, size: Vector2, pool: PoolDef, gx: float) -> void:
-	var xb := gx + (-1.0 if gx == 0.0 else 1.0) * BACK_ROPE
-	var yt := rope_top()
-	var yb := rope_bottom()
-	var y_end := Geo.WIDTH - ROPE_IN
-	_vrope(ci, v, t, size, pool, gx, ROPE_IN, yt, 0.15, CORNER_IN_Y)
-	_vrope(ci, v, t, size, pool, gx, yb, y_end, CORNER_IN_Y, 0.15, y_end - REENTRY)
-	_vrope(ci, v, t, size, pool, xb, ROPE_IN, yt, 0.15, CORNER_IN_Y)   # (none between: the cage's rear frame)
-	_vrope(ci, v, t, size, pool, xb, yb, y_end, CORNER_IN_Y, 0.15, y_end - REENTRY)
-	var w := _rope_h(v)                             # the end floats, like the rest of their ropes
-	var h := w + 1
-	for c in [Vector2(gx, yt), Vector2(xb, yt), Vector2(gx, yb), Vector2(xb, yb)]:
-		var p := v.to_screen(c)
-		if p.x < -8.0 or p.x > size.x + 8.0 or p.y < -8.0 or p.y > size.y + 8.0:
-			continue
-		_float(ci, pool, t, roundi(c.y * 3.0), p.x - floorf(w * 0.5), p.y - floorf(h * 0.5), w, h, UI.LANE_WHITE)
-
-## One float, `w` x `h` px, its top at `top0` at rest: rounded, lit on top, shaded underneath, a
-## shadow on the water, bobbing a pixel with the swell (`k`: its place along the rope).
-static func _float(ci: CanvasItem, pool: PoolDef, t: float, k: int, px: float, top0: float, w: int, h: int, col: Color) -> void:
-	ci.draw_rect(Rect2(px, top0 + h, w, 1), ROPE_SHADOW)    # where it sits in the water
-	if w < 3 or h < 3:                              # pulled back (the sprint): plain, still floats
-		ci.draw_rect(Rect2(px, top0, w, h), col)
-		return
-	var top := top0 + (-1.0 if sin(t * ROPE_BOB - k * ROPE_BOB_K) > 0.5 else 0.0)
-	ci.draw_rect(Rect2(px, top + 1, w, h - 2), col)
-	ci.draw_rect(Rect2(px + 1, top, w - 2, 1), col.lightened(0.5))
-	ci.draw_rect(Rect2(px + 1, top + h - 1, w - 2, 1), col.darkened(0.35 if col != UI.LANE_WHITE else 0.25))
-	if sin(t * 1.1 + k * 0.9) > 0.75:             # the sun catching one now and then
-		ci.draw_rect(Rect2(px + 1, top + 1, 1, 1), Color(1, 1, 1, 0.8))
-	if sin(t * 0.9 + k * 1.7) > 0.96:             # a ripple off it
-		ci.draw_rect(Rect2(px + w - 1, top0 + h + 1, 3, 1), pool.water_shine)
+# ------------------------------------------------------------------ the goals
+const DASH_ALPHA := 0.35       # the faint 2, 5 and 6 m lines across the water
+const BACK_ROPE := 0.7         # m behind the goal line: the depth of the goal's cage (its rear frame)
+## The top of the cage's rear frame, this far past the far post: just clear of the top of the cage
+## (0.9 m tall, seen 1.08 m up the screen: 0.9 * SZ / SY).
+const CAGE_ABOVE := 0.9 * PoolView.SZ / PoolView.SY + 0.2
 
 ## A goal on the line x = gx, the net hanging out towards `dir`. `give` 0..1: the net is
 ## stretched back round `hit_y` (a ball just hit it, see Ball.net_bulge); the frame never moves.
@@ -289,10 +187,10 @@ static func draw_goal(ci: CanvasItem, v: PoolView, gx: float, dir: float, give: 
 	var up := roundf(0.9 * v.sz())
 	if v.mirror:
 		dir = -dir
-	var back := BACK_ROPE * v.sx() * dir   # the cage: back to the rear rope (the ball still stops NET_DEPTH in)
+	var back := BACK_ROPE * v.sx() * dir   # the cage: back to its rear frame (the ball still stops NET_DEPTH in)
 	var far := v.to_screen(Vector2(gx, Geo.GOAL_Y - Geo.GOAL_HALF))
 	var near := v.to_screen(Vector2(gx, Geo.GOAL_Y + Geo.GOAL_HALF))
-	if maxf(far.x, far.x + back) < -4.0 or minf(far.x, far.x + back) > v.width + 4.0:
+	if maxf(far.x, far.x + back) < -4.0 or minf(far.x, far.x + back) > v.draw_size().x + 4.0:
 		return
 	# the net, one row every 3 px down the mouth: where its back is on that row
 	var rows: Array[Vector2] = []   # (screen y, back offset in px)
@@ -316,20 +214,20 @@ static func draw_goal(ci: CanvasItem, v: PoolView, gx: float, dir: float, give: 
 	var bx := lx + roundf(back)                    # the rear frame (rigid: only the net gives)
 	var fu := far.y - up
 	var nu := near.y - up
-	_mesh(ci, lx, rows[0].y, fu, far.y, NET_MESH_BACK)                     # far side
+	_mesh(ci, lx, rows[0].y, fu, far.y, far.y, NET_MESH_BACK)                     # far side
 	_hbar(ci, lx, bx, far.y, 1, Color(FRAME_LIGHT, 0.55))                  # far bottom bar
 	for i in rows.size() - 1:                                               # roof, a strip per row
 		var a := rows[i]
 		var top := a.x - up
 		var bot := rows[i + 1].x - up
-		_mesh(ci, lx, a.y, top, bot, NET_MESH)
+		_mesh(ci, lx, a.y, top, bot, far.y, NET_MESH)
 		ci.draw_rect(Rect2(lx + a.y - (1.0 if dir > 0.0 else 0.0), top, 1, bot - top), NET_MESH)   # the back of the net
 	_hbar(ci, lx, bx, fu, 1, FRAME_LIGHT)                                   # far top bar
-	_mesh(ci, lx, rows[rows.size() - 1].y, nu, near.y, NET_MESH)           # near side
+	_mesh(ci, lx, rows[rows.size() - 1].y, nu, near.y, far.y, NET_MESH)           # near side
 	_hbar(ci, lx, bx, nu, 1, FRAME)                                         # near top bar
-	# the rear frame, standing in for the rear rope between its end floats above and below the goal:
-	# thin and a shade grey (the front frame's the bold one), down to the bottom of the base
-	var r0 := v.to_screen(Vector2(gx, rope_top())).y + 2.0
+	# the rear frame: thin and a shade grey (the front frame's the bold one), down to the bottom of
+	# the base
+	var r0 := v.to_screen(Vector2(gx, Geo.GOAL_Y - Geo.GOAL_HALF - CAGE_ABOVE)).y + 2.0
 	ci.draw_rect(Rect2(bx, r0, 1, near.y + BASE_PX - r0), FRAME_REAR)
 	# the floating base under the near side, BASE_PX thick: lit top, mid grey side, dark underside
 	_hbar(ci, lx, bx, near.y, 1, FRAME)
@@ -357,15 +255,16 @@ static func _hbar(ci: CanvasItem, x0: float, x1: float, y: float, h: float, col:
 	ci.draw_rect(Rect2(minf(x0, x1), y, absf(x1 - x0) + 1, h), col)
 
 ## A panel of net from the goal line fx, `depth` px back (signed), screen rows y0..y1: a faint fill
-## and a square mesh, strands every NET_CELL px (lined up on fx and on the screen grid, so the roof's
-## strips and the sides join up).
-static func _mesh(ci: CanvasItem, fx: float, depth: float, y0: float, y1: float, col: Color) -> void:
+## and a square mesh, strands every NET_CELL px (lined up on fx and on `oy`, the foot of the far
+## post, so the roof's strips and the sides join up, a strand covers the far bottom bar, and the net
+## moves with its goal as the camera pans).
+static func _mesh(ci: CanvasItem, fx: float, depth: float, y0: float, y1: float, oy: float, col: Color) -> void:
 	if y1 <= y0 or absf(depth) < 1.0:
 		return
 	var x0 := minf(fx, fx + depth)
 	var w := absf(depth)
 	ci.draw_rect(Rect2(x0, y0, w, y1 - y0), NET_FILL)
-	var y := y0 + fposmod(-y0, NET_CELL)
+	var y := y0 + fposmod(oy - y0, NET_CELL)
 	while y < y1:
 		ci.draw_rect(Rect2(x0, y, w, 1), col)
 		y += NET_CELL
@@ -377,22 +276,56 @@ static func _mesh(ci: CanvasItem, fx: float, depth: float, y0: float, y1: float,
 
 # ------------------------------------------------------------------ players
 ## `design`: a cap design (Caps) drawn over the cap; "" or "classic" for none.
+# ------------------------------------------------------------------ the players' size
+## THE SWIMMERS' SIZE: every player (keepers alike) is drawn at PLAYER_SCALE of his original pixel
+## design. The camera is pulled back (PoolView.PLAY_ZOOM 0.82), so 1.12 puts him on screen at
+## about 92% of his original size (0.82 x 1.12): clearly readable on a phone. The art is the same
+## art, pixel for pixel in its layout: each of its rects is scaled about his spot on the water and
+## snapped to whole pixels, never thinner than 1 px, so the eye, the cap's trim and the ear guard
+## all survive (a GPU scale would drop them). His rings, the marker over him and the ball in his
+## hands are scaled with him (ps); what the play reads (a keeper's reach, the height shots cross
+## the line) stays in metres, so where you see his hand is still where he saves.
+const PLAYER_SCALE := 1.12
+
+## `n` px of the original player art at the swimmers' size.
+static func ps(n: float) -> int:
+	return roundi(n * PLAYER_SCALE)
+
+## One rect of the player art, `dx`..`dx + w` px along and `dy`..`dy + h` down from `o` in the
+## original design, at the swimmers' size (whole pixels, at least 1 px where it had any). `f` -1
+## mirrors it about `o` (facing left). `k` the size (PoolView.body_scale: 1 for the big portraits).
+static func body_rect(ci: CanvasItem, o: Vector2, dx: float, dy: float, w: float, h: float, c: Color, f: int = 1,
+		k: float = PLAYER_SCALE) -> void:
+	var x0 := roundi(dx * k)
+	var x1 := roundi((dx + w) * k)
+	var y0 := roundi(dy * k)
+	var y1 := roundi((dy + h) * k)
+	if w > 0.0 and x1 - x0 < 1:
+		x1 = x0 + 1
+	if h > 0.0 and y1 - y0 < 1:
+		y1 = y0 + 1
+	var sw := x1 - x0
+	var rx := o.x + x0 if f > 0 else o.x - x0 - sw
+	ci.draw_rect(Rect2(rx, o.y + y0, sw, y1 - y0), c)
+
 static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim: Color, design: String = "") -> void:
 	var sea := v.to_screen(s.pos)   # the waterline: it stays put when he bounces up (s.hop)
-	var o := sea - Vector2(0, roundf(s.hop))
+	var bk := v.body_scale
+	var o := sea - Vector2(0, roundf(s.hop * bk))
+	if s.caught > 0.0 and s.caught < Swimmer.CATCH_GIVE * 0.7:
+		o.y += 1.0   # a pass caught: he gives with it, a pixel down into the water, then back up
 	var skin := s.player.skin_color()
 	var dark := skin.darkened(0.2)
 	var f := 1 if (s.facing >= 0.0) != v.mirror else -1
 	var px := func(dx: int, dy: int, w: int, h: int, c: Color) -> void:
-		var rx := o.x + dx if f > 0 else o.x - dx - w
-		ci.draw_rect(Rect2(rx, o.y + dy, w, h), c)
+		body_rect(ci, o, dx, dy, w, h, c, f, bk)
 	if s.keeper and s.pose != null and not s.pose.done():
 		_keeper_dive(ci, v, s, o, px, cap, trim, design, skin, dark)
 		return
 	var rip := Color(UI.WATER_SHINE, 0.65)
 	var wob := int(fposmod(s.anim * 1.4, 2.0))
-	ci.draw_rect(Rect2(sea.x - 8 - wob, sea.y + 2, 16 + wob * 2, 1), rip)
-	ci.draw_rect(Rect2(sea.x - 7, sea.y - 1, 14, 4), Color(WATER_DARK, 0.75))
+	body_rect(ci, sea, -8 - wob, 2, 16 + wob * 2, 1, rip, 1, bk)
+	body_rect(ci, sea, -7, -1, 14, 4, Color(WATER_DARK, 0.75), 1, bk)
 	var swimming := s.speed() > 0.8 and s.arm < 0.3 and not s.keeper and s.cheer < 0.5
 	var lean := 1 if swimming else 0
 	# man-down (ManDownZone): a zone man shifting, too slow to be swimming, leans into it (his
@@ -404,8 +337,8 @@ static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim:
 			lean = 1 if (sv.x > 0.0) == (f > 0) else -1
 		var back := -sv.normalized()
 		var k := fposmod(s.anim * 3.0, 2.0)
-		var w1 := (sea + back * (9.0 + k)).round()
-		var w2 := (sea + back * (13.0 + k)).round()
+		var w1 := (sea + back * (9.0 + k) * PLAYER_SCALE).round()
+		var w2 := (sea + back * (13.0 + k) * PLAYER_SCALE).round()
 		ci.draw_rect(Rect2(w1.x - 2, w1.y + 1, 4, 1), Color(1, 1, 1, 0.75))
 		ci.draw_rect(Rect2(w2.x - 1, w2.y + 1, 3, 1), Color(1, 1, 1, 0.4))
 	# shoulders breaking the surface
@@ -436,6 +369,12 @@ static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim:
 	elif s.block_arm > 0.05 or s.zreach > 0.05:
 		# a piston's block, or a man-down zone man's hand up in the lane (never fully up: no block)
 		_raised_arm(arm_px(px, block_hand(s) < 0.0), maxf(s.block_arm, s.zreach), skin)
+	elif (s.caught > Swimmer.CATCH_GIVE * 0.45 or s.reach > 0.35) and s.arm < 0.4:
+		# a pass coming in, his hand up to meet it; caught, the same hand bringing it in (Ball.secure
+		# eases it down): one motion, reach to catch, so the ball's met, never just stuck to him
+		ball_px.call(4, -15, 2, 11, skin)
+		ball_px.call(5, -16, 3, 2, skin)
+		ball_px.call(-9, -4, 3, 1, skin)
 	elif s.snap > 0.0:
 		# the throw's follow-through: the arm whips forward (a lefty's from behind his head)
 		if s.player != null and s.player.is_lefty():
@@ -468,6 +407,15 @@ static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim:
 		var k := int(fposmod(s.anim * 3.0, 3.0))
 		px.call(-11 - k, -2 + (k % 2), 2, 1, Color.WHITE)
 		px.call(-13 - k, 0, 3, 1, Color(1, 1, 1, 0.7))
+		# the kick's white water and the wake fanning out behind him, and spray off each stroke
+		px.call(-16 - k, -1, 2, 1, Color(1, 1, 1, 0.55))
+		px.call(-18 - k * 2, -3, 4, 1, Color(1, 1, 1, 0.35))
+		px.call(-18 - k * 2, 2, 4, 1, Color(1, 1, 1, 0.35))
+		px.call(-23 - k * 2, -4, 3, 1, Color(1, 1, 1, 0.2))
+		px.call(-23 - k * 2, 3, 3, 1, Color(1, 1, 1, 0.2))
+		if absf(ph) > 0.8:
+			px.call(9, -9 if ph > 0.0 else -6, 1, 1, Color(1, 1, 1, 0.85))
+			px.call(11, -7 if ph > 0.0 else -4, 1, 1, Color(1, 1, 1, 0.6))
 	else:
 		# eggbeater: ripples each side
 		var e := int(fposmod(s.anim * 2.0, 2.0))
@@ -490,7 +438,7 @@ static func draw_body(ci: CanvasItem, v: PoolView, s: Swimmer, cap: Color, trim:
 	px.call(2 + lean, -9, 1, 1, EYE)
 	px.call(3 + lean, -7, 1, 1, dark)
 	if s.out:
-		UI.text(ci, Vector2(o.x - 6, o.y - 16), "EX", 8, UI.BAD, "body")
+		UI.text(ci, Vector2(o.x - 6, o.y + ps(-16)), "EX", 8, UI.BAD, "body")
 
 ## Stripes, bands and shine on top of the cap (see Caps).
 static func _cap_design(px: Callable, lean: int, cap: Color, trim: Color, design: String) -> void:
@@ -583,8 +531,8 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 		var u := clampf((pose.t - pose.down_at()) / KeeperDive.RECOVERY, 0.0, 1.0)
 		var sink := roundi(4.0 * (1.0 - u))
 		var ring := 7 + roundi(5.0 * u)
-		ci.draw_rect(Rect2(o.x - ring, o.y + 2, ring * 2, 1), Color(UI.WATER_SHINE, 0.8 * (1.0 - u)))
-		ci.draw_rect(Rect2(o.x - 7, o.y - 1, 14, 4), Color(WATER_DARK, 0.75))
+		body_rect(ci, o, -ring, 2, ring * 2, 1, Color(UI.WATER_SHINE, 0.8 * (1.0 - u)))
+		body_rect(ci, o, -7, -1, 14, 4, Color(WATER_DARK, 0.75))
 		px.call(-6, -4 + sink, 12, 3, dark)
 		_keeper_head(px, sink, cap, trim, design, skin, dark)
 		if s.arm > 0.5:
@@ -600,15 +548,15 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 	if ph == KeeperDive.Phase.FALL:
 		# slapping back down: spray off both sides of him
 		var u := clampf((pose.t - pose.fall_at()) / KeeperDive.FALL, 0.0, 1.0)
-		var sp := 3.0 + 8.0 * u
+		var sp := (3.0 + 8.0 * u) * PLAYER_SCALE
 		for d: Vector2 in [Vector2(-1.0, -0.5), Vector2(1.0, -0.7), Vector2(-0.7, 0.3), Vector2(0.8, 0.4)]:
-			var q := o + Vector2(d.x * sp, d.y * sp * 0.6 - 2.0 * sin(u * PI))
+			var q := o + Vector2(d.x * sp, d.y * sp * 0.6 - 2.0 * PLAYER_SCALE * sin(u * PI))
 			ci.draw_rect(Rect2(roundf(q.x), roundf(q.y), 1, 1), Color(1, 1, 1, 0.85 * (1.0 - u)))
 	# push-off splash and the water he leaves behind
 	if pose.t < DIVE_SPLASH:
 		var u := pose.t / DIVE_SPLASH
 		var a := 1.0 - u
-		var spread := 2.0 + 7.0 * u
+		var spread := (2.0 + 7.0 * u) * PLAYER_SCALE
 		var drops := [Vector2(-1.0, -0.6), Vector2(1.0, -0.8), Vector2(-0.6, 0.4), Vector2(0.7, 0.5), Vector2(0.0, -1.0)]
 		for d: Vector2 in drops:
 			var away := Vector2(d.x * spread, (d.y - 0.6 * sd) * spread * 0.6) if sd != 0 else Vector2(d.x * spread * 1.3, d.y * spread * 0.5)
@@ -623,12 +571,12 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 		var lift := roundi(6.0 * e) - (roundi(3.0 * (1.0 - e)) if ph == KeeperDive.Phase.FALL else 0)
 		var arm_len := 10 + roundi(6.0 * e)
 		var ring := 8 + roundi(3.0 * e)
-		ci.draw_rect(Rect2(o.x - ring, o.y + 1, ring * 2, 2), Color(UI.WATER_SHINE, 0.8))
-		ci.draw_rect(Rect2(o.x - 7, o.y - 1, 14, 3), Color(WATER_DARK, 0.75))
+		body_rect(ci, o, -ring, 1, ring * 2, 2, Color(UI.WATER_SHINE, 0.8))
+		body_rect(ci, o, -7, -1, 14, 3, Color(WATER_DARK, 0.75))
 		if pose.t < DIVE_SPLASH:
 			var a2 := 1.0 - pose.t / DIVE_SPLASH
 			for k in [-1, 1]:
-				ci.draw_rect(Rect2(o.x + k * (ring + 1) - (1 if k < 0 else 0), o.y - 1 - roundi(3.0 * a2), 2, 2), Color(1, 1, 1, 0.9 * a2))
+				body_rect(ci, o, k * (ring + 1) - (1 if k < 0 else 0), -1 - roundi(3.0 * a2), 2, 2, Color(1, 1, 1, 0.9 * a2))
 		px.call(-5, -4 - lift, 10, 4 + lift, dark)                 # chest out of the water
 		px.call(-6, -5 - lift, 12, 2, dark)                        # shoulders
 		px.call(-7, -5 - lift - arm_len, 2, arm_len, skin)         # both arms straight up...
@@ -647,8 +595,8 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 			low = 3 + roundi(2.0 * (1.0 - e))                      # ...and going under as he falls
 		var stretch := roundi(4.0 * e)
 		var top := mini(0, sd * stretch)
-		ci.draw_rect(Rect2(o.x - 8, o.y - 1 + top, 16, 3 + stretch), Color(WATER_DARK, 0.75))
-		ci.draw_rect(Rect2(o.x - 9, o.y + 2 + maxi(0, sd * stretch), 18, 1), Color(UI.WATER_SHINE, 0.65))
+		body_rect(ci, o, -8, -1 + top, 16, 3 + stretch, Color(WATER_DARK, 0.75))
+		body_rect(ci, o, -9, 2 + maxi(0, sd * stretch), 18, 1, Color(UI.WATER_SHINE, 0.65))
 		# legs trailing behind, kicking
 		var kick := int(fposmod(pose.t * 30.0, 2.0))
 		px.call(-4, 1 - sd * (5 + roundi(3.0 * e)), 3, 1, Color(WATER_DARK, 0.9))
@@ -660,7 +608,9 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 		# the leading arm: shoulder to hand, the hand right at the edge of his reach (across the
 		# goal; reaching out in front of him too, so a dive down the screen still shows its arm)
 		var sh := Vector2(2, -5 + lean + low)
-		var hand := Vector2(3 + roundi((2.0 if sd < 0 else 7.0) * e), sd * reach_px - hand_up)
+		# (the hand's across and up are the play's, in metres: undone from the swimmers' size, so the
+		# hand lands exactly at the edge of his reach whatever size he's drawn)
+		var hand := Vector2(3 + roundi((2.0 if sd < 0 else 7.0) * e), roundi((sd * reach_px - hand_up) / PLAYER_SCALE))
 		if sd > 0:
 			_keeper_head(px, lean + low, cap, trim, design, skin, dark)   # (the arm goes over it)
 		var steps := maxi(1, roundi(sh.distance_to(hand)))
@@ -683,6 +633,38 @@ static func _keeper_dive(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, px
 		ci.draw_rect(Rect2(h.x, h.y - r, 1, 2), c)
 		ci.draw_rect(Rect2(h.x, h.y + r - 1, 1, 2), c)
 		ci.draw_rect(Rect2(h.x - 1, h.y - 1, 2, 2), Color(1, 1, 1, a3 * 0.8))
+	if pose.save_pop and pose.hit_t >= 0.0:
+		_save_pop(ci, v, s, pose)
+
+## Your save (KeeperDive.save_pop): the ball knocked off his hand in a burst of spray, a splash
+## on the water under it, and SAVE! hopping up over him for a moment. Pixel squares only.
+const SAVE_SPRAY := 0.35
+const SAVE_POP := 0.75
+static func _save_pop(ci: CanvasItem, v: PoolView, s: Swimmer, pose: KeeperDive) -> void:
+	var h := v.to_screen(Vector2(s.pos.x, pose.hit_y), KeeperDive.BALL_Z)
+	var wet := v.to_screen(Vector2(s.pos.x, pose.hit_y))
+	var ht := pose.hit_t
+	if ht < SAVE_SPRAY:
+		var u := ht / SAVE_SPRAY
+		var a := 1.0 - u
+		# the deflection: droplets flung back out into the pool, away from the goal
+		var out := 1.0 if v.to_screen(Vector2(Geo.GOAL_X - 1.0, Geo.GOAL_Y)).x >= h.x else -1.0
+		for d: Vector2 in [Vector2(1.0, -1.0), Vector2(1.3, -0.3), Vector2(1.0, 0.5), Vector2(0.5, -1.3), Vector2(0.6, 1.0)]:
+			var q := h + Vector2(out * d.x, d.y) * (3.0 + 10.0 * u) + Vector2(0, 6.0 * u * u)
+			ci.draw_rect(Rect2(roundf(q.x), roundf(q.y), 2 if d.x > 0.9 else 1, 1), Color(1, 1, 1, 0.95 * a))
+		# the splash on the water below it
+		var w := 3 + roundi(7.0 * u)
+		ci.draw_rect(Rect2(wet.x - w, wet.y, w * 2, 1), Color(UI.WATER_SHINE, 0.9 * a))
+		for k in [-1, 1]:
+			ci.draw_rect(Rect2(wet.x + k * (w - 1), wet.y - 1 - roundi(4.0 * sin(u * PI)), 1, 2), Color(1, 1, 1, 0.9 * a))
+	if ht < SAVE_POP:
+		var a := clampf((SAVE_POP - ht) / 0.2, 0.0, 1.0)
+		var hop := roundf(8.0 * minf(ht / 0.12, 1.0)) if Juice.enabled() else 8.0
+		var at := v.to_screen(s.pos, 1.6) + Vector2(0, -hop)
+		var tw := UI.text_width("SAVE!", 8, "caps") + 6
+		var r := Rect2(roundf(at.x - tw * 0.5), roundf(at.y - 10), tw, 11)
+		ci.draw_rect(r, Color(0.02, 0.04, 0.1, 0.8 * a))
+		UI.text(ci, Vector2(r.position.x, r.position.y + 9), "SAVE!", 8, Color(UI.GOLD, a), "caps", HORIZONTAL_ALIGNMENT_CENTER, tw)
 
 ## The panic (KeeperDive.turn): he went the wrong way and he's clawing back. Off balance, low in
 ## the water on the side he went, torso twisted back, head turned to the ball, the arm he went with
@@ -698,8 +680,8 @@ static func _keeper_panic(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, p
 	var twist := clampf(tau / KeeperDive.PANIC_SWING, 0.0, 1.0)
 	var low := 2 + roundi(2.0 * pose.turn_c)
 	var shake := int(fposmod(pose.t * 40.0, 2.0))
-	ci.draw_rect(Rect2(o.x - 8, o.y - 1 + mini(0, sd * 3), 16, 5), Color(WATER_DARK, 0.75))
-	ci.draw_rect(Rect2(o.x - 9, o.y + 3 + maxi(0, sd * 2), 18, 1), Color(UI.WATER_SHINE, 0.65))
+	body_rect(ci, o, -8, -1 + mini(0, sd * 3), 16, 5, Color(WATER_DARK, 0.75))
+	body_rect(ci, o, -9, 3 + maxi(0, sd * 2), 18, 1, Color(UI.WATER_SHINE, 0.65))
 	# momentum: spray still flying off the way he went
 	for i in 3:
 		var q := o + Vector2(-3 + i * 3, sd * (6 + i * 2 + roundi(6.0 * twist)) - 2)
@@ -725,7 +707,7 @@ static func _keeper_panic(ci: CanvasItem, v: PoolView, s: Swimmer, o: Vector2, p
 	# the arm flung back for the ball, over everything: its hand at the edge of what he's clawed
 	# back (what you see is what can save it), two flecks of water off it
 	var sh := Vector2(3, -4 + low + tw)
-	var hand := Vector2(10, back * roundi(pose.reach() * v.sy()) - hand_up + low)   # (out in front of him, over the water)
+	var hand := Vector2(10, roundi((back * roundi(pose.reach() * v.sy()) - hand_up) / PLAYER_SCALE) + low)   # (out in front of him, over the water; his reach in metres, as the lunge's)
 	var steps := maxi(1, roundi(sh.distance_to(hand)))
 	for i in steps + 1:
 		var q := sh.lerp(hand, i / float(steps)).round()
@@ -805,7 +787,7 @@ static func _raised_arm(px: Callable, k: float, skin: Color) -> void:
 static func draw_holder_marker(ci: CanvasItem, v: PoolView, s: Swimmer, t: float) -> void:
 	var o := v.to_screen(s.pos)
 	var bob := roundf(sin(t * 6.0))
-	var y := o.y - 29 + bob
+	var y := o.y + ps(-29) + bob   # (over his head, at the swimmers' size)
 	# rim first, then the arrow on top, so it stays readable on any water
 	ci.draw_rect(Rect2(o.x - 5, y - 1, 11, 3), INK)
 	ci.draw_rect(Rect2(o.x - 4, y + 2, 9, 1), INK)
@@ -820,7 +802,7 @@ static func draw_holder_marker(ci: CanvasItem, v: PoolView, s: Swimmer, t: float
 
 ## A ring at the waterline: open teammate, or the one your pass is going to.
 static func draw_ring(ci: CanvasItem, v: PoolView, s: Swimmer, col: Color) -> void:
-	draw_ellipse_ring(ci, v.to_screen(s.pos) + Vector2(0, 3), 12, 4, col, 2)
+	draw_ellipse_ring(ci, v.to_screen(s.pos) + Vector2(0, ps(3)), ps(12), ps(4), col, 2)   # (round him, at the swimmers' size)
 
 # ------------------------------------------------------------------ guide pieces
 const INK := Color("08203f", 0.9)   # the dark rim that keeps guide marks readable on the water
@@ -870,7 +852,7 @@ const RING_KEYS := [[0.0, 12.0, 1.0], [0.08, 25.0, 0.9], [0.18, 32.0, 0.45], [0.
 static func draw_catch_ring(ci: CanvasItem, v: PoolView, s: Swimmer, k: float) -> void:
 	if k <= 0.0:
 		return
-	_ring_spans(ci, v.to_screen(s.pos) + Vector2(0, 3), 11, 4, Color(GLOW, 0.75 * k), 1)
+	_ring_spans(ci, v.to_screen(s.pos) + Vector2(0, ps(3)), ps(11), ps(4), Color(GLOW, 0.75 * k), 1)
 
 ## Over the ball in his hand: a few gold pixels round it, fading with the bonus.
 static func draw_catch_glow(ci: CanvasItem, v: PoolView, b: Ball, k: float) -> void:
@@ -1012,7 +994,8 @@ static func draw_net_splash(ci: CanvasItem, v: PoolView, b: Ball) -> void:
 		var q := p + Vector2(d.x * away, d.y) * (0.4 + u) + Vector2(0, 10.0 * u * u)
 		ci.draw_rect(Rect2(roundf(q.x), roundf(q.y), 1 if d.x < 6 else 2, 1), Color(1, 1, 1, 0.8 * a))
 
-static func draw_ball(ci: CanvasItem, v: PoolView, b: Ball) -> void:
+## `t`: unused (kept for callers that pass the clock).
+static func draw_ball(ci: CanvasItem, v: PoolView, b: Ball, t: float = -1.0) -> void:
 	var at := b.look()
 	var g := v.to_screen(Vector2(at.x, at.y))
 	var p := v.to_screen(Vector2(at.x, at.y), at.z)

@@ -3,7 +3,7 @@ extends RefCounted
 ## keeper POTW scores compare, and every conference-week's four (distinct, all given?), as they
 ## were decided at the time (ConfAwards.measure).
 ##   godot --headless --path game -- --test conf_awards_measure [seasons] [seed]
-## Also writes user://award_weeks.csv (week, best field POTW score, then each keeper's sv, ga, gp, st).
+## Also writes award_weeks.csv in the test sandbox (Game.data_dir) (week, best field POTW score, then each keeper's sv, ga, gp, st).
 
 static func report(runner, seasons: int, seed_value: int) -> void:
 	Store.reset_for_tests()
@@ -32,7 +32,7 @@ static func report(runner, seasons: int, seed_value: int) -> void:
 	var dup := 0
 	var missing := {}
 	var impossible := 0
-	var dump := FileAccess.open("user://award_weeks.csv", FileAccess.WRITE)
+	var dump := FileAccess.open(Game.data_dir + "award_weeks.csv", FileAccess.WRITE)
 	for wi in weeks.size():
 		var wk: Dictionary = weeks[wi]
 		var f := -INF
@@ -71,4 +71,4 @@ static func report(runner, seasons: int, seed_value: int) -> void:
 	print("  best field POTW score: median %.1f, p10 %.1f, p90 %.1f" % [pct.call(field_best, 0.5), pct.call(field_best, 0.1), pct.call(field_best, 0.9)])
 	print("  best keeper POTW score: median %.1f, p90 %.1f, p99 %.1f, max %.1f" % [pct.call(gk_best, 0.5), pct.call(gk_best, 0.9), pct.call(gk_best, 0.99), gk_best[-1]])
 	print("  all four given: %d of %d; duplicate winners: %d; missing %s (short weeks with no freshman or one keeper: %d)" % [full, n, dup, str(missing), impossible])
-	print("  dump: %s" % ProjectSettings.globalize_path("user://award_weeks.csv"))
+	print("  dump: %s" % ProjectSettings.globalize_path(Game.data_dir + "award_weeks.csv"))

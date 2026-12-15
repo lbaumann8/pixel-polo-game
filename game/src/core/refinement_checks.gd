@@ -88,7 +88,7 @@ func _records() -> void:
 func _replay() -> void:
 	group = "C"
 	var ids: Array = VisualUpgrades.CATS.map(func(cd): return String(cd.id))
-	_ok(12, VisualUpgrades.cat("replay").is_empty() and ids == ["goal", "crowd", "broadcast", "pregame", "scoreboard"], "INSTANT REPLAY is gone: five Visual Upgrades left")
+	_ok(12, VisualUpgrades.cat("replay").is_empty() and ids == ["goal", "crowd", "arena", "broadcast", "pregame", "scoreboard"], "INSTANT REPLAY is gone: six Visual Upgrades (POOL ARENA added since)")
 	var old := VisualUpgrades.from_dict({"unlocked": {"replay": 2, "crowd": 2, "broadcast": 3}, "equipped": {"replay": 2, "crowd": 2, "broadcast": 2},
 		"celebs": [1], "celeb": 1, "celeb_v": VisualUpgrades.CELEB_V, "crowd_v": VisualUpgrades.CROWD_V})
 	_ok(13, not old.unlocked.has("replay") and not old.equipped.has("replay") and old.level("crowd") == 2 and old.worn("broadcast") == 2 and old.worn_celeb() == 1,

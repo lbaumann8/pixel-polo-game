@@ -339,8 +339,8 @@ func lab_draw(ci: Control) -> void:
 		return
 	for s in play.bodies():
 		if s.player == p:
-			var o := view.to_screen(s.pos) - Vector2(0, roundf(s.hop))
-			var y := o.y - 22
+			var o := view.to_screen(s.pos) - Vector2(0, roundf(s.hop * PoolArt.PLAYER_SCALE))
+			var y := o.y + PoolArt.ps(-22)
 			ci.draw_rect(Rect2(o.x - 2, y, 5, 1), Color.WHITE)
 			ci.draw_rect(Rect2(o.x - 1, y + 1, 3, 1), Color.WHITE)
 			ci.draw_rect(Rect2(o.x, y + 2, 1, 1), Color.WHITE)

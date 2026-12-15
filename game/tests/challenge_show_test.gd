@@ -42,6 +42,10 @@ func _fresh(seed_value: int) -> Career:
 func _choose(c: Career, id: String, p: PoloPlayer, i: int, extra: Dictionary = {}) -> void:
 	CoachEvents.apply(c, ce._ev(c, id, p, extra), i)
 
+## A pinned objective (the game picks one by position and difficulty; these checks need a known one).
+func _tg(stat: String, n: int) -> Dictionary:
+	return {"target": CoachEvents._target(stat, n, "medium", false)}
+
 func _idx(c: Career, p: PoloPlayer) -> int:
 	return c.team().starters().find(p)
 
@@ -56,14 +60,14 @@ func _triggers() -> void:
 	var c := _fresh(801)
 	var p := _field(c)
 	var i := _idx(c, p)
-	_choose(c, "star_in_making", p, 1)
+	_choose(c, "star_in_making", p, 1, _tg("ga", 3))
 	_game(c, [i, i, 1, 1, 1, 1, 1, 1], 3, {"assists": [i, i]})
 	var pops := CoachEvents.popups(c)
 	r.check(pops.size() == 1 and String(pops[0].outcome) == "ok" and String(pops[0].event) == "star_in_making", "1: a made challenge: one result for the popup")
 	# 2: a missed one
 	c = _fresh(802)
 	var k: PoloPlayer = c.team().starters()[0]
-	_choose(c, "rough_night", k, 1)
+	_choose(c, "keeper_confidence", k, 1, _tg("sv", 8))
 	_game(c, [1, 2, 3], 9, {"saves": 5})
 	pops = CoachEvents.popups(c)
 	r.check(pops.size() == 1 and String(pops[0].outcome) == "fail", "2: a missed challenge: one result for the popup")
@@ -74,36 +78,31 @@ func _triggers() -> void:
 	_choose(c, "star_in_making", p, 0)            # an immediate XP choice (and a safe one)
 	_game(c, [1, 2, 3, 4, 5, 6], 2)
 	none["3/9: an immediate XP (safe) choice"] = c.coach_results.size() == 0 and CoachEvents.popups(c).is_empty()
+	# the team challenges: their own popup now (the team's logo, the score)
+	var team := {}
 	c = _fresh(804)
-	c.credits = 100
-	_choose(c, "recruiting_ripple", null, 1)      # a credits wager
+	_choose(c, "recruiting_ripple", null, 1)
 	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	none["4: a coin wager"] = c.coach_results.size() == 1 and CoachEvents.popups(c).is_empty()
+	pops = CoachEvents.popups(c)
+	team["4: RECRUITING RIPPLE"] = pops.size() == 1 and ChallengeShow.is_team(pops[0])
 	c = _fresh(805)
 	var lead := CoachEvents.leader(c)
-	_choose(c, "big_rivalry", lead, 1)            # win-only
+	_choose(c, "big_rivalry", lead, 1)
 	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	none["5: the win-only BIG RIVALRY"] = c.coach_results.size() == 1 and CoachEvents.popups(c).is_empty()
-	c = _fresh(806)
-	_choose(c, "captains_speech", lead, 1)        # the team's win
-	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	none["5: THE CAPTAIN'S SPEECH (team result)"] = CoachEvents.popups(c).is_empty()
+	pops = CoachEvents.popups(c)
+	team["5: the win-only BIG RIVALRY"] = pops.size() == 1 and ChallengeShow.is_team(pops[0])
 	c = _fresh(807)
-	var disc: Array = c.team().starters().filter(func(q): return not q.is_keeper() and CoachEvents.suspension_ok(c.team(), q) != null)
-	_choose(c, "practice_discipline", disc[0], 1)  # a suspension
+	_choose(c, "trap_game", null, 1)
 	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	none["6: a suspension"] = c.coach_results.size() == 1 and CoachEvents.popups(c).is_empty()
-	c = _fresh(808)
-	var t := c.team()
-	var bench: Array = t.roster.filter(func(q): return not q in t.starters() and not CoachEvents.promotion(t, q).is_empty())
-	_choose(c, "prove_me_wrong", bench[0], 1)     # PROVE ME WRONG
-	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	none["7: PROVE ME WRONG"] = c.coach_results.size() == 1 and CoachEvents.popups(c).is_empty()
+	pops = CoachEvents.popups(c)
+	team["6: THE TRAP GAME's margin"] = pops.size() == 1 and ChallengeShow.is_team(pops[0]) and String(pops[0].outcome) == "ok"
+	var tbad: Array = team.keys().filter(func(kk): return not team[kk])
+	r.check(tbad.is_empty(), "4-6: a team challenge settled: its CHALLENGE popup, as the team's %s" % str(tbad))
 	c = _fresh(809)
 	c.pending_event = ce._ev(c, "star_in_making", _field(c))   # offered, never answered
 	none["8: an event offered but not answered"] = CoachEvents.popups(c).is_empty() and c.coach_pending.is_empty()
 	var bad: Array = none.keys().filter(func(kk): return not none[kk])
-	r.check(bad.is_empty(), "3-9: no popup for an immediate reward, a coin wager, a win-only wager, a team result, a suspension, PROVE ME WRONG or an unanswered event %s" % str(bad))
+	r.check(bad.is_empty(), "3/8: no popup for an immediate reward or an unanswered event %s" % str(bad))
 	# 10: a challenge just chosen can't settle before its game
 	c = _fresh(810)
 	p = _field(c)
@@ -115,56 +114,59 @@ func _accuracy() -> void:
 	var c := _fresh(811)
 	var p := _field(c)
 	var i := _idx(c, p)
-	_choose(c, "star_in_making", p, 1)
+	var ev0: Dictionary = ce._ev(c, "star_in_making", p, _tg("ga", 3))
+	var o0 := CoachEvents.offer(c, ev0, 1)
+	CoachEvents.apply(c, ev0, 1)
 	_game(c, [i, i, 1, 1, 1, 1, 1, 1], 3, {"assists": [i, i]})
 	var res: Dictionary = CoachEvents.popups(c)[0]
 	r.check(int(res.pid) == p.id and String(res.title) == "A STAR IN THE MAKING", "11-13: his own id, the event's name")
-	r.check(ChallengeShow.goal_text(res) == "3 GOALS + ASSISTS" and ChallengeShow.progress_text(res) == "4 / 3 G+A" and ChallengeShow.parts_text(res) == "2 GOALS + 2 ASSISTS" and ChallengeShow.fill(res) == 1.0,
-		"14-16: GOAL 3 GOALS + ASSISTS, 4 / 3 G+A (2 goals + 2 assists), the bar full, not past it")
+	r.check(ChallengeShow.goal_text(res) == "RECORD 3 GOALS + ASSISTS" and ChallengeShow.progress_text(res) == "4 / 3 GOALS + ASSISTS" and ChallengeShow.parts_text(res) == "2 GOALS + 2 ASSISTS" and ChallengeShow.fill(res) == 1.0,
+		"14-16: GOAL RECORD 3 GOALS + ASSISTS, 4 / 3 GOALS + ASSISTS (2 goals + 2 assists), the bar full, not past it")
 	var cq := ChallengeShow.consequence(res)
 	var ap: Dictionary = res.applied
-	r.check(cq[0] == "REWARD EARNED" and cq[1] == "2X GAME XP" and String(ap.kind) == "mult" and int(ap.xp) == roundi(int(ap.base) * 2.0) and String(cq[2]) == "%d -> %d XP   +%d%% HOT STAR PROGRESS FOR %s" % [int(ap.base), int(ap.xp), CoachEvents._pp(CoachEvents.HOT.loss), p.short_name().to_upper()],
-		"18: REWARD EARNED: 2X GAME XP, as applied, and the HOT STAR PROGRESS it won (%s)" % cq[2])
-	# a keeper's missed saves: the 0.5X
+	r.check(cq[0] == "REWARDS EARNED" and ChallengeShow.rewards_of(res) == o0.rows and String(ap.kind) == "pp",
+		"18: REWARDS EARNED: every reward, as offered and paid (%s)" % str(ChallengeShow.rewards_of(res)))
+	# a keeper's missed saves: no bonus
 	c = _fresh(812)
 	var k: PoloPlayer = c.team().starters()[0]
-	_choose(c, "rough_night", k, 1)
+	_choose(c, "keeper_confidence", k, 1, _tg("sv", 8))
 	_game(c, [1, 2, 3], 9, {"saves": 5})
 	res = CoachEvents.popups(c)[0]
 	cq = ChallengeShow.consequence(res)
-	r.check(ChallengeShow.title_of(res) == "CHALLENGE FAILED" and ChallengeShow.progress_text(res) == "5 / 8 SAVES" and is_equal_approx(ChallengeShow.fill(res), 0.625) and cq[0] == "PENALTY APPLIED" and cq[1] == "0.5X GAME XP",
-		"2/15/19: CHALLENGE FAILED, 5 / 8 SAVES (62.5%% of the bar), PENALTY APPLIED: 0.5X GAME XP")
-	# ...and made: the fixed +160
+	r.check(ChallengeShow.title_of(res) == "CHALLENGE FAILED" and ChallengeShow.progress_text(res) == "5 / 8 SAVES" and is_equal_approx(ChallengeShow.fill(res), 0.625) and cq[0] == "CHALLENGE MISSED" and cq[1] == "NO BONUS",
+		"2/15/19: CHALLENGE FAILED, 5 / 8 SAVES (62.5%% of the bar), NO BONUS (no penalty)")
+	# ...and made: +4
 	c = _fresh(813)
 	k = c.team().starters()[0]
 	var x0: int = ce._xp_total(k)
-	_choose(c, "rough_night", k, 1)
+	var evk: Dictionary = ce._ev(c, "keeper_confidence", k, _tg("sv", 8))
+	var ok_ := CoachEvents.offer(c, evk, 1)
+	CoachEvents.apply(c, evk, 1)
 	_game(c, [1, 2, 3, 4, 5, 6], 2, {"saves": 10})
 	res = CoachEvents.popups(c)[0]
-	var gained: int = ce._xp_total(k) - x0
-	r.check(ChallengeShow.title_of(res) == "CHALLENGE COMPLETE!" and ChallengeShow.consequence(res)[1] == "+%d XP" % CoachEvents.XP.rough_ok and ChallengeShow.progress_text(res) == "10 / 8 SAVES",
-		"18: 10 / 8 SAVES: +160 XP")
+	r.check(ChallengeShow.title_of(res) == "CHALLENGE COMPLETE!" and ChallengeShow.rewards_of(res) == ok_.rows and ChallengeShow.progress_text(res) == "10 / 8 SAVES",
+		"18: 10 / 8 SAVES: %s" % String(ok_.reward))
 	# 17: steals and blocks
 	c = _fresh(814)
 	p = _field(c)
 	i = _idx(c, p)
-	_choose(c, "defensive_masterclass", p, 1)
+	_choose(c, "defensive_masterclass", p, 1, _tg("stbl", 2))
 	_game(c, [1, 2, 3, 4, 5, 6], 2, {"steals": [i, i], "blocks": [i]})
 	res = CoachEvents.popups(c)[0]
-	r.check(ChallengeShow.progress_text(res) == "3 / 2 STL+BLK" and ChallengeShow.parts_text(res) == "2 STEALS + 1 BLOCK" and int(res.line.st) == 2 and int(res.line.bl) == 1, "17: 3 / 2 STL+BLK (2 steals + 1 block), from his line")
+	r.check(ChallengeShow.progress_text(res) == "3 / 2 STEALS + BLOCKS" and ChallengeShow.parts_text(res) == "2 STEALS + 1 BLOCK" and int(res.line.st) == 2 and int(res.line.bl) == 1, "17: 3 / 2 STEALS + BLOCKS (2 steals + 1 block), from his line")
 	# 31-34: once, and saved
 	c = _fresh(815)
 	k = c.team().starters()[0]
-	_choose(c, "rough_night", k, 1)
+	_choose(c, "keeper_confidence", k, 1, _tg("sv", 8))
 	_game(c, [1, 2, 3, 4, 5, 6], 2, {"saves": 10})
 	var xa: int = ce._xp_total(k)
 	var re := Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
 	r.check(CoachEvents.popups(re).size() == 1 and re.coach_pending.is_empty(), "34: not yet seen: it survives a save and reload, and the challenge isn't active again")
 	(CoachEvents.popups(c)[0] as Dictionary)["shown"] = true
 	re = Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
-	r.check(CoachEvents.popups(re).is_empty() and ce._xp_total(re.team().find_id(k.id)) == xa, "31/33: dismissed: never again, the XP paid once (%d)" % xa)
+	r.check(CoachEvents.popups(re).is_empty() and ce._xp_total(re.team().find_id(k.id)) == xa and re.credits == c.credits, "31/33: dismissed: never again, nothing paid again (%d XP)" % xa)
 	_game(c, [1, 2, 3, 4, 5, 6], 2, {"saves": 10})
-	r.check(c.coach_results.filter(func(x): return String(x.event) == "rough_night").size() == 1, "32: settled once: the next game doesn't again")
+	r.check(c.coach_results.filter(func(x): return String(x.event) == "keeper_confidence").size() == 1, "32: settled once: the next game doesn't again")
 	# 36: an older result (no line saved) is no popup, and loads
 	var old := {"eid": 1, "event": "star_in_making", "title": "A STAR IN THE MAKING", "k": "chal", "pid": k.id, "outcome": "ok", "note": "", "label": "", "lines": [], "shown": false}
 	r.check(not CoachEvents.is_stat_result(old), "36: an older save's result (no line) never pops up")
@@ -175,7 +177,7 @@ func _accuracy() -> void:
 	c.sim_my_game()
 	c.last_summary = {}
 	var sim: Array = c.coach_results.filter(func(x): return String(x.event) == "keeper_confidence")
-	r.check(sim.size() == 1 and (not CoachEvents.is_stat_result(sim[0]) or (int(sim[0].have) == int(sim[0].line.sv) and String(sim[0].outcome) == ("ok" if int(sim[0].have) >= 10 else "fail"))),
+	r.check(sim.size() == 1 and (not CoachEvents.is_stat_result(sim[0]) or (int(sim[0].have) == int(sim[0].line.sv) and String(sim[0].outcome) == ("ok" if int(sim[0].have) >= int(sim[0].n) else "fail"))),
 		"37: a simulated game: the same evaluation (%s)" % str(sim[0].get("have", "didn't play") if not sim.is_empty() else "?"))
 
 # ------------------------------------------------------------------ 20, 21
@@ -183,42 +185,27 @@ func _special_and_conditions() -> void:
 	var c := _fresh(821)
 	var p := _field(c)
 	var i := _idx(c, p)
-	_choose(c, "star_in_making", p, 1, {"special": true})
+	_choose(c, "star_in_making", p, 1, {"special": true, "target": CoachEvents._target("g", 5, "special", true)})
 	_game(c, [i, i, i, i, i, 1, 1], 2)
 	var res: Dictionary = CoachEvents.popups(c)[0]
 	var cq := ChallengeShow.consequence(res)
-	r.check(ChallengeShow.look(res) == "legend" and ChallengeShow.title_of(res) == "LEGENDARY CHALLENGE COMPLETE!" and cq[0] == "SPECIAL CHALLENGE COMPLETE!" and cq[1] == "3X GAME XP" and ChallengeShow.progress_text(res) == "5 / 5 GOALS",
-		"20/24: 5 / 5 GOALS: LEGENDARY CHALLENGE COMPLETE!, 3X GAME XP")
-	# the LEGENDARY LEADER: a win, his target missed: no bonus, both conditions shown
+	r.check(ChallengeShow.look(res) == "legend" and ChallengeShow.title_of(res) == "LEGENDARY CHALLENGE COMPLETE!" and cq[0] == "SPECIAL CHALLENGE COMPLETE!" and ChallengeShow.rewards_of(res).size() == 2 and ChallengeShow.progress_text(res) == "5 / 5 GOALS",
+		"20/24: 5 / 5 GOALS: LEGENDARY CHALLENGE COMPLETE!, the special's XP and HEATING UP, no Polo Points (%s)" % str(ChallengeShow.rewards_of(res)))
+	# the LEGENDARY STATEMENT (THE BIG RIVALRY's special): a win, but not by enough: no bonus
 	c = _fresh(822)
-	var lead := CoachEvents.leader(c)
-	var li := _idx(c, lead)
-	_choose(c, "big_rivalry", lead, 1, {"special": true})
-	var goals: Array = [1, 2, 3, 4, 5, 6].filter(func(x): return x != li)
-	_game(c, goals + goals, 2)
+	_choose(c, "big_rivalry", null, 1, {"special": true})
+	_game(c, [1, 2, 3, 4], 2)
 	var pops := CoachEvents.popups(c)
-	if li < 0:
-		r.check(pops.is_empty(), "21: the leader didn't play: nothing to show")
-	else:
-		res = pops[0]
-		var conds := ChallengeShow.conditions(res)
-		r.check(String(res.outcome) == "even" and ChallengeShow.title_of(res) == "CHALLENGE FAILED" and conds.size() == 2 and conds[0][1] == true and conds[1][1] == false
-			and ChallengeShow.consequence(res)[1] == "NORMAL GAME XP" and ChallengeShow.consequence(res)[0] == "NO BONUS", "21: won but his target missed: not complete, both conditions shown, NORMAL GAME XP")
-	# THE LEARNING EXPERIENCE: lost, his target made
-	c = _fresh(823)
-	p = _field(c)
-	i = _idx(c, p)
-	_choose(c, "learning_experience", p, 1)
-	_game(c, [i, i], 9, {"assists": [i]})
-	res = CoachEvents.popups(c)[0]
-	var cd := ChallengeShow.conditions(res)
-	r.check(String(res.outcome) == "ok" and cd.size() == 2 and String(cd[0][0]) == "THE TEAM LOSES" and cd[0][1] and cd[1][1] and ChallengeShow.consequence(res)[1] == "2X GAME XP", "21: THE LEARNING EXPERIENCE: lost and made: both conditions, 2X")
-	# won: no statistical attempt at stake, no popup
+	res = pops[0] if not pops.is_empty() else {}
+	r.check(not res.is_empty() and String(res.outcome) == "fail" and ChallengeShow.is_team(res) and ChallengeShow.consequence(res)[1] == "NO BONUS",
+		"21: won by 2, the statement needed %d: not complete, NO BONUS" % CoachEvents.SPECIAL_MARGIN)
+	# THE LEARNING EXPERIENCE: his own objective now, settled by his line, won or lost
 	c = _fresh(824)
 	p = _field(c)
-	_choose(c, "learning_experience", p, 1)
-	_game(c, [1, 2, 3, 4, 5, 6], 2)
-	r.check(CoachEvents.popups(c).is_empty() and String(c.coach_results.back().outcome) == "even", "21: THE LEARNING EXPERIENCE won: normal XP, no popup")
+	i = _idx(c, p)
+	_choose(c, "learning_experience", p, 1, _tg("g", 2))
+	_game(c, [i, i, 3, 4], 9)
+	r.check(CoachEvents.popups(c).size() == 1 and String(c.coach_results.back().outcome) == "ok", "21: THE LEARNING EXPERIENCE: his 2 goals made it, in a loss too")
 
 # ------------------------------------------------------------------ 22-30
 func _screen() -> void:
@@ -226,7 +213,7 @@ func _screen() -> void:
 	var k: PoloPlayer = c.team().starters()[0]
 	var p := _field(c)
 	var i := _idx(c, p)
-	_choose(c, "rough_night", k, 1)
+	_choose(c, "keeper_confidence", k, 1)
 	_choose(c, "star_in_making", p, 1)
 	var xp0: Array = c.team().roster.map(func(q): return ce._xp_total(q))
 	c.last_summary = c.finish_my_game(pg._box(c, [i, i, 1, 1, 1, 1, 1], 3, {"assists": [i], "saves": 9}))
@@ -263,7 +250,7 @@ func _screen() -> void:
 	# a reload while one is still unseen: the hub brings it back, once
 	var c2 := _fresh(842)
 	var k2: PoloPlayer = c2.team().starters()[0]
-	_choose(c2, "rough_night", k2, 1)
+	_choose(c2, "keeper_confidence", k2, 1, _tg("sv", 8))
 	_game(c2, [1, 2, 3], 9, {"saves": 5})
 	Game.career = Career.from_dict(JSON.parse_string(JSON.stringify(c2.to_dict())))
 	Game.goto("hub")
@@ -320,20 +307,25 @@ static func shots(runner, out: String) -> void:
 	var snap := func(name: String) -> void:
 		await RenderingServer.frame_post_draw
 		runner.get_viewport().get_texture().get_image().save_png(out.path_join(name))
-	var cases := [["c1_ok", "star_in_making", false, true, false], ["c2_fail", "rough_night", true, false, false], ["c3_legend", "star_in_making", false, true, true],
-		["c4_rough_ok", "rough_night", true, true, false], ["c5_rivalry", "big_rivalry", false, false, true]]
+	var cases := [["c1_ok", "star_in_making", false, true, false], ["c2_fail", "keeper_confidence", true, false, false], ["c3_legend", "star_in_making", false, true, true],
+		["c4_keeper_ok", "keeper_confidence", true, true, false], ["c5_and", "captains_speech", false, false, false]]
 	for cs in cases:
 		var c: Career = t._fresh(861)
 		Game.career = c
 		var p: PoloPlayer = c.team().starters()[0] if cs[2] else t._field(c)
-		if cs[1] == "big_rivalry":
-			p = CoachEvents.leader(c)
 		var i: int = t._idx(c, p)
-		t._choose(c, cs[1], p, 1, {"special": cs[4]})
-		if cs[1] == "rough_night":
+		var ex: Dictionary = {"special": cs[4]}
+		if cs[4]:
+			ex["target"] = CoachEvents._target("g", 5, "special", true)
+		elif cs[1] == "captains_speech":
+			ex.merge(t._tg("ga", 2))
+		else:
+			ex.merge(t._tg("sv", 8) if cs[2] else t._tg("ga", 3))
+		t._choose(c, cs[1], p, 1, ex)
+		if cs[1] == "keeper_confidence":
 			t._game(c, [1, 2, 3, 4, 5, 6], 2, {"saves": 10 if cs[3] else 5})
-		elif cs[1] == "big_rivalry":
-			t._game(c, [i, i, 1, 2, 3], 2, {"assists": [i]})
+		elif cs[1] == "captains_speech":
+			t._game(c, [i, i, 1, 2, 3], 2)
 		else:
 			t._game(c, ([i, i, i, i, i, 1] if cs[4] else [i, i, 1, 1]) if cs[3] else [i, 1, 2], 2, {"assists": [i] if not cs[4] else []})
 		Game.goto("hub")
@@ -346,5 +338,19 @@ static func shots(runner, out: String) -> void:
 			await snap.call(cs[0] + "_mid.png")
 			await tree.create_timer(1.4).timeout
 			await snap.call(cs[0] + ".png")
+	# a team challenge: its logo, the score
+	for won in [true, false]:
+		var c: Career = t._fresh(862)
+		Game.career = c
+		t._choose(c, "recruiting_ripple", null, 1)
+		t._game(c, [1, 2, 3, 4, 5, 6] if won else [1, 2], 2 if won else 7)
+		Game.goto("hub")
+		await tree.create_timer(0.6).timeout
+		var w = Game.current_screen.find_children("*", "ChallengeShow", true, false)
+		if not w.is_empty():
+			w[0].motion = false
+			w[0]._start()
+			await tree.create_timer(0.3).timeout
+			await snap.call("c6_team_%s.png" % ("won" if won else "lost"))
 	print("  shots")
 	Game.career = null

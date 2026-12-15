@@ -82,7 +82,7 @@ func tick(flow: DrillFlow, dt: float) -> void:
 ##   {k: "arrow", from: Vector2, to: Vector2, col} an arrow on the water (pool metres)
 ##   {k: "lane", from, to, ok: bool}               a passing lane: green open, red with an X: risky
 ##   {k: "spot", at: Vector2, col, label?}         a pulsing target on the water
-##   {k: "goal", side: KeeperDive side, col, label?}  a third of the goal mouth (your keeper's)
+##   {k: "goal", side: KeeperDive side, col, label?}  one of your keeper's tap zones (KeeperDive.zone_rects)
 ##   {k: "aim", y0: float, y1: float, col, label?} a stretch of the goal line to shoot at
 func marks(_flow: DrillFlow) -> Array:
 	return []
