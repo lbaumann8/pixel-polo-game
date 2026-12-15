@@ -3,7 +3,7 @@
 Retro-style college water polo. Take a program from the bottom of the conference to a national
 title: you run the program, and you play every attack.
 
-**▶ Play it in your browser: https://duggandeluxe.github.io/pixel-polo/**
+**▶ Play it in your browser: https://lbaumann8.github.io/pixel-polo-game/**
 
 No install needed. It runs on desktop browsers and on phones (best in landscape).
 
@@ -57,8 +57,8 @@ cards. A built-in tutorial runs at the start of every new career.
 You need **Godot 4.7.2** ([download](https://godotengine.org/download/archive/4.7.2-stable/)).
 
 ```bash
-git clone https://github.com/duggandeluxe/pixel-polo.git
-cd pixel-polo
+git clone https://github.com/lbaumann8/pixel-polo-game.git
+cd pixel-polo-game
 
 # Play from the editor / desktop
 godot --path game
