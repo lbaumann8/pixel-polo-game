@@ -40,6 +40,8 @@ const SFX_NAMES := [
 	"count_beep", "shot_buzzer", "quarter_buzzer",
 	# a pass in the air (MatchScreen: soft, longer passes a touch louder)
 	"swish",
+	# RECRUIT PACKS' shop (PackShop; the opening plays its own: PackOpening, StarUpgradeAnimator)
+	"pk_select", "pk_buy", "pk_coins",
 ]
 ## Track name -> file name (without .wav).
 const MUSIC_FILES := {

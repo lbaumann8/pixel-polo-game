@@ -14,6 +14,20 @@ extends BaseScreen
 ##                    in the test store (no real store, not a phone), a TEST STORE tag.
 ## The motion (none with Reduce Motion): a coin sparkle now and then on the bigger packs, and a gold
 ## shimmer that crosses the Legendary card every few seconds.
+## Two tabs with a dynasty open: POLO POINTS (all of the above) and RECRUIT PACKS (PackShop: packs
+## bought with Polo Points that sign recruits; see docs/RECRUIT_PACKS.md). From the title screen,
+## with no dynasty, only the Polo Points shop.
+
+const TABS := [["POINTS", "POLO POINTS"], ["PACKS", "RECRUIT PACKS"]]
+static var tab := "POINTS"
+var _pick := ""              # the pack to show first (from the opening's OPEN ANOTHER)
+
+func setup(params: Dictionary) -> void:
+	if params.has("tab"):
+		tab = String(params.tab)
+	if tab != "PACKS":
+		tab = "POINTS"
+	_pick = String(params.get("pack", ""))
 
 func _ready() -> void:
 	c = Game.career
@@ -46,8 +60,28 @@ func _render() -> void:
 	header_right.add_child(credits_chip())
 	var v := UI.vbox(4)
 	_shop_scroll = UI.scroll(v)
+	if c != null:
+		body.add_child(_tabs())
 	body.add_child(_shop_scroll)
+	if c != null and tab == "PACKS":
+		v.add_child(PackShop.new(c, _pick))
+		_pick = ""
+		return
 	_coin_shop(v)
+
+func _tabs() -> Control:
+	var h := UI.hbox(3)
+	h.name = "Tabs"
+	for t in TABS:
+		var id: String = t[0]
+		var b := Deck.button(String(t[1]), func():
+			if tab != id:
+				tab = id
+				Sfx.play("click")
+				_render(), "tab_on" if tab == id else "tab", 96, 18)
+		b.name = "Tab_" + id
+		h.add_child(b)
+	return h
 
 # ------------------------------------------------------------------ motion
 var anim_t := 0.0
