@@ -465,10 +465,18 @@ func _persistence() -> void:
 	r.check(Game.start_career(t4, "A", "B", 9) and Game.career.school == t4, "T8: a new career can start at a Tier 4 school (%s)" % t4)
 	Game.progress = null
 	r.check(Game.progression().done == ["conf_champ"] and Game.progression().unlocked.size() == 12, "T8: a new career resets nothing")
-	# a damaged profile is kept, and a new one rebuilt from the saved careers
+	# a damaged profile with a good previous copy (SafeFile's .prev): that copy, nothing lost
 	var f := FileAccess.open(Game.progress_path(), FileAccess.WRITE)
 	f.store_string("{not json")
 	f.close()
+	Game.progress = null
+	r.check(Game.progression().done == ["conf_champ"] and Game.progression().unlocked.size() == 12 and not FileAccess.file_exists(DIR + "progression_damaged.json"),
+		"T8: a damaged profile comes back from its previous copy")
+	# both damaged: the profile is kept aside, and a new one rebuilt from the saved careers
+	for pth in [Game.progress_path(), Game.progress_path() + ".prev"]:
+		f = FileAccess.open(pth, FileAccess.WRITE)
+		f.store_string("{not json")
+		f.close()
 	Game.career.coach.titles = ["2026-27 Big West"]
 	Game.save_career()
 	Game.progress = null
