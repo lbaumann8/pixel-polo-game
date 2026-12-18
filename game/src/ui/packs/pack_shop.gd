@@ -50,7 +50,7 @@ func _ready() -> void:
 	add_child(row)
 	shelf = Control.new()
 	shelf.name = "Shelf"
-	shelf.custom_minimum_size = Vector2(3 * 72 + 4, 136)
+	shelf.custom_minimum_size = Vector2(3 * 72 + 4, 140)
 	shelf.draw.connect(_draw_shelf)
 	row.add_child(shelf)
 	for i in PackData.PACKS.size():
@@ -88,7 +88,7 @@ func _place() -> void:
 		var id := String(PackData.PACKS[i].id)
 		var v: PackView = views[id]
 		var bob := 0.0 if Game.reduce_motion() else roundf(sin(f / 12.0 * 2.2 + i * 1.7) * 1.5)
-		v.position = Vector2(4 + i * 72, 18 + bob - (8 if id == chosen else 0))
+		v.position = Vector2(4 + i * 72, 22 + bob - (8 if id == chosen else 0))
 	shelf.queue_redraw()
 
 func _draw_shelf() -> void:
@@ -98,14 +98,14 @@ func _draw_shelf() -> void:
 		var x := 4 + i * 72
 		var on := id == chosen
 		var w := 44 if on else 50
-		shelf.draw_rect(Rect2(x + (64 - w) / 2, 114, w, 3), UI.SHADOW)
+		shelf.draw_rect(Rect2(x + (64 - w) / 2, 118, w, 3), UI.SHADOW)
 		if on:   # a gold bracket under the chosen pack
-			shelf.draw_rect(Rect2(x - 2, 112, 68, 1), UI.GOLD)
-			shelf.draw_rect(Rect2(x - 2, 108, 1, 4), UI.GOLD)
-			shelf.draw_rect(Rect2(x + 65, 108, 1, 4), UI.GOLD)
-		Deck.text(shelf, x, 124, String(pk.name).replace(" PACK", ""), 8, UI.GOLD if on else UI.TEXT, "caps", 1, 64)
+			shelf.draw_rect(Rect2(x - 2, 116, 68, 1), UI.GOLD)
+			shelf.draw_rect(Rect2(x - 2, 112, 1, 4), UI.GOLD)
+			shelf.draw_rect(Rect2(x + 65, 112, 1, 4), UI.GOLD)
+		Deck.text(shelf, x, 128, String(pk.name).replace(" PACK", ""), 8, UI.GOLD if on else UI.TEXT, "caps", 1, 64)
 		var col := UI.TEXT if Wallet.can_afford_yellow(c, int(pk.price)) else UI.BAD
-		CreditCoin.draw_amount(shelf, x, 133, str(int(pk.price)), 8, col, "caps", 8, 1, 64)
+		CreditCoin.draw_amount(shelf, x, 137, str(int(pk.price)), 8, col, "caps", 8, 1, 64)
 	Deck.text(shelf, 4, 6, "YOUR POLO POINTS: %d" % c.wallet(), 8, UI.GOLD, "caps")
 
 func _pack_input(e: InputEvent, id: String) -> void:
