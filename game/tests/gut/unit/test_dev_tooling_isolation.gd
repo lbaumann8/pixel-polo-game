@@ -25,3 +25,9 @@ func test_every_export_preset_excludes_dev_folders() -> void:
 		assert_true(excl.has("sandbox/*"), "%s excludes sandbox/*" % name)
 		var all_addons := excl.has("addons/*")
 		assert_true(all_addons or (excl.has("addons/gut/*") and excl.has("addons/agent_bridge/*")), "%s excludes GUT and the agent bridge" % name)
+
+
+func test_gut_writes_nothing_into_the_players_save_folder() -> void:
+	# user:// is the player's save folder (careers, store.cfg); the game's own --test runs sandbox
+	# themselves away from it (Game._enter_test_sandbox) and fail if anything there changes
+	assert_false(_text("res://.gutconfig.json").contains("user://"), ".gutconfig.json must not write into user://")
