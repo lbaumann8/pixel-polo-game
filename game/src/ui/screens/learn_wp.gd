@@ -272,8 +272,19 @@ func _draw_banner(ci: Control) -> void:
 	ci.draw_rect(Rect2(1, 1, s.x - 2, 1), Color(1, 1, 1, 0.1 + 0.12 * glow))
 	ci.draw_rect(r, UI.GOLD, false, 1.0)
 	var all_done := LearnProgress.count() >= LearnProgress.total()
-	# the content block, centred in the card's height
-	var top := floorf(maxf(4.0, (r.size.y - 80.0) * 0.5))
+	# the content block, centred in the card's height. It is 78 px tall at its roomiest; a shorter
+	# card (the side column shares its height with the cards above and below it, so it depends on
+	# the screen's shape) first loses up to 7 px above the big number, then up to 5 above the last
+	# line (no closer to the bar), and under 71 px drops the last line (the team card under it
+	# also counts the tutorials)
+	var squeeze := clampf(86.0 - r.size.y, 0.0, 12.0)
+	var lift := minf(squeeze, 7.0)
+	var lift2 := squeeze - lift
+	var block := 80.0 - squeeze   # (80 with no squeeze: a roomy card is laid out exactly as before)
+	var show_count := r.size.y >= 71.0
+	if not show_count:
+		block = 66.0 - lift
+	var top := floorf(maxf(4.0 if squeeze == 0.0 else 3.0, (r.size.y - block) * 0.5))
 	CreditCoin.draw(ci, Vector2(6, top), 16)
 	var tx := 27.0
 	var tw := s.x - tx - 5.0
@@ -289,17 +300,18 @@ func _draw_banner(ci: Control) -> void:
 	var bw := UI.text_width(big, 16, "big")
 	var rw := UI.text_width(rest, 8, "caps")
 	var bx := floorf((s.x - bw - rw) * 0.5)
-	UI.text_shadow(ci, Vector2(bx, top + 40), big, 16, UI.GOLD, "big")
-	UI.text(ci, Vector2(bx + bw, top + 40), rest, 8, UI.DIM, "caps")
-	UI.text(ci, Vector2(0, top + 50), "POLO POINTS EARNED", 8, UI.TEXT, "caps", HORIZONTAL_ALIGNMENT_CENTER, s.x)
-	var bar := Rect2(6, top + 56, s.x - 12, 7)
+	UI.text_shadow(ci, Vector2(bx, top + 40 - lift), big, 16, UI.GOLD, "big")
+	UI.text(ci, Vector2(bx + bw, top + 40 - lift), rest, 8, UI.DIM, "caps")
+	UI.text(ci, Vector2(0, top + 50 - lift), "POLO POINTS EARNED", 8, UI.TEXT, "caps", HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	var bar := Rect2(6, top + 56 - lift, s.x - 12, 7)
 	ci.draw_rect(bar, UI.INK)
 	var k := clampf(float(LearnProgress.earned()) / maxf(1.0, LearnProgress.potential()), 0.0, 1.0)
 	if k > 0.0:
 		ci.draw_rect(Rect2(bar.position, Vector2(maxf(1.0, roundf(bar.size.x * k)), bar.size.y)), UI.GOLD)
 		ci.draw_rect(Rect2(bar.position, Vector2(maxf(1.0, roundf(bar.size.x * k)), 1)), Color(1, 1, 1, 0.45))
 	ci.draw_rect(bar, Color(UI.GOLD, 0.6), false, 1.0)
-	UI.text(ci, Vector2(0, top + 76), "%d / %d TUTORIALS DONE" % [LearnProgress.count(), LearnProgress.total()], 8, UI.DIM, "caps", HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	if show_count:
+		UI.text(ci, Vector2(0, top + 76 - lift - lift2), "%d / %d TUTORIALS DONE" % [LearnProgress.count(), LearnProgress.total()], 8, UI.DIM, "caps", HORIZONTAL_ALIGNMENT_CENTER, s.x)
 
 ## The team reward card, under the Polo Points card: finishing every tutorial opens the Road to
 ## Glory's Tier 2 schools (LearnProgress.check_glory). A padlock and UNLOCK n TEAMS until then;
