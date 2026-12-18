@@ -5,7 +5,7 @@ description: Generate a Pixel Polo visual effect (shader, particles, trail, flas
 
 # Visual effect
 
-- Reuse first: `game/assets/shaders/` (outline, highlight, hit flash, ghost trail, dissolve, rarity glow,
+- Reuse first: `game/sandbox/shaders/` (outline, highlight, hit flash, ghost trail, dissolve, rarity glow,
   water, animated bg, env light, CRT) and `game/sandbox/fx/` (splash particles, motion trail).
 - New shader rules: `shader_type canvas_item`, GL Compatibility only, ≤ 9 texture taps, quantise animation
   (step time or snap UVs to `TEXTURE_PIXEL_SIZE`), palette colours as uniforms with the UI constant in a comment.

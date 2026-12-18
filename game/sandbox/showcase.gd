@@ -1,9 +1,9 @@
 extends Node2D
 ## Toolchain showcase (dev only): the demo athlete and its animations, a collectible card with the
-## rarity glow, a splash burst, a motion trail and every shader in assets/shaders/ on the game's
+## rarity glow, a splash burst, a motion trail and every shader in sandbox/shaders/ on the game's
 ## 480x270 canvas. Keys: C toggles the CRT screen. Exits by itself after `--quit-after` if given.
 
-const SH := "res://assets/shaders/%s.gdshader"
+const SH := "res://sandbox/shaders/%s.gdshader"
 var frames: SpriteFrames = preload("res://sandbox/athlete/athlete_frames.tres")
 var t := 0.0
 var flash_mat: ShaderMaterial

@@ -54,7 +54,7 @@ at 24×24 and passes the palette lint. It is a toolchain demonstration, not appr
 
 - Animate in steps (hand-drawn frame timing, 8–12 fps feel), not smooth tweens on art. UI may tween
   position; it should land on whole pixels.
-- Effects use the shared shader library (`game/assets/shaders/`): stepped, palette-coloured, cheap.
+- Effects use the shared shader library (`game/sandbox/shaders/`): stepped, palette-coloured, cheap.
 - Respect **Reduce Motion** (the game already has it): every new effect needs a still fallback.
 
 ## Rules for new art

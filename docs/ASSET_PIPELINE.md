@@ -7,7 +7,7 @@ into the shipped game.
 
 | Path | What | Shipped? |
 | --- | --- | --- |
-| `game/assets/` | Production assets (audio, fonts, logos, icon) and the shader library `assets/shaders/` | Yes |
+| `game/assets/` | Production assets (audio, fonts, logos, icon) | Yes |
 | `game/src/` | Code, including code-drawn art (`match/pool_art.gd`, `ui/player_art.gd`, …) | Yes |
 | `game/sandbox/` | Work in progress and toolchain demos | **No** (excluded in every preset) |
 | `art/palettes/` | Pixel Polo palette (generated from code) + reference Lospec palettes | No |
@@ -50,7 +50,7 @@ effects pixel-exact and lets one card be reused (collection grid, pack reveal, s
 
 ## Effects
 
-Shaders: `game/assets/shaders/` (see its README; all GL Compatibility, stepped, ≤ 9 texture taps).
+Shaders: `game/sandbox/shaders/` (see its README; all GL Compatibility, stepped, ≤ 9 texture taps).
 Particles: `CPUParticles2D` with square, textureless particles in palette colours
 (`sandbox/fx/splash_burst.gd`): the same on web and mobile. Trails: `sandbox/fx/motion_trail.gd`.
 

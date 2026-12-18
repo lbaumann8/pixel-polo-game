@@ -47,8 +47,8 @@ func test_card_and_fx_instantiate() -> void:
 
 
 func test_every_library_shader_compiles() -> void:
-	for f in DirAccess.get_files_at("res://assets/shaders"):
+	for f in DirAccess.get_files_at("res://sandbox/shaders"):
 		if f.ends_with(".gdshader"):
-			var sh: Shader = load("res://assets/shaders/" + f)
+			var sh: Shader = load("res://sandbox/shaders/" + f)
 			assert_not_null(sh, f)
 			assert_gt(sh.get_shader_uniform_list().size(), 0, f + " exposes its uniforms")

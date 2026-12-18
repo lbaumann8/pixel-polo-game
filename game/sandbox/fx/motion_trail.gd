@@ -6,7 +6,7 @@ extends Node2D
 @export var every := 3
 @export var lifetime := 0.25
 @export var min_speed := 40.0     # px/s: slower than this leaves no trail
-const SHADER := preload("res://assets/shaders/ghost_trail.gdshader")
+const SHADER := preload("res://sandbox/shaders/ghost_trail.gdshader")
 var _n := 0
 var _last := Vector2.ZERO
 

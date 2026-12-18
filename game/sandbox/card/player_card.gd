@@ -83,7 +83,7 @@ static func make_glowing(parent: Node, at: Vector2, setup: Callable) -> TextureR
 	tr.position = at
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://assets/shaders/rarity_glow.gdshader")
+	m.shader = preload("res://sandbox/shaders/rarity_glow.gdshader")
 	m.set_shader_parameter("strength", card.glow_strength())
 	m.set_shader_parameter("glow_color", RARITY.get(card.rarity, RARITY.common).frame)
 	tr.material = m

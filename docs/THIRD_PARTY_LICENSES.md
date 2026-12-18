@@ -48,6 +48,6 @@ SLSO8 (Luis Miguel Maldonado), PICO-8 (palette of Lexaloffle's PICO-8, listed on
 Source: https://lospec.com/palette-list.
 
 ## Original work in this repo
-The shader library (`game/assets/shaders/`), the demo athlete, card, effects and sounds in `game/sandbox/`,
+The shader library (`game/sandbox/shaders/`), the demo athlete, card, effects and sounds in `game/sandbox/`,
 and the scripts in `tools/` were written for Pixel Polo and are the project's own. No shader was copied
 from godotshaders.com. Shaders from there may be adopted only if marked CC0 or MIT, and recorded here.
