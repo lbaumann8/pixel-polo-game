@@ -100,7 +100,9 @@ func _training() -> void:
 	p.xp = Development.xp_required(0) - week
 	q.xp = Development.old_xp_required(q.xp_level) - week   # (a token on the old curve, not now)
 	var rep := c.train_week()
-	r.check(int(rep.xp.get(p.id, 0)) == week and week == 18, "9: a HARD balanced week pays 18 XP, as before")
+	# (15 since 484c9ce made Balanced 10 a week, x1.5 HARD: training focus as a game XP bonus)
+	r.check(int(rep.xp.get(p.id, 0)) == week and week == 15 and week == roundi(Development.BALANCED_TRAINING_XP * Development.HARD_XP_MULTIPLIER),
+		"9: a HARD balanced week pays 15 XP (%d)" % week)
 	r.check(p.tokens == 1 and p.xp == 0, "9: training XP reaching his first threshold: his first token")
 	r.check(q.tokens == 0 or Development.old_xp_required(q.xp_level - 1) >= Development.xp_required(0), "9: what the old curve's threshold was no longer pays a token")
 	# a season of the hardest training alone: at most one or two tokens, nowhere near his ceilings
