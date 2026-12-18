@@ -311,8 +311,10 @@ func _postgame_order() -> void:
 	seen.append(_cur())
 	var scr = Game.current_screen
 	var stages: Array = [scr.stage]
+	var between: Array = []   # every screen seen while the summary played out
+	# (reaching NEXT goes straight on by itself: GameSummary._continue, so the screen is gone then)
 	for i in 6:
-		if scr.stage == Summary.Stage.NEXT:
+		if not is_instance_valid(scr) or scr.stage == Summary.Stage.NEXT:
 			break
 		scr.t = 99.0
 		scr.tap(Vector2.ZERO)
@@ -320,10 +322,10 @@ func _postgame_order() -> void:
 			scr.reveal.skip()
 			scr._reveal_done()
 		stages.append(scr.stage)
+		between.append(_cur())
 		await _frames(1)
 	r.check(stages[0] == Summary.Stage.FINAL and stages.back() == Summary.Stage.NEXT, "T6: final score, then every summary stage (%s)" % [stages])
-	r.check(_cur() == "game_summary", "T6: no upgrade screen interrupts the summary")
-	scr._continue()
+	r.check(between.all(func(n): return n in ["game_summary", "player_development"]), "T6: no upgrade screen interrupts the summary (%s)" % [between])
 	await _frames()
 	seen.append(_cur())
 	r.check(_cur() == "player_development", "T6: PLAYER DEVELOPMENT next (the last postgame screen)")
