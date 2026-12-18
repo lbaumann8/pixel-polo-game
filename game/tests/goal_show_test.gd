@@ -177,7 +177,7 @@ func _real_goal() -> void:
 	var hit := false
 	var give := 0.0
 	var through := false
-	var max_zoom := 1.0
+	var max_zoom := 0.0   # (the game's own view is PoolView.PLAY_ZOOM, under 1)
 	var cheer := false
 	var hopped := false
 	var slump := false
@@ -297,8 +297,10 @@ func _screen_goals() -> void:
 	r.check(is_equal_approx(ms.view.zoom, PoolView.PLAY_ZOOM) and ms.view.zoom_to == PoolView.PLAY_ZOOM, "...the camera reset")
 	# after the show, touches play again (no overlay left blocking them)
 	p = attack.call()
+	var holder_before := p.holder
 	ms._press(Vector2(200, 150), 0)
-	r.check(ms.aim.active, "TEST 12: after a goal, the next touch plays as normal")
+	# (since the shooting stick, a touch off the stick is a tap to pass: the ball goes on the way down)
+	r.check(ms.aim.active or p.holder != holder_before or p.ball.state == Ball.State.PASS, "TEST 12: after a goal, the next touch plays as normal")
 	ms.aim.cancel()
 	# their goal in play: their score once, then your ball
 	p = defend.call()
