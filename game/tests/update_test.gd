@@ -540,6 +540,8 @@ func _on_screen(v: PoolView, a: Swimmer) -> bool:
 
 ## A long pass (right corner to left corner, right across the pool) with a defender standing in
 ## its lane near either end can be picked off; the same pass with the lane clear never is.
+## (Thrown from out past 6 m: by the goal, wing to wing, it's THE WING-TO-WING LOB, over everyone
+## on purpose: Play.is_wing_lob, wing_lob_test.)
 func _long_pass_lane() -> void:
 	print("long passes and the lane")
 	var spots := {"near the passer": 0.22, "the middle": 0.5, "near the catcher": 0.86}
@@ -550,6 +552,9 @@ func _long_pass_lane() -> void:
 			var p: Play = r._center_play(900 + sd, false)
 			var from := PlaySetup._by_tag(p, "1")
 			var to := PlaySetup._by_tag(p, "5")
+			for a in [from, to]:
+				a.pos.x = Geo.SIX_M - 1.0
+				a.target = a.pos
 			for d in p.defenders:
 				d.pos = Vector2(4.0, d.pos.y)
 				d.target = d.pos
