@@ -13,7 +13,12 @@ func run(runner) -> void:
 	r = runner
 	print("injury notice")
 	Store.reset_for_tests()
+	# the first tap on the notice plays LEARN WP's TRAINING walkthrough instead (once per player,
+	# in the practice sandbox: learn_wp_test's I checks); here it has already been offered
+	var toured = Game.settings.get("injury_tour", false)
+	Game.settings.injury_tour = true
 	await _hub()
+	Game.settings.injury_tour = toured
 	Game.career = null
 	Game.goto("title")
 	await r.get_tree().process_frame
