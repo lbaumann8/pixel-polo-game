@@ -1630,7 +1630,7 @@ func _notification(what: int) -> void:
 				_sim_pause()
 			else:
 				_pause()
-	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and not paused:
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and not paused and not Game.dialog_open():
 		if flow.phase == MatchFlow.Phase.FINAL:
 			# the game is over: Back means "continue", never "forfeit"
 			if career:

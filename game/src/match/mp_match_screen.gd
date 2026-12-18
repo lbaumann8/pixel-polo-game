@@ -529,7 +529,7 @@ func _on_ended(reason: String) -> void:
 	Game.dialog("MATCH OVER", reason, [["OK", func(): Game.goto("multiplayer"), "primary"]])
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not leaving:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not leaving and not Game.dialog_open():
 		_menu()
 
 # ------------------------------------------------------------------ drawing

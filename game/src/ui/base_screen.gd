@@ -451,8 +451,8 @@ func on_back() -> void:
 	Game.goto(back_target)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		on_back()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not Game.dialog_open():
+		on_back()   # (with a dialog up, Back waits for it: Game.dialog_open)
 
 func cap_widget(cap: Color, trim: Color) -> Control:
 	return UI.canvas(8, 7, func(ci): Hud.cap_chip(ci, Vector2(0, 0), cap, trim))

@@ -268,6 +268,7 @@ func dialog(title: String, body: String, buttons: Array, kind: String = "") -> C
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.theme = UI.theme
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.set_meta("dialog", true)   # (dialog_open)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -317,6 +318,16 @@ func dialog(title: String, body: String, buttons: Array, kind: String = "") -> C
 		p.scale = Vector2(0.9, 0.9)
 		create_tween().tween_property(p, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return layer
+
+## Is one of dialog()'s popups open? The phone's Back leaves the screen alone while it is: the
+## dialog is modal (its dim layer takes every tap), so a screen changed under it would be dead.
+func dialog_open() -> bool:
+	if overlay == null:
+		return false
+	for n in overlay.get_children():
+		if n.has_meta("dialog") and not n.is_queued_for_deletion():
+			return true
+	return false
 
 ## A dialog's colour when the caller doesn't name one: red when one of its buttons is a danger
 ## button, orange when its title warns, gold when it pays out, otherwise the plain info popup.
