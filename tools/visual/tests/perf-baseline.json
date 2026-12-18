@@ -1,0 +1,6 @@
+{
+  "_note": "Measured 2026-12-17 on an Apple M4 (Metal), build/web from main @ e180c92, title screen, 3 runs (spread under 1%). The web build is well below 60 fps: see docs/VISUAL_TESTING.md#known-performance-findings. Update only after a deliberate change: npm test -- tests/perf.spec.ts, then copy the new numbers here.",
+  "desktop-chromium": { "fps": 35.1, "worstMs": 233 },
+  "iphone-landscape-webkit": { "fps": 53.5, "worstMs": 78 },
+  "android-landscape-chromium": { "fps": 35.1, "worstMs": 233 }
+}

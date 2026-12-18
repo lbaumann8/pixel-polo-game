@@ -1,0 +1,4 @@
+Source: https://opengameart.org/content/6-short-water-splashes
+Author: ezwa
+Licence: CC0 1.0 (public domain dedication), as listed on the page on 2026-12-17
+Attribution: not required; credited in docs/THIRD_PARTY_LICENSES.md as a courtesy

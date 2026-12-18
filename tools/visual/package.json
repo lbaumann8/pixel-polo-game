@@ -1,0 +1,16 @@
+{
+  "name": "pixel-polo-visual-tests",
+  "private": true,
+  "description": "Browser tests, screenshots and visual-regression checks for the Pixel Polo web build",
+  "scripts": {
+    "test": "playwright test",
+    "test:update": "playwright test --update-snapshots",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/mcp": "0.0.87",
+    "@playwright/test": "^1.66.0",
+    "@types/pngjs": "^6.0.5",
+    "pngjs": "^7.0.0"
+  }
+}

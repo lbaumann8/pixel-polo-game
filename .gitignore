@@ -59,3 +59,15 @@ export_credentials.cfg
 *.swp
 *.log
 *.tmp
+# local dev tooling (see docs/DEVELOPMENT_TOOLCHAIN.md)
+game/override.cfg
+tools/visual/node_modules/
+tools/visual/out/
+art/_downloads/
+
+# SpriteKiln: renders and caches are regenerated; exported files live in the engine folder
+art/specs/**/out/
+art/specs/**/.kilncache/
+art/specs/**/*_ref/
+# Kenney packs are re-downloadable (tools/fetch_kenney.sh); only the manifest is tracked
+art/third_party/kenney/*/

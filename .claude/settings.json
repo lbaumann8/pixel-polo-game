@@ -1,0 +1,37 @@
+{
+  "extraKnownMarketplaces": {
+    "godot-agent-kit": {
+      "source": {
+        "source": "github",
+        "repo": "Godot4-Addons/godot-agent-kit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "godot-agent-kit@godot-agent-kit": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(tools/agent_bridge.sh status)",
+      "Bash(tools/visual/compare.sh:*)",
+      "Bash(tools/record.sh:*)",
+      "Bash(tools/audio_match.sh:*)",
+      "Bash(uv run --quiet --with pillow python3 tools/art/palette_tool.py lint:*)",
+      "Bash(uv run --quiet --with pillow python3 tools/art/make_demo_athlete.py:*)",
+      "mcp__playwright__browser_navigate",
+      "mcp__playwright__browser_take_screenshot",
+      "mcp__playwright__browser_snapshot",
+      "mcp__playwright__browser_console_messages",
+      "mcp__playwright__browser_wait_for",
+      "mcp__playwright__browser_resize",
+      "mcp__spritekiln__guide",
+      "mcp__spritekiln__style",
+      "mcp__spritekiln__validate",
+      "mcp__spritekiln__pose",
+      "mcp__spritekiln__review",
+      "mcp__spritekiln__spec_show",
+      "mcp__spritekiln__spec_outline",
+      "mcp__spritekiln__schema"
+    ]
+  }
+}

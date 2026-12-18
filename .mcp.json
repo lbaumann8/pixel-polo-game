@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "node",
+      "args": [
+        "tools/visual/node_modules/@playwright/mcp/cli.js",
+        "--browser",
+        "chromium",
+        "--isolated",
+        "--headless",
+        "--caps",
+        "vision",
+        "--viewport-size",
+        "1440x810",
+        "--output-dir",
+        "tools/visual/out/mcp"
+      ]
+    },
+    "spritekiln": {
+      "command": "uv",
+      "args": [
+        "tool",
+        "run",
+        "--offline",
+        "--from",
+        "spritekiln[mcp,fast]==0.4.0",
+        "spritekiln",
+        "mcp"
+      ]
+    }
+  }
+}

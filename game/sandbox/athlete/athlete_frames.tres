@@ -1,0 +1,72 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://sandbox/athlete/athlete_sheet.png" id="1_o4mqn"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_tkxt2"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(0, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p4y4c"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(24, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4pygn"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(48, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_t20j1"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(72, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0ec6c"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(96, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_btis4"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(120, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4cpha"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(144, 0, 24, 24)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2olty"]
+atlas = ExtResource("1_o4mqn")
+region = Rect2(168, 0, 24, 24)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_tkxt2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_p4y4c")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_4pygn")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_t20j1")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 4.545454545454546
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_0ec6c")
+}, {
+"duration": 0.64285713,
+"texture": SubResource("AtlasTexture_btis4")
+}, {
+"duration": 0.5,
+"texture": SubResource("AtlasTexture_4cpha")
+}, {
+"duration": 1.4285715,
+"texture": SubResource("AtlasTexture_2olty")
+}],
+"loop": 0,
+"name": &"shoot",
+"speed": 7.142857142857143
+}]
