@@ -499,8 +499,14 @@ func _hub_polish() -> void:
 		var t := String(_node("DetailAction").text)
 		r.check(not t.begins_with("UNLOCK") and not t.begins_with("PURCHASE"), "H9: no purchase button on a maxed category (level %d: %s)" % [n, t])
 	# GOAL CELEBRATIONS / POOL ARENA: owned in any order, counted right
+	# (with saving on for these two, as in the game: tests run with Game.test_mode, which keeps
+	# Store._save off, so H11's restart would read nothing, or an older module's save; the file
+	# is the test sandbox's, never the player's)
+	var was_test: bool = Game.test_mode
+	Game.test_mode = false
 	Store.buy_celeb(VisualUpgrades.FIREWORKS)
 	Store.buy_arena(VisualUpgrades.ARENA_COMPETITION)
+	Game.test_mode = was_test
 	r.check(Store.looks.owned_count("goal") == 1 and Store.looks.next_buy("goal") == 2 and Store.looks.owned_count("arena") == 2 and Store.looks.next_buy("arena") == 4, "H10: owned in any order; the next is the cheapest not owned")
 	await _open("VISUAL UPGRADES")
 	r.check(Game.current_screen.lit_segments("goal") == [false, false, true] and Game.current_screen.lit_segments("arena") == [true, true, false], "H10: their bars")
