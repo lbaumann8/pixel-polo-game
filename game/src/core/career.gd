@@ -1690,8 +1690,8 @@ func _convert_recruiting(d: Dictionary) -> bool:
 	return true
 
 ## A save from before a school was renamed ("LIUB Hammerheads" -> "Brooklyn Hammerheads"): its
-## team takes the name it has now, and the news, the inbox and the record books that quote the
-## old name quote the new one. Only names change: ids, colours and ratings stay as saved.
+## team takes the name it has now, and the news, the inbox, the record books and the season
+## reviews (history) that quote the old name quote the new one. Only names change: ids, colours and ratings stay as saved.
 ## The league news and the headlines' capitals ("PRINCETON BENGALS") follow too, and so does a
 ## renamed place on its own ("PRINCETON WIN THE NCC!", "All-Conference: ... (Princeton)") where
 ## the place changed; never a town followed by its state ("Princeton, New Jersey": a hometown).
@@ -1721,6 +1721,7 @@ func _rename_teams() -> void:
 	queue = _renamed_places(_renamed(queue, renames), places)
 	records = _renamed_places(_renamed(records, renames), places)
 	league_news = _renamed_places(_renamed(league_news, renames), places)
+	history = _renamed_places(_renamed(history, renames), places)   # (the season reviews' records quote team names too)
 
 ## `v` with every old place in its strings (a whole word, not followed by a comma) swapped for the new one.
 static func _renamed_places(v: Variant, places: Dictionary) -> Variant:
