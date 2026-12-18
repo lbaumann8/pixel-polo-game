@@ -363,6 +363,13 @@ On top of that:
   finished (cut by hand, confirmed, nothing refunded) before the next season. No recruiting
   points, interest, offers, visits, transfer portal or CPU recruiting. Older saves keep their
   credits; prospects who had committed to you become incoming recruits.
+- **Recruit packs** (`src/core/recruit_packs.gd`, numbers in `src/data/pack_data.gd`; the
+  store's RECRUIT PACKS tab and the `pack_open` screen; details in `docs/RECRUIT_PACKS.md`).
+  ROOKIE 40 PP / 1 recruit, PRO 100 PP / 2, ELITE 180 PP / 3, bought with Polo Points. Each card
+  starts at 1 star with 4 upgrade taps (per-pack chances, all rolled and saved at purchase), to
+  at most 5; the rating is the recruit's own current stars (5 = a 5.0 recruit, packs only). Each
+  recruit is a normal signing (uses one of the four, joins as a freshman after the season). The
+  store shows the exact odds. Stars are gold at every rating.
 - **Pools.** Every school has one fixed home pool and games are played in the home team's
   pool. There's one pool so far (`game/src/core/pools.gd`); add more there.
 - **Store.** Pixel Polo + (200 PP), Polo Points (PP) packs (60 / 180 / 350 / 800 PP), LUCKY SPIN (watch an ad, win 5 / 10 / 15 PP, 2 spins every 6 hours).

@@ -1481,6 +1481,377 @@ def build(name):
     return [v * gain for v in x], loop
 
 
+# ----------------------------------------------------------------------------- RECRUIT PACKS
+# The recruit-pack opening (game/assets/audio/): render with
+#   python3 tools/gen_audio.py --out game/assets/audio pk_select pk_buy ... (tools/art/make_pack_audio.sh)
+# Each reveal tier has its own identity: COMMON one clean ding, UNCOMMON a two-note lift, RARE a
+# quick arpeggio and a bell, EPIC a swell into a stab chord, LEGENDARY a low build (rv_build) then
+# a full fanfare. Lengths fit the opening's timings (PackOpening.T_*).
+
+def _crinkle(dur, seed, rate=60.0, lo=2500.0, hi=7000.0, gain=1.0):
+    """Plastic wrapper crinkle: short bright noise ticks at random, about `rate` a second."""
+    n = secs(dur)
+    out = zeros(n)
+    r = random.Random(seed)
+    for _ in range(int(rate * dur)):
+        t = r.uniform(0.0, dur - 0.012)
+        m = r.randint(40, 180)
+        tick = [r.uniform(-1.0, 1.0) * math.exp(-j / (m * 0.25)) for j in range(m)]
+        mix_into(out, tick, secs(t), r.uniform(0.3, 1.0) * gain, 'clip')
+    return svf(out, r.uniform(lo, hi), 0.9, 'bp')
+
+
+def _sparkle(dur, seed, count=10, lo=2600.0, hi=4200.0):
+    r = random.Random(seed)
+    parts = []
+    for _ in range(count):
+        f = r.uniform(lo, hi)
+        parts.append((chirp(0.05, f, f * 1.01, 'pulse', 0.125, tau=0.02), r.uniform(0.0, dur - 0.06), r.uniform(0.2, 0.45)))
+    return layer(dur, parts)
+
+
+def _bell(dur, note, tau=0.35, gain=1.0):
+    n = secs(dur)
+    f = hz(note)
+    a = mul(osc(n, f, wave='sine'), perc(n, 0.001, tau))
+    b = mul(osc(n, f * 2.76, wave='sine'), perc(n, 0.001, tau * 0.4))
+    c = mul(osc(n, f * 5.4, wave='sine'), perc(n, 0.001, tau * 0.2))
+    return [(x + 0.35 * y + 0.15 * z) * gain for x, y, z in zip(a, b, c)]
+
+
+@sound('pk_select', -3.0, loudness=-22.0)
+def s_pk_select():
+    blip = inst(duty=0.25, a=0.001, d=0.06, s=0.0, r=0.02, gate=1.0, vol=0.45, seq='E6:1 B6:2')
+    return layer(0.2, [(song(420, [blip], tail=0.05), 0.0, 1.0), (_crinkle(0.12, 501, 50.0), 0.0, 0.25)])
+
+
+@sound('pk_buy', -3.0, loudness=-18.0)
+def s_pk_buy():
+    lead = inst(duty=0.25, a=0.002, d=0.08, s=0.6, r=0.08, vol=0.45, gate=0.9, seq='G5:1 C6:1 E6:3')
+    harm = inst(duty=0.125, a=0.002, d=0.1, s=0.4, r=0.06, vol=0.2, seq='-:2 C5+E5+G5:3')
+    bass = inst(wave='tri', a=0.002, d=0.08, s=0.8, r=0.06, vol=0.5, seq='C3:2 G3:3')
+    return song(360, [lead, harm, bass], tail=0.15)
+
+
+@sound('pk_coins', -3.0, loudness=-19.0)
+def s_pk_coins():
+    # the price draining from the balance: quick descending coin ticks
+    parts = []
+    notes = ['B6', 'G6', 'E6', 'D6', 'B5', 'G5', 'E5', 'D5']
+    for i, nm in enumerate(notes):
+        m = secs(0.06)
+        tone = mul(osc(m, hz(nm), wave='pulse', duty=0.5), perc(m, 0.001, 0.02))
+        parts.append((tone, i * 0.045, 0.55 - i * 0.03))
+    return layer(0.5, parts)
+
+
+@sound('pk_enter', -3.0, loudness=-20.0)
+def s_pk_enter():
+    # the pack flying in: an airy whoosh up to centre, a soft landing thump, a crinkle as it settles
+    n = secs(0.5)
+    env = [min(1.0, i / secs(0.3)) * (1.0 if i < secs(0.36) else max(0.0, 1.0 - (i - secs(0.36)) / secs(0.12))) for i in range(n)]
+    whoosh = mul(svf(white(n, 511), 600.0, 1.2, 'bp', fc1=3200.0), env)
+    thump = _thump(0.25, 140.0, 55.0, 0.06, 0.08)
+    return layer(0.75, [(whoosh, 0.0, 0.7), (thump, 0.36, 0.8), (_crinkle(0.25, 512, 70.0), 0.38, 0.35)])
+
+
+@sound('pk_rustle', -3.0, loudness=-22.0)
+def s_pk_rustle():
+    # the wrapper in your hands (the anticipation shake)
+    return _crinkle(0.32, 521, 95.0)
+
+
+@sound('pk_tear', -3.0, loudness=-18.0)
+def s_pk_tear():
+    # the top torn off: ticks speeding up into one long rip, the strip flicking away
+    n = secs(0.42)
+    r = random.Random(531)
+    rip = zeros(n)
+    t = 0.0
+    gap = 0.03
+    while t < 0.36:
+        m = r.randint(60, 200)
+        tick = [r.uniform(-1.0, 1.0) * math.exp(-j / (m * 0.3)) for j in range(m)]
+        mix_into(rip, tick, secs(t), 0.5 + t, 'clip')
+        t += gap
+        gap = max(0.004, gap * 0.8)
+    rip = svf(rip, 1800.0, 0.8, 'bp', fc1=5200.0)
+    env = [1.0 if i < secs(0.33) else max(0.0, 1.0 - (i - secs(0.33)) / secs(0.09)) for i in range(n)]
+    hiss = mul(svf(white(n, 532), 3000.0, 0.7, 'bp', fc1=6000.0), env)
+    flick = chirp(0.08, 900.0, 300.0, 'pulse', 0.25, tau=0.03)
+    return layer(0.55, [(rip, 0.0, 1.0), (hiss, 0.0, 0.25), (flick, 0.37, 0.4)])
+
+
+@sound('pk_rise', -3.0, loudness=-20.0)
+def s_pk_rise():
+    # the cards sliding up out of the pack: a soft rising run and a paper swish
+    run = inst(duty=0.125, a=0.002, d=0.05, s=0.5, r=0.05, vol=0.3, gate=0.8, echo=(2, 0.25),
+               seq='C5 E5 G5 C6 E6:3')
+    n = secs(0.35)
+    swish = mul(svf(white(n, 541), 1200.0, 1.0, 'bp', fc1=4000.0), adsr(n, 0.12, 0.05, 0.6, 0.15))
+    return layer(0.7, [(song(480, [run], tail=0.2), 0.0, 1.0), (swish, 0.0, 0.4)])
+
+
+@sound('pk_flip', -3.0, loudness=-21.0)
+def s_pk_flip():
+    # a card turned over: a paper snap and a tiny click
+    n = secs(0.07)
+    snap = mul(svf(white(n, 551), 2600.0, 1.4, 'bp', fc1=1400.0), perc(n, 0.001, 0.018))
+    click = chirp(0.03, 1800.0, 2400.0, 'pulse', 0.25, tau=0.008)
+    return layer(0.12, [(snap, 0.0, 1.0), (click, 0.035, 0.35)])
+
+
+@sound('rv_common', -3.0, loudness=-19.0)
+def s_rv_common():
+    ding = inst(duty=0.25, a=0.001, d=0.18, s=0.0, r=0.05, gate=1.0, vol=0.5, seq='C6:4')
+    sub = inst(wave='tri', a=0.001, d=0.12, s=0.0, r=0.05, gate=1.0, vol=0.4, seq='C4:4')
+    return layer(0.55, [(song(300, [ding, sub], tail=0.25), 0.0, 1.0), (_sparkle(0.3, 561, 4), 0.02, 0.5)])
+
+
+@sound('rv_uncommon', -3.0, loudness=-18.0)
+def s_rv_uncommon():
+    lead = inst(duty=0.25, a=0.001, d=0.14, s=0.3, r=0.1, gate=0.95, vol=0.5, vib=(6.0, 0.12, 0.1),
+                seq='G5:2 D6:6')
+    harm = inst(duty=0.125, a=0.002, d=0.15, s=0.3, r=0.1, vol=0.2, seq='-:2 G5+B5+D6:6')
+    bass = inst(wave='tri', a=0.002, d=0.1, s=0.7, r=0.1, vol=0.45, seq='G3:2 G2:6')
+    return layer(0.85, [(song(320, [lead, harm, bass], tail=0.3), 0.0, 1.0), (_sparkle(0.5, 571, 7), 0.1, 0.55)])
+
+
+@sound('rv_rare', -3.0, loudness=-17.0)
+def s_rv_rare():
+    arp = inst(duty=0.25, a=0.001, d=0.06, s=0.5, r=0.06, gate=0.85, vol=0.42, echo=(2, 0.3),
+               seq='E5 G#5 B5 E6 G#6 B6:6')
+    pad = inst(duty=0.125, a=0.01, d=0.2, s=0.5, r=0.25, vol=0.18, seq='-:5 E5+G#5+B5:6')
+    bass = inst(wave='tri', a=0.002, d=0.1, s=0.8, r=0.2, vol=0.5, seq='E3:5 E2:6')
+    return layer(1.2, [(song(400, [arp, pad, bass], tail=0.35), 0.0, 1.0),
+                       (_bell(0.9, 'E6', 0.4), 0.27, 0.45), (_sparkle(0.8, 581, 12, 3000.0, 5000.0), 0.25, 0.5)])
+
+
+@sound('rv_epic', -3.0, loudness=-16.5)
+def s_rv_epic():
+    # a low swell (the background turning pink), then the stab chord and a run up
+    n = secs(0.45)
+    swell = mul(osc(n, 110.0, 220.0, 'tri'), adsr(n, 0.4, 0.02, 0.9, 0.04))
+    shh = mul(svf(white(n, 591), 400.0, 1.0, 'bp', fc1=2500.0), adsr(n, 0.4, 0.02, 0.8, 0.04))
+    stab = inst(duty=0.5, a=0.001, d=0.25, s=0.35, r=0.3, vol=0.38, gate=0.95, seq='F#5+A#5+C#6:8')
+    run = inst(duty=0.25, a=0.001, d=0.05, s=0.5, r=0.06, vol=0.35, echo=(2, 0.3),
+               seq='-:2 C#6 F#6 A#6 C#7:5')
+    bass = inst(wave='tri', a=0.002, d=0.1, s=0.8, r=0.3, vol=0.55, seq='F#2:8')
+    kit = drums('K+C:8', vol=0.3)
+    hit = song(360, [stab, run, bass, kit], tail=0.45)
+    return layer(1.75, [(swell, 0.0, 0.6), (shh, 0.0, 0.3), (hit, 0.45, 1.0),
+                        (_sparkle(1.0, 592, 16, 3000.0, 5500.0), 0.5, 0.5)])
+
+
+@sound('rv_build', -3.0, loudness=-19.0)
+def s_rv_build():
+    # LEGENDARY, before the card: the screen darkens, a low rumble climbs, a tremolo pulse
+    dur = 1.1
+    n = secs(dur)
+    rumble = mul(osc(n, 55.0, 110.0, 'tri'), adsr(n, 0.8, 0.05, 0.9, 0.2))
+    trem = [0.6 + 0.4 * math.sin(2 * math.pi * (6.0 + 10.0 * i / n) * i / SR) for i in range(n)]
+    pulse_ = mul(mul(osc(n, 220.0, 440.0, 'pulse', 0.125), trem), adsr(n, 0.9, 0.05, 0.8, 0.1))
+    rise = mul(svf(white(n, 601), 300.0, 1.2, 'bp', fc1=4000.0), adsr(n, 1.0, 0.02, 0.9, 0.06))
+    return layer(dur, [(rumble, 0.0, 0.7), (pulse_, 0.0, 0.25), (rise, 0.0, 0.35)])
+
+
+@sound('rv_legendary', -3.0, loudness=-16.0)
+def s_rv_legendary():
+    # the fanfare: a run up to a held major chord with vibrato, bass and a crash, a bell ringing out
+    lead = inst(duty=0.25, a=0.001, d=0.08, s=0.7, r=0.3, vol=0.45, gate=0.95, vib=(6.0, 0.25, 0.25),
+                echo=(3, 0.3), seq='C5 E5 G5 C6 E6 G6:3 E6 G6 C7:12')
+    harm = inst(duty=0.5, a=0.002, d=0.2, s=0.5, r=0.3, vol=0.2, seq='-:6 E5+G5+C6:3 -:1 G5+C6+E6:12')
+    bass = inst(wave='tri', a=0.002, d=0.1, s=0.85, r=0.3, vol=0.55, seq='C3:6 G2:3 -:1 C3:12')
+    kit = drums('K+C:6 S:3 S:1 K+C:12', vol=0.42)
+    fan = song(330, [lead, harm, bass, kit], tail=0.5)
+    return layer(2.3, [(fan, 0.0, 1.0), (_bell(1.4, 'C7', 0.6), 0.5, 0.35),
+                       (_sparkle(1.6, 611, 26, 3000.0, 6000.0), 0.45, 0.55)])
+
+
+@sound('pk_summary', -3.0, loudness=-17.5)
+def s_pk_summary():
+    lead = inst(duty=0.25, a=0.002, d=0.08, s=0.6, r=0.1, vol=0.42, gate=0.88, echo=(2, 0.25),
+                seq='C6:1 G5:1 C6:1 E6:1 D6:1 E6:1 G6:4')
+    harm = inst(duty=0.125, a=0.002, d=0.1, s=0.4, r=0.08, vol=0.16, seq='-:4 G5+B5+D6:2 C6+E6+G6:4')
+    bass = inst(wave='tri', a=0.002, d=0.06, s=0.85, r=0.08, vol=0.5, seq='C3:2 E3:2 G3:2 C3:4')
+    return song(260, [lead, harm, bass], tail=0.3)
+
+
+# ----------------------------------------------------------------------------- STAR UPGRADES
+# The four-tap star upgrade of a pack recruit (PackOpening): render with
+#   python3 tools/gen_audio.py --out game/assets/audio st_appear st_tap st_soft st_one st_up2 st_up3 st_up4 st_up5
+# st_tap is the press (every tap), st_soft a no-climb (warm and short, never a buzzer), st_one the
+# first star, st_up2..5 a climb (one musical family in C major, each a step further up the same
+# motif and a layer fuller than the last: a chime, an ascending cue, a build and impact, a fanfare).
+
+@sound('st_appear', -3.0, loudness=-21.0)
+def s_st_appear():
+    # the card settles in front of you: a soft shimmer up and a low pluck
+    shim = inst(duty=0.125, a=0.002, d=0.05, s=0.4, r=0.05, vol=0.28, gate=0.8, echo=(2, 0.25), seq='G5 C6 G6:3')
+    pluck = inst(wave='tri', a=0.001, d=0.12, s=0.0, r=0.05, gate=1.0, vol=0.45, seq='C4:5')
+    return layer(0.6, [(song(520, [shim, pluck], tail=0.25), 0.0, 1.0), (_sparkle(0.35, 701, 5, 3000.0, 4500.0), 0.08, 0.35)])
+
+
+@sound('st_tap', -3.0, loudness=-20.0)
+def s_st_tap():
+    # the press: a chunky arcade knock (pitched thump + a pulse click), the same every tap
+    knock = _thump(0.12, 260.0, 90.0, 0.03, 0.04)
+    click = chirp(0.025, 1400.0, 900.0, 'pulse', 0.25, tau=0.008)
+    return layer(0.14, [(knock, 0.0, 0.9), (click, 0.0, 0.45)])
+
+
+@sound('st_soft', -3.0, loudness=-25.0)
+def s_st_soft():
+    # no climb this time: a soft wooden tock and the current chord's root, gently (no downward slide)
+    tock = chirp(0.05, 700.0, 640.0, 'tri', tau=0.02)
+    note = inst(wave='tri', a=0.002, d=0.1, s=0.0, r=0.04, gate=1.0, vol=0.35, seq='C5:2')
+    return layer(0.2, [(tock, 0.0, 0.6), (song(600, [note], tail=0.08), 0.02, 0.6)])
+
+
+# One family, C major: every climb walks further up the same motif (G C E G C) and adds a layer.
+# Each note is placed at the exact second of the StarUpgradeAnimator beat it belongs to (its
+# timeline's T_* constants), so the sound starts with the animation and never needs a cue of its
+# own. Re-render after changing a timeline:
+#   python3 tools/gen_audio.py --out game/assets/audio st_one st_up2 st_up3 st_up4 st_up5
+
+def _tone(note, dur, wave='pulse', duty=0.25, a=0.002, d=0.08, s=0.5, r=0.08, vib=None):
+    """One chip note, `dur` long (release included), its own envelope."""
+    n = secs(dur)
+    f = hz(note) if isinstance(note, str) else note
+    return mul(osc(n, f, wave=wave, duty=duty, vib=vib), adsr(n, a, d, s, r))
+
+
+def _chord(notes, dur, **kw):
+    parts = [_tone(nm, dur, **kw) for nm in notes]
+    return [sum(v) / len(parts) ** 0.5 for v in zip(*parts)]
+
+
+def _riser(dur, f0, f1, seed, trem0=6.0, trem1=22.0):
+    """A build: a pulse sweeping up under an accelerating tremolo, and a noise wash rising."""
+    n = secs(dur)
+    ph = 0.0
+    trem = []
+    for i in range(n):
+        ph += 2 * math.pi * (trem0 + (trem1 - trem0) * (i / n) ** 2) / SR
+        trem.append(0.55 + 0.45 * math.sin(ph))
+    tone = mul(mul(osc(n, f0, f1, 'pulse', 0.125, glide=dur), trem), adsr(n, dur * 0.85, 0.01, 1.0, 0.01))
+    wash = mul(svf(white(n, seed), 400.0, 1.1, 'bp', fc1=5000.0), adsr(n, dur * 0.9, 0.01, 1.0, 0.01))
+    return [x * 0.6 + y * 0.45 for x, y in zip(tone, wash)]
+
+
+def _splash(dur, seed, gain=1.0):
+    """Water: a short bright burst of noise, falling, and a few bubbles after it."""
+    n = secs(dur)
+    hit = mul(svf(white(n, seed), 2600.0, 0.8, 'bp', fc1=900.0), perc(n, 0.002, dur * 0.25))
+    return layer(dur + 0.3, [(hit, 0.0, gain)] + [(b, at, g * 0.5 * gain) for b, at, g in bubbles(6, 0.04, dur, seed + 1, 600.0, 1300.0)])
+
+
+@sound('st_one', -3.0, loudness=-24.0)
+def s_st_one():
+    # the first star appearing: one small high chime and a glint (the baseline: deliberately plain)
+    return layer(0.5, [(_tone('C6', 0.3, duty=0.25, d=0.1, s=0.0, r=0.05), 0.0, 0.7),
+                       (_bell(0.4, 'C7', 0.15), 0.02, 0.25), (_sparkle(0.2, 751, 3, 3600.0, 4800.0), 0.05, 0.3)])
+
+
+@sound('st_up2', -3.0, loudness=-19.0)
+def s_st_up2():
+    # TWO: a pickup and a bright chime on the burst (0.12), a tick as it bounces in (0.30)
+    return layer(0.8, [
+        (_tone('G5', 0.07, d=0.04, s=0.3), 0.04, 0.5),
+        (_chord(['C6', 'E6'], 0.35, d=0.12, s=0.25, r=0.1), 0.12, 0.9),
+        (_tone('C4', 0.2, wave='tri', d=0.1, s=0.0), 0.12, 0.6),
+        (_bell(0.5, 'C7', 0.25), 0.12, 0.35),
+        (_tone('G6', 0.06, duty=0.125, d=0.03, s=0.0), 0.30, 0.25),
+        (_sparkle(0.3, 761, 6, 3200.0, 5200.0), 0.14, 0.4)])
+
+
+@sound('st_up3', -3.0, loudness=-18.0)
+def s_st_up3():
+    # THREE: the anticipation knock (0), the light gathering up C E G (0.14-0.30), the star (0.42)
+    # with a ripple, then the light running across the three stars (0.50, 0.58, 0.66)
+    return layer(1.2, [
+        (_thump(0.15, 160.0, 90.0, 0.05, 0.05), 0.0, 0.5),
+        (mul(svf(white(secs(0.34), 771), 800.0, 1.2, 'bp', fc1=4500.0), adsr(secs(0.34), 0.3, 0.01, 1.0, 0.03)), 0.08, 0.25),
+        (_tone('C5', 0.08, duty=0.125, d=0.04, s=0.4), 0.14, 0.4),
+        (_tone('E5', 0.08, duty=0.125, d=0.04, s=0.4), 0.22, 0.45),
+        (_tone('G5', 0.08, duty=0.125, d=0.04, s=0.4), 0.30, 0.5),
+        (_chord(['C6', 'E6', 'G6'], 0.45, d=0.12, s=0.3, r=0.15, vib=(6.0, 0.1, 0.15)), 0.42, 0.9),
+        (_tone('C3', 0.35, wave='tri', d=0.12, s=0.3), 0.42, 0.7),
+        (_bell(0.7, 'E7', 0.3), 0.42, 0.35),
+        (_splash(0.25, 772, 0.35), 0.44, 1.0),
+        (_tone('G6', 0.07, d=0.03, s=0.2), 0.50, 0.35),
+        (_tone('C7', 0.07, d=0.03, s=0.2), 0.58, 0.35),
+        (_tone('E7', 0.1, d=0.04, s=0.2), 0.66, 0.35),
+        (_sparkle(0.4, 773, 9, 3200.0, 5600.0), 0.46, 0.4)])
+
+
+@sound('st_up4', -3.0, loudness=-17.0)
+def s_st_up4():
+    # FOUR: the hush (a low swell), the three stars pulsing (0.10, 0.20, 0.30: E G C), the build
+    # (0.30-0.60), a breath of silence, the impact on the shockwave (0.66: the chord, kick, crash,
+    # a splash), the four stars bouncing (0.80-0.98: C E G C), the shimmer
+    return layer(1.7, [
+        (mul(osc(secs(0.6), 65.4, 130.8, 'tri', glide=0.6), adsr(secs(0.6), 0.4, 0.02, 0.9, 0.05)), 0.0, 0.4),
+        (_tone('E5', 0.09, duty=0.5, d=0.05, s=0.3), 0.10, 0.4), (drum('K'), 0.10, 0.25),
+        (_tone('G5', 0.09, duty=0.5, d=0.05, s=0.3), 0.20, 0.45), (drum('K'), 0.20, 0.3),
+        (_tone('C6', 0.09, duty=0.5, d=0.05, s=0.3), 0.30, 0.5), (drum('K'), 0.30, 0.35),
+        (_riser(0.30, 220.0, 880.0, 781), 0.30, 0.5),
+        (drum('R'), 0.48, 0.25), (drum('R'), 0.54, 0.3), (drum('R'), 0.58, 0.35),
+        (_chord(['C5', 'E5', 'G5', 'C6'], 0.6, duty=0.5, d=0.15, s=0.35, r=0.2, vib=(6.0, 0.15, 0.2)), 0.66, 0.9),
+        (_tone('C3', 0.5, wave='tri', d=0.15, s=0.4), 0.66, 0.8),
+        (drum('K'), 0.66, 0.7), (drum('C'), 0.66, 0.45),
+        (_bell(0.9, 'C7', 0.35), 0.66, 0.4),
+        (_splash(0.3, 782, 0.5), 0.68, 1.0),
+        (_tone('C6', 0.06, d=0.03, s=0.2), 0.80, 0.35), (_tone('E6', 0.06, d=0.03, s=0.2), 0.86, 0.35),
+        (_tone('G6', 0.06, d=0.03, s=0.2), 0.92, 0.35), (_tone('C7', 0.12, d=0.05, s=0.2), 0.98, 0.4),
+        (_sparkle(0.45, 783, 14, 3400.0, 6000.0), 0.95, 0.45)])
+
+
+@sound('st_up5', -3.0, loudness=-15.5)
+def s_st_up5():
+    # FIVE: the room dims (a low drone, 0), the four stars light (0.15-0.51: C E G C with kicks),
+    # the gathering (0.55-1.10: a long build, a snare roll speeding up), the star forming (1.00:
+    # a fast run up), a breath, THE IMPACT (1.15: the full chord, boom, crash, splash), the star
+    # holding (a ringing chord), its flight (1.55: a whoosh up), the landing and the five stars
+    # together (1.85: C E G C E), the fanfare (G-C held) and the bell ringing out
+    parts = [
+        (mul(osc(secs(1.12), 65.4, 98.0, 'tri', glide=1.1), adsr(secs(1.12), 0.5, 0.02, 0.9, 0.03)), 0.0, 0.5),
+        (_riser(0.55, 110.0, 880.0, 791, 5.0, 28.0), 0.55, 0.55),
+    ]
+    for i, nm in enumerate(['C5', 'E5', 'G5', 'C6']):
+        at = 0.15 + i * 0.12
+        parts += [(_tone(nm, 0.1, duty=0.5, d=0.05, s=0.3), at, 0.45), (drum('K'), at, 0.3 + i * 0.05),
+                  (_bell(0.3, nm, 0.1), at, 0.15)]
+    t, gap = 0.70, 0.09
+    while t < 1.10:
+        parts.append((drum('R'), t, 0.18 + (t - 0.7) * 0.6))
+        t += gap
+        gap = max(0.025, gap * 0.82)
+    for i, nm in enumerate(['G5', 'C6', 'E6', 'G6', 'C7']):
+        parts.append((_tone(nm, 0.04, duty=0.25, d=0.02, s=0.4), 1.00 + i * 0.025, 0.35))
+    parts += [
+        (_chord(['C4', 'C5', 'E5', 'G5', 'C6', 'E6'], 0.75, duty=0.5, d=0.2, s=0.4, r=0.3, vib=(5.5, 0.15, 0.25)), 1.15, 1.0),
+        (_thump(0.5, 90.0, 38.0, 0.25, 0.2), 1.15, 0.8),
+        (drum('K'), 1.15, 0.9), (drum('C'), 1.15, 0.6),
+        (_splash(0.4, 792, 0.6), 1.17, 1.0),
+        (_bell(1.0, 'G6', 0.45), 1.16, 0.3),
+        (_sparkle(0.5, 793, 18, 3000.0, 6000.0), 1.18, 0.5),
+        (mul(svf(white(secs(0.32), 794), 500.0, 1.0, 'bp', fc1=4200.0), adsr(secs(0.32), 0.25, 0.02, 0.9, 0.05)), 1.55, 0.3),
+        (_tone('C6', 0.06, duty=0.125, d=0.03, s=0.2), 1.60, 0.2), (_tone('G6', 0.06, duty=0.125, d=0.03, s=0.2), 1.70, 0.22),
+        (_tone('C7', 0.06, duty=0.125, d=0.03, s=0.2), 1.78, 0.25),
+        (drum('K'), 1.85, 0.8), (drum('C'), 1.85, 0.55),
+        (_tone('C3', 0.9, wave='tri', d=0.2, s=0.5, r=0.3), 1.85, 0.8),
+        (_tone('G6', 0.14, d=0.05, s=0.6), 1.85, 0.6),
+        (_tone('C7', 0.8, d=0.15, s=0.6, r=0.3, vib=(6.0, 0.2, 0.2)), 2.00, 0.65),
+        (_chord(['E5', 'G5', 'C6'], 0.95, duty=0.5, d=0.2, s=0.45, r=0.3), 2.00, 0.55),
+        (_bell(1.2, 'C7', 0.55), 2.00, 0.35),
+        (_sparkle(1.0, 795, 26, 3000.0, 6500.0), 1.90, 0.5),
+    ]
+    for i, nm in enumerate(['C6', 'E6', 'G6', 'C7', 'E7']):
+        parts.append((_tone(nm, 0.05, d=0.02, s=0.3), 1.85 + i * 0.05, 0.3))
+    return layer(3.1, parts)
+
+
 def main():
     ap = argparse.ArgumentParser(description='Generate Retro Swim chiptune audio.')
     ap.add_argument('names', nargs='*', help='only generate these sounds')

@@ -85,6 +85,9 @@ var auto_games := 0              # your games since the market's last free post-
 var new_recruits := false        # NEW RECRUITS AVAILABLE: a free roll not yet seen on the Recruiting screen
 var recruits_popped := false     # ...and the hub has played its pop-in for it (not saved: once a session)
 var dev_recruits := {}         # the DEV Recruits' spawn log and who's been signed (DevRecruits): {} none yet
+var pack_opens: Array = []       # RECRUIT PACKS bought: each opening's recruits as they were, what's been shown (RecruitPacks)
+var pack_seq := 0                # how many packs this dynasty has bought (seeds each pack's dice: RecruitPacks.pack_rng)
+var pack_reqs: Array = []        # the latest purchase request ids, so a repeated BUY is one purchase
 var recruit_warned := ""         # the season whose RECRUITING DEADLINE APPROACHING! was shown (once a season)
 var injury_seen := ""           # "year:week" when INJURY ACTIVE: ADJUST PRACTICE? was answered (Training opened): back next week if anyone's still hurt
 var hub_seen := false           # the Dynasty Hub has been opened from the home team card: its first-time hint is gone for good
@@ -1467,7 +1470,7 @@ func to_dict() -> Dictionary:
 		"training": training.duplicate(), "schedule": schedule.duplicate(true), "table": table.duplicate(true),
 		"season": season.duplicate(true), "history": _whole(history.duplicate(true)), "news": news.duplicate(true),
 		"queue": _whole(queue.duplicate(true)), "market": Recruiting.to_save(market), "incoming": Recruiting.to_save(incoming),
-		"refreshes": refreshes, "auto_games": auto_games, "new_recruits": new_recruits, "dev_recruits": DevRecruits.to_save(dev_recruits), "recruit_warned": recruit_warned, "injury_seen": injury_seen, "hub_seen": hub_seen, "cr_claims": cr_claims.duplicate(), "phase": phase,
+		"refreshes": refreshes, "auto_games": auto_games, "new_recruits": new_recruits, "dev_recruits": DevRecruits.to_save(dev_recruits), "recruit_warned": recruit_warned, "pack_opens": pack_opens.duplicate(true), "pack_seq": pack_seq, "pack_reqs": pack_reqs.duplicate(), "injury_seen": injury_seen, "hub_seen": hub_seen, "cr_claims": cr_claims.duplicate(), "phase": phase,
 		"season_state": season_state, "elim": elim.duplicate(true), "champ": champ.duplicate(true),
 		"conf_awards": conf_awards.duplicate(true), "award_players": award_players.duplicate(true), "awards_done": awards_done.duplicate(),
 		"national_done": national_done.duplicate(),
@@ -1536,6 +1539,12 @@ static func from_dict(d: Dictionary) -> Career:
 	c.new_recruits = bool(d.get("new_recruits", false))
 	c.dev_recruits = DevRecruits.from_save(d.get("dev_recruits", d.get("admin_recruits", {})))   # (an older save: "admin_recruits")
 	c.recruit_warned = String(d.get("recruit_warned", ""))
+	# (a save from before recruit packs: none bought)
+	c.pack_opens = (d.get("pack_opens", []) as Array).filter(func(o): return o is Dictionary and o.has("id") and o.has("cards"))
+	for o in c.pack_opens:
+		RecruitPacks.normalize(o)
+	c.pack_seq = maxi(0, int(d.get("pack_seq", 0)))
+	c.pack_reqs = (d.get("pack_reqs", []) as Array).map(func(x): return String(x))
 	c.injury_seen = String(d.get("injury_seen", ""))
 	# (a save from before the hint: that coach already knows the way, so no hint)
 	c.hub_seen = bool(d.get("hub_seen", true))

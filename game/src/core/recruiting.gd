@@ -173,17 +173,24 @@ static func seen_new(c: Career) -> bool:
 ## One market prospect: his stars (STAR_ODDS), a growth class for his POTENTIAL (GROWTH, or a
 ## sleeper's five), his four attributes and ceilings built to them (CollegeGen), and his price.
 static func new_recruit(c: Career, used: Dictionary = {}) -> Dictionary:
-	var stars := float(_weighted(c.rng, STAR_ODDS))
-	var growth := String(_weighted(c.rng, GROWTH.keys().map(func(k): return [k, float(GROWTH[k].chance)])))
-	var pot := minf(5.0, stars + 0.5 * c.rng.randi_range(int(GROWTH[growth].steps.x), int(GROWTH[growth].steps.y)))
-	if pot >= 5.0 and c.rng.randf() >= FIVE_KEEP:
-		pot = 4.5
-	if stars <= 2.5 and c.rng.randf() < SLEEPER_CHANCE:
-		growth = "high"
-		pot = 5.0
-	var p := make(c.rng, stars, pot, growth, used)
+	var prof := roll_profile(c.rng)
+	var p := make(c.rng, float(prof[0]), float(prof[1]), String(prof[2]), used)
 	p.id = c.new_id()
 	return {"p": p, "price": price_of(p), "legacy": false}
+
+## A market prospect's dice, before he's made: [CURRENT stars, POTENTIAL stars, growth class]
+## (STAR_ODDS, GROWTH, FIVE_KEEP, the sleeper). new_recruit's own roll; RecruitPacks draws from the
+## same dice, so a pack recruit is one of the market's prospects, never a different kind of player.
+static func roll_profile(rng: RandomNumberGenerator) -> Array:
+	var stars := float(_weighted(rng, STAR_ODDS))
+	var growth := String(_weighted(rng, GROWTH.keys().map(func(k): return [k, float(GROWTH[k].chance)])))
+	var pot := minf(5.0, stars + 0.5 * rng.randi_range(int(GROWTH[growth].steps.x), int(GROWTH[growth].steps.y)))
+	if pot >= 5.0 and rng.randf() >= FIVE_KEEP:
+		pot = 4.5
+	if stars <= 2.5 and rng.randf() < SLEEPER_CHANCE:
+		growth = "high"
+		pot = 5.0
+	return [stars, pot, growth]
 
 ## A prospect of CURRENT `stars` and POTENTIAL `pot` (CollegeGen.make_prospect, grow_to), at `pos`
 ## (-1: any).
@@ -384,8 +391,13 @@ static func _weighted(rng: RandomNumberGenerator, pairs: Array) -> Variant:
 
 # ------------------------------------------------------------------ saving
 static func to_save(list: Array) -> Array:
-	return list.map(func(r): return {"p": (r.p as PoloPlayer).to_dict(), "price": int(r.price),
-		"legacy": bool(r.get("legacy", false)), "pin": bool(r.get("pin", false))})
+	return list.map(func(r):
+		var d := {"p": (r.p as PoloPlayer).to_dict(), "price": int(r.price),
+			"legacy": bool(r.get("legacy", false)), "pin": bool(r.get("pin", false))}
+		if r.has("pack"):
+			d["pack"] = String(r.pack)   # (a recruit from a recruit pack: RecruitPacks)
+			d["rating"] = int(r.get("rating", 0))   # (the whole-star rating his card ended on)
+		return d)
 
 static func from_save(list: Array) -> Array:
 	var out: Array = []
@@ -398,6 +410,9 @@ static func from_save(list: Array) -> Array:
 			r.price = DevRecruits.PRICE   # (fixed, whatever the save says: an older save's 70, 95 or 125 is 200 now)
 		if bool(d.get("pin", false)):
 			r["pin"] = true
+		if d.has("pack"):
+			r["pack"] = String(d.pack)
+			r["rating"] = int(d.get("rating", 0))
 		out.append(r)
 	return out
 
