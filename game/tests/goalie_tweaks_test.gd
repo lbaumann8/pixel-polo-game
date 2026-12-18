@@ -421,7 +421,10 @@ func _screen() -> void:
 	r.check(p.raised and ms.aim.stick and ms.aim.long_enough(), "E1 the stick pulled back: he lifts it to shoot")
 	_touch(ms, shot_pull, false)
 	r.check(_shots(p) == 1, "E1 ...let go: a shot")
-	# E2: a pull back on the open water
+	# E2: a pull back on the open water. (Since 804a02b a touch anywhere off the stick is a tap to
+	# pass on the way down, without waiting for the finger to lift: MatchScreen._press. So each
+	# pull below starts from a fresh match with the ball held; what never happens is a shot, a
+	# ball up or the stick's aim.)
 	ms = await _match(62)
 	p = ms.flow.play
 	holder = p.holder
@@ -433,29 +436,55 @@ func _screen() -> void:
 	await _frames(2)
 	r.check(not p.raised and not ms.aim.stick, "E2 a pull back on the water: no ball up, no aim")
 	_touch(ms, water + AimGuide.pull_for(holder, Vector2(31.0, 9.5)), false)
-	r.check(_shots(p) == 0 and p.holder == holder and p.ball.state == Ball.State.HELD, "E2 ...let go: no shot, no pass")
+	r.check(_shots(p) == 0 and not ms.aim.active and p.ball.state == Ball.State.PASS, "E2 ...let go: no shot (the touch down was a pass to that water)")
 	# E3: a pull from a player (the man with the ball, a teammate)
-	for who in [holder, _mate(ms, p)]:
-		var at: Vector2 = ms.view.to_screen((who as Swimmer).pos) + Vector2(0, -5)
+	for mate_pull in [false, true]:
+		ms = await _match(62)
+		p = ms.flow.play
+		holder = p.holder
+		var who: Swimmer = _mate(ms, p) if mate_pull else holder
+		var at: Vector2 = ms.view.to_screen(who.pos) + Vector2(0, -5)
 		if ms.stick.hit(at):
 			continue
 		_gesture(ms, at, at + Vector2(-70, 20))
-		r.check(_shots(p) == 0 and p.holder == holder, "E3 a pull from a player (%s): no shot" % ("the man with it" if who == holder else "a teammate"))
-	# E3: the scoreboard and the holder's tag
-	for at in [Vector2(ms.get_viewport_rect().size.x * 0.5, 12), Vector2(30, ms.get_viewport_rect().size.y - 8)]:
+		await _frames(1)
+		r.check(_shots(p) == 0 and not p.raised and not ms.aim.active, "E3 a pull from a player (%s): no shot" % ("a teammate" if mate_pull else "the man with it"))
+	# E3: the scoreboard (off the water: not even a pass) and the holder's tag (drawn over the
+	# water at the bottom left: its touch is that water's, a pass on the way down)
+	for at_tag in [false, true]:
+		ms = await _match(62)
+		p = ms.flow.play
+		holder = p.holder
+		var vr: Vector2 = ms.get_viewport_rect().size
+		var at := Vector2(30, vr.y - 8) if at_tag else Vector2(vr.x * 0.5, 12)
 		_gesture(ms, at, at + Vector2(-60, 0))
-		r.check(_shots(p) == 0 and p.holder == holder, "E3 a pull from %s: no shot" % ("the scoreboard" if at.y < 30 else "the player tag"))
+		await _frames(1)
+		r.check(_shots(p) == 0 and not p.raised and not ms.aim.active and (at_tag or p.holder == holder), "E3 a pull from %s: no shot" % ("the player tag" if at_tag else "the scoreboard"))
 	# E4: from outside the stick, dragged onto it
+	ms = await _match(62)
+	p = ms.flow.play
+	holder = p.holder
+	rest = ms.stick.rest
 	var outside: Vector2 = ms.stick.area().end + Vector2(30, -20)
 	r.check(not ms.stick.hit(outside), "(that's off the stick)")
 	_gesture(ms, outside, rest + Vector2(-40, 0))
-	r.check(_shots(p) == 0 and not p.raised and p.holder == holder, "E4 a touch from off the stick dragged onto it: never a shot")
+	await _frames(1)
+	r.check(_shots(p) == 0 and not p.raised and not ms.aim.stick, "E4 a touch from off the stick dragged onto it: never a shot")
 	# E11: where the stick used to be (its wide end, now off it)
+	ms = await _match(62)
+	p = ms.flow.play
+	holder = p.holder
+	rest = ms.stick.rest
 	var old := Vector2(ms._insets().x + 20.0, rest.y)
 	r.check(not ms.stick.hit(old), "(the old stick's wide end is off the new one)")
 	_gesture(ms, old, old + Vector2(-15, 10))
 	_gesture(ms, old, old + Vector2(40, 0))
-	r.check(_shots(p) == 0 and p.holder == holder, "E11 a pull where the stick used to be: no shot")
+	await _frames(1)
+	r.check(_shots(p) == 0 and not p.raised and not ms.aim.stick, "E11 a pull where the stick used to be: no shot")
+	ms = await _match(62)
+	p = ms.flow.play
+	holder = p.holder
+	rest = ms.stick.rest
 	# E5: from the stick, out past its edge, let go out there: a shot
 	_touch(ms, rest, true)
 	_drag(ms, rest + Vector2(-80, 40))
@@ -509,15 +538,14 @@ func _screen() -> void:
 	r.check(_shots(p) == 0 and not ms.aim.active, "E8 a cancelled touch: no shot, the aim gone")
 	await _frames(2)
 	r.check(not p.raised and p.ball.state == Ball.State.HELD, "E8 ...and he puts the ball back down")
-	# a cancelled tap on the water passes nothing either
+	# a tap on a teammate still passes: on the way down (804a02b), so a touch the system cancels
+	# afterwards has already passed (MatchScreen._press)
 	var mate := _mate(ms, p)
 	var mate_at: Vector2 = ms.view.to_screen(mate.pos) + Vector2(0, -5)
 	_touch(ms, mate_at, true)
+	r.check(p.ball.state == Ball.State.PASS and p.ball.receiver == mate, "a tap on a teammate still passes (on the way down)")
 	_touch(ms, mate_at, false, 0, true)
-	r.check(p.ball.state == Ball.State.HELD, "E8 ...nor a pass")
-	_touch(ms, mate_at, true)
-	_touch(ms, mate_at, false)
-	r.check(p.ball.state == Ball.State.PASS and p.ball.receiver == mate, "a tap on a teammate still passes")
+	r.check(p.ball.state == Ball.State.PASS and p.ball.receiver == mate and _shots(p) == 0, "E8 ...a cancel after it takes nothing back, and shoots nothing")
 	# catch and shoot: the stick taken while the pass is on its way, let go once he has it
 	_touch(ms, ms.stick.rest, true)
 	_drag(ms, ms.stick.rest + Vector2(-50, 0))

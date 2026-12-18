@@ -390,8 +390,10 @@ func _screen() -> void:
 	_drag(ms, from + AimGuide.pull_for(h, Vector2(31.0, 9.4)), 2)
 	await _frames(2)
 	r.check(not ms.aim.stick and not p.raised, "a pull on the water doesn't aim (no ball up)")
-	_touch(ms, from + AimGuide.pull_for(p.holder, Vector2(31.0, 9.4)), false, 2)
-	r.check(_shots(p) == 0 and p.holder == h and p.ball.state == Ball.State.HELD, "...and never shoots")
+	# (since 804a02b a touch off the stick is a tap to pass on the way down: the ball's already on
+	# its way to that water, and the pull and release after it throw nothing more)
+	_touch(ms, from + AimGuide.pull_for(h, Vector2(31.0, 9.4)), false, 2)
+	r.check(_shots(p) == 0 and not p.raised and p.ball.state == Ball.State.PASS, "...and never shoots")
 	ms = await _match(44)
 	p = ms.flow.play
 	var mate: Swimmer = null

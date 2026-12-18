@@ -84,6 +84,14 @@ func _tidy(after: String) -> void:
 
 func run(args: Array) -> void:
 	var mode: String = args[0] if args.size() > 0 else "all"
+	# the headless display ignores the project's window size and starts at 64 x 64, which the
+	# "expand" stretch turns into a 480 x 480 screen the game never has: every module starts on
+	# the window a real launch opens (1440 x 810, the 480 x 270 screen); a module that wants
+	# another shape still sets its own
+	if DisplayServer.get_name() == "headless":
+		get_window().size = Vector2i(int(ProjectSettings.get_setting("display/window/size/window_width_override", 1440)),
+			int(ProjectSettings.get_setting("display/window/size/window_height_override", 810)))
+		await get_tree().process_frame
 	var real_before := real_saves_snapshot()
 	print("test sandbox: %s" % ProjectSettings.globalize_path(Game.data_dir))
 	# (the suites stage formations by hand; the foul a real call makes first is --test refinement's,
@@ -4341,6 +4349,11 @@ func test_screens() -> void:
 	Game.goto("player", {"id": c.team().roster[0].id})
 	await get_tree().process_frame
 	check(Game.current_name == "player", "player card opens")
+	# (the hub's WELCOME, COACH dialog is still up from the first visit, never tapped through: a
+	# player dismisses it before anything else, and Back is the dialog's while it's open)
+	for ov in Game.overlay.get_children():
+		if ov.has_meta("dialog"):
+			ov.free()
 	# a career game, played by the bot to the final whistle
 	var played_g := c.my_game()
 	var played_home := c.is_home()
