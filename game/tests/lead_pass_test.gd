@@ -22,9 +22,9 @@ func run(runner) -> void:
 	_set_attack()
 	_match_counters()
 
-## The tutorial's break (CounterDrill: three of ours away up the pool, nobody back), a few strides in.
+## The tutorial's break (LessonDrills.LeadPasses: three of ours away up the pool, nobody back), a few strides in.
 func _break(seed_value: int, keeper := false) -> Play:
-	var f := DrillFlow.new(CounterDrill.new(), League.make_team(0), League.make_team(3), seed_value)
+	var f := DrillFlow.new(LessonDrills.LeadPasses.new(), League.make_team(0), League.make_team(3), seed_value)
 	f.start_rep()
 	var p := f.play
 	if keeper:
@@ -108,7 +108,7 @@ func _keeper_takes_it() -> void:
 func _picked_off() -> void:
 	var stolen := 0
 	for seed_value in 20:
-		var f := DrillFlow.new(CounterDrill.new(), League.make_team(0), League.make_team(3), seed_value)
+		var f := DrillFlow.new(LessonDrills.LeadPasses.new(), League.make_team(0), League.make_team(3), seed_value)
 		f.start_rep()
 		var p := f.play
 		var mate: Swimmer = _mates(p)[0]
