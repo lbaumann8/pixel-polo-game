@@ -260,14 +260,23 @@ func _target_unused() -> void:
 	r.check(readers.is_empty(), "E: nothing outside the generator reads the original target %s" % str(readers))
 	var ovr_readers: Array = []
 	for f in _sources("res://src"):
-		var src := FileAccess.get_file_as_string(f)
-		for needle in ["s.ovr", "sd.ovr", "\"ovr\"", ".ovr)"]:
-			# (the school table itself; the Road to Glory orders its tiers by it, never a team's strength)
-			if src.contains(needle) and not f.ends_with("career.gd") and not f.ends_with("colleges.gd") and not f.ends_with("progression.gd") and not f.ends_with("college_gen.gd"):
+		var src := _code(f)
+		# (only a file that gets a school's record can read its `ovr`: every other "ovr" is a
+		# season row's, a report's or a tile's key of its own)
+		if not (src.contains("Colleges.SCHOOLS") or src.contains("Colleges.school(") or src.contains("all_schools()")):
+			continue
+		for needle in ["s.ovr", "sd.ovr", ".ovr)", "get(\"ovr\"", "[\"ovr\"]"]:
+			# (the school table itself; the Road to Glory orders its tiers by it, never a team's strength;
+			# the elimination lab picks the strongest or weakest school for a throwaway season by it)
+			if src.contains(needle) and not f.ends_with("career.gd") and not f.ends_with("colleges.gd") and not f.ends_with("progression.gd") and not f.ends_with("college_gen.gd") and not f.ends_with("elim_lab.gd"):
 				ovr_readers.append("%s (%s)" % [f.get_file(), needle])
 	var career_src := FileAccess.get_file_as_string("res://src/core/career.gd")
 	r.check(ovr_readers.is_empty() and career_src.count("s.ovr") == 2 and career_src.contains("make_initial_roster(t, c.rng, c.new_id, float(s.ovr)") and career_src.contains("add_initial_bench(t, c.rng, c.new_id, float(s.ovr)"),
 		"E: a school's original `ovr` is read in one place, the brand-new career's first rosters (starters and bench) %s" % str(ovr_readers))
+
+## A source file's code alone, its comment lines left out.
+func _code(f: String) -> String:
+	return "\n".join(Array(FileAccess.get_file_as_string(f).split("\n")).filter(func(l): return not l.strip_edges().begins_with("#")))
 
 func _sources(dir: String) -> Array:
 	var out: Array = []
@@ -362,7 +371,7 @@ func _gameplay() -> void:
 	var reads: Array = []
 	var files := _sources("res://src/match") + ["res://src/core/shot_model.gd", "res://src/core/tempo.gd", "res://src/core/attributes.gd"]
 	for f in files:
-		var src := FileAccess.get_file_as_string(f)
+		var src := _code(f)   # (code: aim_guide's doc comments name its own shot power())
 		for needle in [".rating()", "ratings()", "team_overall", "overall_display", "base_ovr", "live_ovr", "initial_strength_target", "off_rating", "def_rating", "attack_rating", "defense_rating", "power()", "form_delta", "team_ovr"]:
 			if src.contains(needle):
 				reads.append("%s: %s" % [f.get_file(), needle])

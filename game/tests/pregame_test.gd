@@ -133,7 +133,8 @@ func _skip() -> void:
 
 func _sources() -> void:
 	var m := FileAccess.get_file_as_string("res://src/ui/screens/matchup.gd")
-	r.check(m.contains("\"stage\": PregameIntro.label_for(c.cur())"), "12: a career game carries its designation")
+	# (label_for takes your game too now: its round, then c.my_game())
+	r.check(m.contains("\"stage\": PregameIntro.label_for(c.cur(), c.my_game())"), "12: a career game carries its designation")
 	var sim := FileAccess.get_file_as_string("res://src/core/career.gd") + FileAccess.get_file_as_string("res://src/core/game_sim.gd")
 	r.check(not sim.contains("PregameIntro"), "26: simulated games never touch it")
 	var drill := FileAccess.get_file_as_string("res://src/tutorial/lesson_screen.gd")

@@ -264,9 +264,14 @@ func _season() -> void:
 	back.tourney_awards.clear()
 	for q in Game.career.upgrades_due():   # (an unspent upgrade would open before the home screen)
 		Development.ai_spend(q)
+	# (and, since 9721e32, the home screen sims the rest of the postseason and opens a knockout's
+	# one-time OH NO! screen first: done here, and that screen seen)
+	Game.career.advance_postseason()
+	if Game.career.elim_pending():
+		Game.career.elim["shown"] = true
 	Game.goto("hub")
 	await _frames(3)
-	r.check(Game.current_screen.find_child("Awards", true, false) != null, "10: an AWARDS button on the home screen")
+	r.check(Game.current_screen.find_child("Awards", true, false) != null, "10: an AWARDS button on the home screen (on %s)" % Game.current_name)
 	Game.goto("title")
 	await _frames(1)
 

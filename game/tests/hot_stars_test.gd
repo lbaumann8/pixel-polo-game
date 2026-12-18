@@ -129,7 +129,8 @@ func _attributes() -> void:
 	# reads hot_bonus, but only as the bar's fire layer, Deck.attr_boxes' "fire": the boxes and the
 	# #/10 stay his permanent attribute, checked by --test bar_fx.)
 	for path in ["res://src/ui/screens/player.gd", "res://src/ui/screens/roster.gd", "res://src/ui/deck.gd", "res://src/ui/screens/recruiting.gd"]:
-		var s := FileAccess.get_file_as_string(path)
+		# (code only: a doc comment naming hot_bonus, deck.gd's HOT FIRE colours, reads nothing)
+		var s := "\n".join(Array(FileAccess.get_file_as_string(path).split("\n")).filter(func(l): return not l.strip_edges().begins_with("#")))
 		var bonus_ok: bool = not s.contains("hot_bonus") or path.get_file() == "player.gd"
 		r.check(bonus_ok and not s.contains("Attributes.effective") and not s.contains("play_value") and not s.contains("HotFire"),
 			"A19/F18: %s shows permanent attributes only (the bonus only as the bar's fire)" % path.get_file())
@@ -329,7 +330,7 @@ func _fire() -> void:
 	r.check([b.pos, b.z, b.from, b.to, b.t, b.state, b.shot, s.pos, s.vel] == snap, "R22: drawing it changes nothing on the ball or the man")
 	var ms := FileAccess.get_file_as_string("res://src/match/match_screen.gd")
 	var i_fire := ms.find("HotFire.draw_ball_fire(ci, view, flow.play.ball")
-	var i_ball := ms.find("PoolArt.draw_ball(ci, view, flow.play.ball)")
+	var i_ball := ms.find("PoolArt.draw_ball(ci, view, flow.play.ball")   # (its clock `t` after it, since the ball spins)
 	r.check(i_fire > 0 and i_ball > i_fire, "R: the ball is drawn over its fire (always seen where it is)")
 	var i_ring := ms.find("HotFire.draw_under(ci, view, s, t)")
 	var i_body := ms.find("PoolArt.draw_body(ci, view, s, _cap(s), _trim(s), _design(s))")

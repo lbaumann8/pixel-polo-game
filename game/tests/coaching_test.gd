@@ -103,7 +103,9 @@ func _coaching_screen() -> void:
 	r.check(scout != null and view.encloses(scout.get_global_rect()), "T1: SCOUT OPPONENT visible without scrolling")
 	r.check(_node("OpenRecruiting") != null, "T1: OPEN RECRUITING")
 	r.check(_node("NoTargets") != null, "T1: a new career: NO RECRUITS SIGNED YET")
-	r.check(not all.contains("PRESS"), "T1: PRESS isn't a pre-game pick")
+	# (the word itself: a description's "PRESSED HARD" isn't a PRESS pick)
+	var press := RegEx.create_from_string("\\bPRESS\\b")
+	r.check(press.search(all) == null, "T1: PRESS isn't a pre-game pick %s" % [Array(all.split("\n")).filter(func(l): return press.search(l) != null)])
 	r.check(_scr().find_child("Drop_%d" % F.PRESS, true, false) == null and DefenseFormation.DROPS.all(func(f): return _node("Drop_%d" % f) != null),
 		"T1: the four drops, M-DROP, 4-5, 5, 3-4")
 	r.check(c.gameplan == DefenseFormation.DEFAULT_DROP and _node("Drop_%d" % F.M_DROP).get_meta("selected"), "T1: a new career starts on M-DROP")

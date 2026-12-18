@@ -186,7 +186,7 @@ func _alpha() -> float:
 	return a
 
 ## How far past each edge of `b` it may draw: REACH, the screen's edge, and every other control
-## beside the card, at each level up to the screen (its siblings, its containers' siblings):
+## beside the card, at every depth of the tree up to the screen (its siblings, its containers' siblings):
 ## CLEAR px short of it, or half the gap toward another glitching card.
 func _room(b: Rect2) -> Vector4:
 	var scr := (get_parent() as Control).get_global_rect()
