@@ -37,7 +37,12 @@ func run(r) -> void:
 	for id: String in SCREENS:
 		Game.goto(id)
 		await r.get_tree().process_frame
-		r.check(win.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and not win.oversampling, "%s: detail mode" % id)
+		# (a page drawn at another size, BaseScreen._hires: shrunk to fit, or the iPad ZOOM a squarish
+		# window gets, the headless one included, oversamples on purpose so its text stays sharp)
+		var scr = Game.current_screen
+		var resized: bool = scr != null and (float(scr.get("fit_scale")) < 1.0 or float(scr.get("zoom")) > 1.0)
+		r.check(win.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and (not win.oversampling or resized),
+			"%s: detail mode (on %s, mode %d, oversampling %s, resized %s)" % [id, Game.current_name, win.content_scale_mode, str(win.oversampling), str(resized)])
 	Game.goto("more")
 	await r.get_tree().process_frame
 	r.check(win.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT and win.oversampling, "and off again")
