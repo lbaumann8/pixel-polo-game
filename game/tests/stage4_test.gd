@@ -75,7 +75,9 @@ func _pregame() -> void:
 	r.check(three.matchup() > 0.0 and three.stage() == "MATCHUP", "Level 2 ends on the matchup")
 
 func _cfg(extra: Dictionary) -> Dictionary:
-	var d := {"us": League.make_team(2, 1), "them": League.make_team(3, 1), "seed": 77, "minutes": 2.0, "autoplay": true, "intro": false}
+	# (the AI at the game as first tuned, Difficulty.BASELINE: since the re-tier a plain match
+	# defaults to the player's setting, MEDIUM, harder, and the bot never won one of these seeds)
+	var d := {"us": League.make_team(2, 1), "them": League.make_team(3, 1), "seed": 77, "minutes": 2.0, "autoplay": true, "intro": false, "level": Difficulty.BASELINE}
 	d.merge(extra, true)
 	return d
 
