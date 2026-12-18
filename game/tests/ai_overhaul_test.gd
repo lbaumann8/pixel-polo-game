@@ -792,6 +792,9 @@ func _t15_saves() -> void:
 	var picked := Career.new_setup(601).begin("CULA", "A", "B")
 	r.check(picked.difficulty == "hard" and Difficulty.new_career_mode() == "dynamic",
 		"...a pick on the New Career screen is that career's, and the next new one is DYNAMIC again")
+	# (the old-save helper's career has no pick at all, "", which no real career has since
+	# Career.begin: it gets one of its own here)
+	c.difficulty = "easy"
 	var kept := Career.from_dict(JSON.parse_string(JSON.stringify(picked.to_dict())))
 	r.check(kept.difficulty == "hard" and Career.from_dict(JSON.parse_string(JSON.stringify(back.to_dict()))).difficulty == "dynamic"
 		and Career.from_dict(JSON.parse_string(JSON.stringify(c.to_dict()))).difficulty == c.difficulty,
