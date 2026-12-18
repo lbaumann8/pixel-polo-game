@@ -1465,8 +1465,8 @@ func to_dict() -> Dictionary:
 		"coach": coach.duplicate(true), "teams": td, "credits": credits, "uid": uid, "convertible": convertible, "cv_earned": cv_earned, "cv_out": cv_out, "pp_earned": pp_earned,
 		"school_fac": school_fac.duplicate(true), "staff": staff.duplicate(),
 		"training": training.duplicate(), "schedule": schedule.duplicate(true), "table": table.duplicate(true),
-		"season": season.duplicate(true), "history": history.duplicate(true), "news": news.duplicate(true),
-		"queue": queue.duplicate(true), "market": Recruiting.to_save(market), "incoming": Recruiting.to_save(incoming),
+		"season": season.duplicate(true), "history": _whole(history.duplicate(true)), "news": news.duplicate(true),
+		"queue": _whole(queue.duplicate(true)), "market": Recruiting.to_save(market), "incoming": Recruiting.to_save(incoming),
 		"refreshes": refreshes, "auto_games": auto_games, "new_recruits": new_recruits, "dev_recruits": DevRecruits.to_save(dev_recruits), "recruit_warned": recruit_warned, "injury_seen": injury_seen, "hub_seen": hub_seen, "cr_claims": cr_claims.duplicate(), "phase": phase,
 		"season_state": season_state, "elim": elim.duplicate(true), "champ": champ.duplicate(true),
 		"conf_awards": conf_awards.duplicate(true), "award_players": award_players.duplicate(true), "awards_done": awards_done.duplicate(),
@@ -1872,8 +1872,9 @@ func trim_rosters() -> bool:
 			add_news("Roster set at %d. Released: %s" % [roster_cap(id), ", ".join(cut.map(func(p: PoloPlayer): return p.short_name()))])
 	return any
 
-## JSON turns every number into a float. These blobs only hold counts, so whole numbers
-## go back to ints.
+## JSON turns every number into a float. These blobs mostly hold counts, so whole numbers
+## go back to ints. (The queue and history also hold a few real floats, the roster report's stars: to_dict
+## writes them through here too, so a save loads and saves again exactly.)
 static func _whole(v: Variant) -> Variant:
 	if v is float and v == floorf(v):
 		return int(v)

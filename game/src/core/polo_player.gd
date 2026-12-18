@@ -313,7 +313,12 @@ static func from_dict(d: Dictionary) -> PoloPlayer:
 				var st := {}
 				for sk in (e.get("stats", {}) as Dictionary):
 					st[sk] = int(e.stats[sk])
-				p.seasons.append({"s": String(e.get("s", "")), "yr": int(e.get("yr", 0)), "team": String(e.get("team", "")), "stats": st})
+				var entry := {"s": String(e.get("s", "")), "yr": int(e.get("yr", 0)), "team": String(e.get("team", "")), "stats": st}
+				# his rating and stars that season (archive_season), kept as they were saved
+				for fk in ["ovr", "stars"]:
+					if e.has(fk):
+						entry[fk] = float(e[fk])
+				p.seasons.append(entry)
 		elif k in ["stats", "totals"]:
 			var src: Dictionary = d[k]
 			var out := {}

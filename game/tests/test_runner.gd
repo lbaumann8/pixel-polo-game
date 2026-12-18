@@ -3142,6 +3142,7 @@ func test_career(seasons: int) -> void:
 	for s in seasons:
 		var label := c.season_label()
 		var guard := 0
+		var reg := 0   # the regular-season table's games (the history's record adds the postseason)
 		while c.season_label() == label and guard < 40:
 			guard += 1
 			_take_offer(c)
@@ -3151,12 +3152,14 @@ func test_career(seasons: int) -> void:
 				check(out.game.r != null, "my game has a result")
 				played_weeks += 1
 			_autopilot_recruit(c)
+			reg = int(c.table[c.school].w) + int(c.table[c.school].l)
 			c.end_week()
 			_make_cuts(c)
 			_buy_something(c)
 		check(guard < 40, "season %s ends" % label)
 		var h: Dictionary = c.history[c.history.size() - 1]
-		check(int(h.w) + int(h.l) == Schedule.REGULAR_GAMES, "16 regular-season games in %s (%d-%d)" % [h.year, h.w, h.l])
+		check(reg == Schedule.REGULAR_GAMES, "16 regular-season games in %s (%d)" % [h.year, reg])
+		check(int(h.w) + int(h.l) >= reg, "the season's record is the regular season and the postseason (%d-%d)" % [h.w, h.l])
 		if String(h.finish) == "NCSA champions":
 			titles += 1
 		var fr: Array = c.team().roster.filter(func(p): return p.year == 1)
@@ -3195,11 +3198,15 @@ func test_career(seasons: int) -> void:
 	var s2 := JSON.stringify(c2.to_dict(), "", true)
 	check(s1 == s2, "save round-trips exactly")
 	if s1 != s2:
+		var d2 := c2.to_dict()
+		var paths: Array = []
+		_json_diff(JSON.parse_string(s1), JSON.parse_string(s2), "", paths, d, d2)
+		print("    save paths that differ (%d): " % paths.size(), paths.slice(0, 12))
 		var l1 := s1.split(",")
 		var l2 := s2.split(",")
 		var shown := 0
 		for i in mini(l1.size(), l2.size()):
-			if l1[i] != l2[i] and shown < 8:
+			if l1[i] != l2[i] and shown < 30:
 				shown += 1
 				print("    save diff: ", l1[i].substr(0, 90), "  VS  ", l2[i].substr(0, 90))
 	check(c2.team().name == c.team().name and c2.week == c.week, "loaded career matches")
@@ -3873,12 +3880,17 @@ func _test_roster_cap() -> void:
 		starter_ids[id] = t.starters().map(func(q: PoloPlayer): return q.id)
 	var c2 := Career.from_dict(JSON.parse_string(JSON.stringify(old)))
 	Game.career = c2
-	check(c2.upgraded and c2.trimmed, "an old 8-man save is upgraded on load, and cut to seven (yours keeps its eighth on the bench)")
+	# (since the Exclusions & Roll-Out update every program carries a bench: Career.BENCH_MAX, a cap
+	# of ROSTER_MAX + BENCH_MAX, so the eight fit and nobody is cut; trim_rosters is checked below)
+	check(c2.upgraded and not c2.trimmed, "an old 8-man save is upgraded on load; eight fit under the %d-man cap, nobody cut (AI benches filled)" % c2.roster_cap(c2.school))
 	var same_rating := true
 	var same_start := true
 	for id in c2.teams:
 		var t: PoloTeam = c2.teams[id]
-		check(t.roster.size() == (8 if id == c2.school else Career.ROSTER_MAX) and t.roster.filter(func(q): return q.is_keeper()).size() == 1, "%s cut to 7 (yours keeps 8), one keeper" % id)
+		var gks := t.roster.filter(func(q): return q.is_keeper()).size()
+		# (fill_benches: every AI program short of its cap gets its subs, a backup keeper first; yours is yours)
+		var want := 8 if id == c2.school else c2.roster_cap(id)
+		check(t.roster.size() == want and gks >= 1 and gks <= c2.keeper_cap(id), "%s keeps its 8, its bench filled to %d (%d), a keeper (%d, at most %d)" % [id, want, t.roster.size(), gks, c2.keeper_cap(id)])
 		check(t.roster.filter(func(q: PoloPlayer): return q.schol).size() == Career.SCHOL_MAX, "%s: 4 scholarships" % id)
 		check(t.roster.all(func(q: PoloPlayer): return q.region != "" and q.home != ""), "%s: everyone has a hometown" % id)
 		same_rating = same_rating and absf(t.rating() - float(ratings[id])) < 0.001
@@ -3914,6 +3926,25 @@ func _test_roster_cap() -> void:
 			var cap := c2.roster_cap(id)
 			check(t.roster.size() >= Career.ROSTER_MAX and t.roster.size() <= cap and t.roster.filter(func(q): return q.is_keeper()).size() in range(1, c2.keeper_cap(id) + 1), "%s has 7 (yours up to 10) after the roster lock, its keepers" % id)
 	print("  upgraded save, roster after each season: ", sizes)
+
+## Where two saves differ (test diagnostics): the paths, with the values as saved and as reloaded
+## (`a`/`b` are the in-memory dicts, so an int and a whole float tell apart).
+func _json_diff(_pa, _pb, path: String, out: Array, a, b) -> void:
+	if out.size() >= 40:
+		return
+	if a is Dictionary and b is Dictionary:
+		for k in a:
+			_json_diff(null, null, "%s.%s" % [path, k], out, a[k], b.get(k))
+		for k in b:
+			if not a.has(k):
+				out.append("%s.%s: missing before" % [path, k])
+	elif a is Array and b is Array:
+		if a.size() != b.size():
+			out.append("%s: %d vs %d items" % [path, a.size(), b.size()])
+		for i in mini(a.size(), b.size()):
+			_json_diff(null, null, "%s[%d]" % [path, i], out, a[i], b[i])
+	elif JSON.stringify(a) != JSON.stringify(b):
+		out.append("%s: %s vs %s" % [path, JSON.stringify(a), JSON.stringify(b)])
 
 ## `c` saved the way version 4 had it: `n` on each roster (the core first), players without
 ## scholarships or hometowns, the old recruiting board (two of them offered), none of the
