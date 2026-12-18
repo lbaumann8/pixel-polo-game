@@ -328,7 +328,11 @@ func _form_separate() -> void:
 		same = same and p.attrs == b[0] and p.attr_pot == b[1] and p.stars == b[2] and p.pot_stars == b[3]
 		if p.form_state() == PlayerForm.HOT:
 			hot += 1
-	r.check(after_one == 0 and hot == 7 and same, "one big game isn't enough, three make them HOT; attributes, ceilings and stars stay as they were")
+	# (all seven earn it, but only PlayerForm.HOT_SLOTS of a team wear red stars at once: the rest
+	# keep their run of GOOD games, shut out of a slot)
+	var earned := t.starters().filter(func(p): return PlayerForm.progress_of(p) >= 3).size()
+	r.check(after_one == 0 and hot == PlayerForm.HOT_SLOTS and earned == 7 and same,
+		"one big game isn't enough, three make them HOT (as many as the HOT slots); attributes, ceilings and stars stay as they were (after one %d, hot %d, earned %d, same %s)" % [after_one, hot, earned, str(same)])
 	var p: PoloPlayer = t.starters()[2]
 	r.check(is_equal_approx(p.eff_stars(), p.stars + 0.5) and p.live("defense") > p.defense, "HOT: EFFECTIVE +0.5, his 0-100 ratings up in a game")
 	r.check(is_equal_approx(Attributes.pass_mod(p), Tempo.curve(Attributes.PASS_TABLE, p.attr("pas") + Attributes.hot_bonus(p))) and is_equal_approx(Attributes.hot_bonus(p), 0.5),
