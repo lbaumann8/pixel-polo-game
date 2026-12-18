@@ -594,9 +594,11 @@ func slot_summary(n: int) -> Dictionary:
 static func _summary_of(c: Career) -> Dictionary:
 	return {"team": c.team().name, "school": c.school, "season": c.year - Career.START_YEAR + 1, "record": c.record_text()}
 
-func save_career() -> void:
+## Saves the current career. True when it's on disk (or there's nothing to write: no career, a
+## test run or a sandbox); false when the write failed (the old file is kept).
+func save_career() -> bool:
 	if career == null or test_mode or sandbox:
-		return
+		return true
 	if slot < 1:
 		slot = maxi(first_free_slot(), 1)
 	var path := slot_path(slot)
@@ -605,16 +607,17 @@ func save_career() -> void:
 		var backup := _free_path(save_dir + BACKUP_PATH % slot)
 		if not write_allowed(backup) or DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(backup)) != OK:
 			push_error("Can't back up the career save before the realignment; keeping the old file.")
-			return
+			return false
 	career.realigned = false
 	# write, read back, then rename (SafeFile): a crash, a full disk or iOS ending the app mid-save
 	# never leaves a half-written career, and the save it replaces is kept as .prev
 	if not SafeFile.write_text(path, JSON.stringify(career.to_dict())):
-		return
+		return false
 	Store.commit_career(career.uid)   # (what it bought with purchased coins is in the save now: final)
 	var sm := _summary_of(career)
 	sm.mtime = FileAccess.get_modified_time(path)
 	_mark_played(slot, sm)
+	return true
 
 ## Loads slot n (default: the current slot) into Game.career and makes it the current slot.
 func load_career(n: int = -1) -> bool:
