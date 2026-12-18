@@ -79,11 +79,14 @@ numbers so things don't silently get worse.
 
 ### Existing headless suite
 
-On the pre-tooling checkpoint it **did not finish within 15 minutes** and logged **194 FAIL lines**, among
-them a script error (`src/ui/screens/player.gd:121`: `team` called on null), save round-trip and store
-purchase checks, and balance targets. `check_project` also finds two test scripts that don't compile:
-`tests/hot_reveal_shots.gd:33` (duplicate variable `st`) and `tests/lead_pass_test.gd` (missing
-`CounterDrill`). These predate the toolchain work; fixing them is separate work.
+Run with a 30-minute limit on both the pre-tooling checkpoint and this branch: **identical results**
+(225 FAIL lines, 37 script errors, same FAIL set line for line). The suite never finishes: after
+`tests/lead_pass_test.gd` fails to compile (missing `CounterDrill`), `test_runner.gd:799` calls `.new()`
+on the failed script and the run stalls until the limit. Also failing: a script error in
+`src/ui/screens/player.gd:121` (`team` called on null), save round-trip and store purchase checks,
+balance targets, and `tests/hot_reveal_shots.gd:33` (duplicate variable `st`, doesn't compile).
+These predate the toolchain work; fixing them is separate work. Until then, compare FAIL lines
+before/after a change rather than expecting a clean run.
 
 ### Visual defects seen
 
