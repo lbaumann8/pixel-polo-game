@@ -114,9 +114,12 @@ func _star_shape(runner: Node) -> void:
 		if path.ends_with("/deck.gd"):
 			continue
 		var src := FileAccess.get_file_as_string(path)
-		for old in ["STAR_7", "Deck.STAR_L", "Deck.STAR_S)", "Deck.STAR_S,", "STAR_INNER", "const STAR :="]:
+		for old in ["STAR_7", "Deck.STAR_L", "Deck.STAR_S)", "Deck.STAR_S,", "const STAR :="]:
 			if src.contains(old):
 				stray.append("%s %s" % [path.get_file(), old])
+		# a STAR_INNER of its own (Deck.STAR_INNER, the shared one, is fine)
+		if src.replace("Deck.STAR_INNER", "").contains("STAR_INNER"):
+			stray.append("%s STAR_INNER" % path.get_file())
 	var deck_src := FileAccess.get_file_as_string("res://src/ui/deck.gd")
 	var stars_fn := deck_src.substr(deck_src.find("static func stars("), 400)
 	runner.check(stray.is_empty() and stars_fn.contains("star_place(") and not deck_src.contains("STAR_7"),
@@ -129,8 +132,8 @@ func _card_info(runner: Node, career: Career) -> void:
 	var z := Portrait.CARD_ZOOM
 	runner.check(z.x * Portrait.SIZE.y == z.y * Portrait.SIZE.x + 4 or absf(float(z.x) / Portrait.SIZE.x - float(z.y) / Portrait.SIZE.y) < 0.02, "the zoom keeps the portrait's shape (%s)" % str(z))
 	runner.check(float(z.y) / Portrait.SIZE.y >= 1.3 and float(z.y) / Portrait.SIZE.y <= 1.4 and z.y - (int(ROSTER.SPLIT) - 1) <= 3,
-		"the headshot about 35% bigger, nearly all of it in the portrait panel (%s in %d)" % [str(z), int(ROSTER.SPLIT) - 1])
-	runner.check(ROSTER.CARD.y >= 55 * 1.15 and ROSTER.CARD.y <= 55 * 1.2 and ROSTER.CARD.x == 102, "cards 15-20% taller, the same width (%s)" % str(ROSTER.CARD))
+		"the headshot about 35%% bigger, nearly all of it in the portrait panel (%s in %d)" % [str(z), int(ROSTER.SPLIT) - 1])
+	runner.check(ROSTER.CARD.y >= 55 * 1.15 and ROSTER.CARD.y <= 55 * 1.2 and ROSTER.CARD.x == 102, "cards 15-20%% taller, the same width (%s)" % str(ROSTER.CARD))
 	var team := career.team()
 	var hot: PoloPlayer = team.starters()[2]
 	hot.heat = 2
